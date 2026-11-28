@@ -24,6 +24,7 @@ import {
   CancelPaymentHandler,
   CompletePaymentCommand,
   PaymentUnauthorizedException,
+  checkPaymentAuthorization,
 } from '@kinergy-platform/core';
 import { PaymentsController } from '../controllers/payments.controller';
 import { AuthorizationGuard } from '../../platform/identity/authorization/authorization.guard';
@@ -33,7 +34,6 @@ import { AuthenticatedUserContext } from '../../platform/identity/context/authen
 import { AuthenticatedUserPayload } from '../../platform/identity/decorators/current-user.decorator';
 import { ROLES_KEY } from '../../platform/identity/authorization/decorators/roles.decorator';
 import { PERMISSIONS_KEY } from '../../platform/identity/authorization/decorators/permissions.decorator';
-import { checkPaymentAuthorization } from '../../../../../packages/core/src/sales/application/shared/payment-authorization';
 import { SettlePaymentRequestDto, CancelPaymentRequestDto, FailPaymentRequestDto } from '../dto';
 import * as fs from 'fs';
 import * as path from 'path';

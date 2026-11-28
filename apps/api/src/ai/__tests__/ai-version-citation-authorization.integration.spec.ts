@@ -9,16 +9,16 @@ import {
   IAiConversationCitationRepositoryPort,
   IKnowledgeDocumentRepositoryPort,
   IDocumentStoragePort,
+  GetCitationPreviewUseCase,
+  GetCitationDocumentStreamUseCase,
+  GetMessageCitationsUseCase,
+  GetCitationDetailUseCase,
 } from '@kinergy-platform/core';
 import { NotFoundException, ForbiddenException } from '@nestjs/common';
 import { Response } from 'express';
 import { PreviewTokenService } from '../services/preview-token.service';
 import { AiDocumentController } from '../controllers/ai-document.controller';
 import { AiConversationController } from '../conversation/ai-conversation.controller';
-import { GetCitationPreviewUseCase } from '../../../../../packages/core/src/ai/application/use-cases/get-citation-preview.use-case';
-import { GetCitationDocumentStreamUseCase } from '../../../../../packages/core/src/ai/application/use-cases/get-citation-document-stream.use-case';
-import { GetMessageCitationsUseCase } from '../../../../../packages/core/src/ai/application/use-cases/get-message-citations.use-case';
-import { GetCitationDetailUseCase } from '../../../../../packages/core/src/ai/application/use-cases/get-citation-detail.use-case';
 import { AuthenticatedUserPayload } from '../../platform/identity/decorators/current-user.decorator';
 import { TrustedAiContext } from '../conversation/decorators/trusted-ai-context.decorator';
 

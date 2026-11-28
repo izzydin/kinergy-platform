@@ -108,6 +108,24 @@ interface MulterUploadedFile {
   buffer: Buffer;
 }
 
+interface SerializedBufferData {
+  data?: number[];
+}
+
+function normalizeFileBuffer(raw: unknown): Buffer {
+  if (Buffer.isBuffer(raw)) {
+    return raw;
+  }
+  if (raw && typeof raw === 'object') {
+    const candidate = raw as Record<string, unknown> & SerializedBufferData;
+    if (Array.isArray(candidate.data)) {
+      return Buffer.from(candidate.data);
+    }
+    return Buffer.from(Object.values(raw as Record<string, number>));
+  }
+  return Buffer.alloc(0);
+}
+
 /**
  * Strict Multer options for AI Knowledge Document uploads conforming to AI-10.3-FILE-SECURITY-POLICY:
  * - fileSize: 10 MB (10,485,760 bytes)
@@ -202,7 +220,7 @@ export class AiDocumentController {
         file: {
           originalFileName: file.originalname,
           mimeType: file.mimetype,
-          buffer: file.buffer,
+          buffer: normalizeFileBuffer(file.buffer),
           size: file.size,
         },
         title: dto?.title,
@@ -725,7 +743,7 @@ export class AiDocumentController {
         file: {
           originalFileName: file.originalname,
           mimeType: file.mimetype,
-          buffer: file.buffer,
+          buffer: normalizeFileBuffer(file.buffer),
           size: file.size,
         },
         title: dto?.title,

@@ -20,29 +20,40 @@ describe('AI-02.4 — Failure Isolation & Resilience Matrix (10 Scenarios)', () 
   it('Scenario 1: AI disabled and Ollama unavailable -> reports DISABLED without network attempts', async () => {
     const fetchMock = jest.fn();
     global.fetch = fetchMock;
+    const prevEnv = process.env['AI_ENABLED'];
+    process.env['AI_ENABLED'] = 'false';
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({
-          isGlobal: true,
-          load: [
-            () => ({
-              AI_ENABLED: false,
-              AI_OLLAMA_BASE_URL: 'http://127.0.0.1:59999',
-            }),
-          ],
-        }),
-        AiModule.forRoot(),
-      ],
-    }).compile();
+    try {
+      const moduleRef = await Test.createTestingModule({
+        imports: [
+          ConfigModule.forRoot({
+            isGlobal: true,
+            ignoreEnvFile: true,
+            load: [
+              () => ({
+                AI_ENABLED: false,
+                AI_OLLAMA_BASE_URL: 'http://127.0.0.1:59999',
+              }),
+            ],
+          }),
+          AiModule.forRoot(),
+        ],
+      }).compile();
 
-    const healthService = moduleRef.get<AiHealthService>(AiHealthService);
-    const report = await healthService.getHealthReport();
+      const healthService = moduleRef.get<AiHealthService>(AiHealthService);
+      const report = await healthService.getHealthReport();
 
-    expect(report.enabled).toBe(false);
-    expect(report.overallStatus).toBe('DISABLED');
-    expect(fetchMock).not.toHaveBeenCalled();
-    await moduleRef.close();
+      expect(report.enabled).toBe(false);
+      expect(report.overallStatus).toBe('DISABLED');
+      expect(fetchMock).not.toHaveBeenCalled();
+      await moduleRef.close();
+    } finally {
+      if (prevEnv !== undefined) {
+        process.env['AI_ENABLED'] = prevEnv;
+      } else {
+        delete process.env['AI_ENABLED'];
+      }
+    }
   });
 
   // Scenario 2: AI enabled and Ollama available

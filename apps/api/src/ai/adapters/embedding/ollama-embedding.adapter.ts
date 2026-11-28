@@ -74,6 +74,9 @@ export class OllamaEmbeddingAdapter implements IEmbeddingProviderPort {
 
   constructor(config?: Partial<AiConfiguration>) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
+    if (this.config.embeddingDimensions !== undefined) {
+      this.config.embeddingDimensions = Number(this.config.embeddingDimensions);
+    }
     this.validateConfiguration();
   }
 

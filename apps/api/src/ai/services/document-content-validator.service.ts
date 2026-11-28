@@ -44,6 +44,24 @@ const MAX_DOCX_ENTRY_COUNT = 1000;
  */
 const MAX_DOCX_COMPRESSION_RATIO = 100;
 
+interface SerializedBufferData {
+  data?: number[];
+}
+
+function normalizeInputBuffer(raw: unknown): Buffer {
+  if (Buffer.isBuffer(raw)) {
+    return raw;
+  }
+  if (raw && typeof raw === 'object') {
+    const candidate = raw as Record<string, unknown> & SerializedBufferData;
+    if (Array.isArray(candidate.data)) {
+      return Buffer.from(candidate.data);
+    }
+    return Buffer.from(Object.values(raw as Record<string, number>));
+  }
+  return Buffer.alloc(0);
+}
+
 @Injectable()
 export class DocumentContentValidatorService {
   constructor(
@@ -56,7 +74,8 @@ export class DocumentContentValidatorService {
    * detects MIME/extension mismatches, enforces security constraints, and computes SHA-256.
    */
   public validate(input: DocumentValidationInput): ValidatedDocumentOutput {
-    const { buffer, originalFileName, declaredMimeType } = input;
+    const buffer = normalizeInputBuffer(input.buffer);
+    const { originalFileName, declaredMimeType } = input;
     const maxSizeBytes = input.maxSizeBytes ?? this.config.maxDocumentSizeBytes;
 
     // 1. File size checks

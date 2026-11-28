@@ -206,7 +206,12 @@ export class AiModule implements OnApplicationBootstrap {
     const configProvider = {
       provide: AI_CONFIG_TOKEN,
       useFactory: (configService: ConfigService): AiConfiguration => {
-        const enabled = configService.get<boolean>('AI_ENABLED', DEFAULT_AI_CONFIG.enabled);
+        const rawEnabled = configService.get<string | boolean>(
+          'AI_ENABLED',
+          DEFAULT_AI_CONFIG.enabled,
+        );
+        const enabled =
+          rawEnabled === 'false' || rawEnabled === false ? false : Boolean(rawEnabled);
         const llmModel =
           configService.get<string>('AI_CHAT_MODEL') ??
           configService.get<string>('AI_LLM_MODEL', DEFAULT_AI_CONFIG.chatModel);
@@ -257,9 +262,11 @@ export class AiModule implements OnApplicationBootstrap {
             'AI_EMBEDDING_MODEL',
             DEFAULT_AI_CONFIG.embeddingModel,
           ),
-          embeddingDimensions: configService.get<number>(
-            'AI_EMBEDDING_DIMENSIONS',
-            DEFAULT_AI_CONFIG.embeddingDimensions,
+          embeddingDimensions: Number(
+            configService.get<number>(
+              'AI_EMBEDDING_DIMENSIONS',
+              DEFAULT_AI_CONFIG.embeddingDimensions,
+            ),
           ),
           embeddingBatchSize: configService.get<number>(
             'AI_EMBEDDING_BATCH_SIZE',

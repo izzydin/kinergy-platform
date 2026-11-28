@@ -1,0 +1,65 @@
+Guía de Servicios y Consultas de Nutrición — Demostración Sintética
+
+DEMO ONLY — SYNTHETIC INFORMATION — NOT AN OFFICIAL KYNERGY POLICY OR CLINICAL DOCUMENT.
+
+Documento ID: KYN-DOC-DEMO-05
+Versión: 1.0-DEMO
+Fecha de Emisión: 2026-11-28
+Ámbito Organizacional: Unidad de Nutrición Deportiva y Bienestar Kynergy
+Idioma Oficial: Español (es)
+
+================================================================================
+1. DESCRIPCIÓN DE LAS CONSULTAS DE NUTRICIÓN
+================================================================================
+La unidad de nutrición del centro de demostración ofrece asesoría orientada al fomento de hábitos alimentarios saludables, la educación nutricional deportiva y la optimización del rendimiento en personas físicamente activas. El servicio se estructura en dos tipos de instancias asistenciales:
+
+a) Consulta Inicial de Nutrición Deportiva (Duración aproximada: 50 a 60 minutos):
+Esta consulta incluye una anamnesis alimentaria completa, revisión de horarios de entrenamiento y comidas habituales, levantamiento de metas personales (acondicionamiento físico, ganancia de masa muscular o mejora de resistencia aeróbica), y la primera evaluación antropométrica de referencia. Al finalizar la consulta, el nutricionista entrega recomendaciones generales de distribución de alimentos y pautas de hidratación para el entrenamiento.
+
+b) Consulta de Seguimiento y Control (Duración aproximada: 30 a 40 minutos):
+Sesión periódica que se programa cada 4 a 6 semanas para monitorear la adherencia a las recomendaciones alimentarias, evaluar la evolución de la composición corporal y ajustar el aporte energético de acuerdo con las variaciones en la carga de entrenamiento.
+
+================================================================================
+2. EVALUACIÓN DE COMPOSICIÓN CORPORAL
+================================================================================
+La evaluación de composición corporal es un procedimiento técnico estandarizado que cuantifica las proporciones relativas de los distintos tejidos corporales, superando la limitación del peso corporal total:
+
+- Metodología Antropométrica Básica:
+  Se utilizan mediciones con cinta antropométrica inextensible para perímetros corporales (brazo relajado, cintura, cadera y muslo medial) y plicometría con plicómetro calibrado para estimar el espesor de pliegues cutáneos (tríceps, subescapular, suprailíaco y abdominal).
+
+- Parámetros Evaluados y Explicados al Usuario:
+  * Porcentaje Graso Referencial: Rango estimado de tejido adiposo acorde a sexo, edad y nivel de actividad física recreativa.
+  * Masa Muscular Estimada: Estimación del componente esquelético muscular y su relación con el trabajo de fuerza en gimnasio.
+  * Circunferencia de Cintura: Indicador preventivo de distribución de grasa abdominal.
+
+- Enfoque Educativo:
+  Los resultados se presentan en un informe gráfico que enseña al socio a interpretar la calidad de su composición corporal, evitando obsesiones con el peso en balanza y destacando la ganancia de funcionalidad motriz.
+
+================================================================================
+3. PREPARACIÓN RECOMENDADA ANTES DE UNA CONSULTA NUTRICIONAL
+================================================================================
+Para asegurar la fiabilidad y comparabilidad de las mediciones antropométricas, el usuario debe seguir las siguientes instrucciones previas:
+
+1. Ayuno de Líquidos y Alimentos:
+   Mantener un ayuno de alimentos sólidos y líquidos de al menos 2 horas antes de la hora fijada para la consulta.
+
+2. Actividad Física Previa:
+   No realizar actividad física extenuante ni entrenamientos de alta intensidad durante las 12 horas previas a la medición, ya que la deshidratación muscular transitoria altera la turgencia cutánea y las pruebas de bioimpedancia.
+
+3. Consumo de Estimulantes:
+   Evitar el consumo excesivo de café, bebidas energéticas, té cargado o alcohol durante las 24 horas anteriores a la cita.
+
+4. Registro Alimentario Recreativo:
+   Se sugiere que el usuario anote de forma honesta y descriptiva los alimentos y bebidas consumidos durante los tres (3) días previos a la consulta inicial (incluyendo idealmente dos días hábiles y un día de fin de semana).
+
+5. Vestimenta Adecuada:
+   Vestir ropa ligera (short corto deportivo y camiseta sin mangas) que permita el acceso expedito a los puntos anatómicos de medición en extremidades y tronco.
+
+================================================================================
+4. LÍMITES DE ACTUACIÓN PROFESIONAL Y ALCANCE PREVENTIVO
+================================================================================
+La asesoría nutricional del centro demostrativo se enmarca en la educación deportiva recreativa y la promoción del bienestar general:
+
+- No se realiza manejo de patologías médicas complejas descompensadas (por ejemplo: insuficiencia renal crónica, diabetes mellitus con requerimiento de ajuste de insulina, trastornos de la conducta alimentaria graves o patologías oncológicas activas). Dichos cuadros clínicos requieren atención médica especializada en centros hospitalarios o clínicas de alta complejidad.
+- En caso de detectar señales de alerta o parámetros de riesgo metabólico en la anamnesis, el profesional nutricionista deriva formalmente al usuario a su médico de cabecera antes de implementar cualquier modificación de aporte calórico significativo.
+- No se prescriben fármacos ni sustancias farmacológicas destinadas a la pérdida acelerada de peso.
