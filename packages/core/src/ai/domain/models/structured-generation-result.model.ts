@@ -59,6 +59,7 @@ export class StructuredGenerationResult {
     model: string,
     promptVersion: string,
     reason = 'No se pudo generar una respuesta verificada debido a un formato no estructurado en la salida del modelo.',
+    finishReason: 'stop' | 'length' | 'cancelled' = 'stop',
   ): StructuredGenerationResult {
     return new StructuredGenerationResult({
       rawText,
@@ -72,7 +73,7 @@ export class StructuredGenerationResult {
       promptTokens: 0,
       completionTokens: 0,
       promptVersion,
-      finishReason: 'stop',
+      finishReason,
     });
   }
 }

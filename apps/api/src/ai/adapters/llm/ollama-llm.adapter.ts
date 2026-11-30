@@ -178,7 +178,7 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
         finishReason = 'length';
       }
 
-      const text = data.response?.trim() ? data.response : (data.thinking ?? '');
+      const text = typeof data.response === 'string' ? data.response : '';
 
       return {
         text,
@@ -277,9 +277,8 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
           if (!trimmed) continue;
           try {
             const parsed = JSON.parse(trimmed) as OllamaGenerateResponse;
-            const token = parsed.response || parsed.thinking;
-            if (token) {
-              yield token;
+            if (typeof parsed.response === 'string' && parsed.response.length > 0) {
+              yield parsed.response;
             }
           } catch {
             // Ignore partial non-json lines in stream chunk

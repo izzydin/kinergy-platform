@@ -13,17 +13,10 @@ import {
   ModelNotFoundException,
   AiConfigurationInvalidException,
   InputTooLargeException,
+  StructuredOutputValidator,
 } from '@kinergy-platform/core';
 import { AI_CONFIG_TOKEN, AI_LLM_PROVIDER_TOKEN } from '../../ai.tokens';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
-
-interface RawModelPayload {
-  answer?: unknown;
-  grounded?: unknown;
-  citedChunkIds?: unknown;
-  abstentionReason?: unknown;
-  confidence?: unknown;
-}
 
 /**
  * Production implementation of IGroundedGenerationPort.
@@ -125,36 +118,42 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
 
         lastRawText = result.text;
 
-        // 6. Parse and validate JSON structure
-        const parsed = this.parseJsonPayload(result.text);
-        if (!parsed) {
+        // 6. Deterministic Runtime Validation via StructuredOutputValidator
+        const validation = StructuredOutputValidator.validate(result.text);
+        if (!validation.success) {
           if (attempt < maxRetries && !command.signal?.aborted) {
             attempt++;
             this.logger.warn(
-              `Model produced unparseable JSON on attempt ${attempt}. Retrying with strict JSON enforcement...`,
+              `Model produced unparseable or non-compliant output on attempt ${attempt} (${validation.error}): ${validation.issues.join('; ')}. Retrying...`,
             );
             await this.delay(this.config.generationRetryBaseDelayMs * attempt);
             continue;
           }
           this.logger.warn(
-            `Model produced unparseable JSON output after ${attempt + 1} attempt(s): ${result.text.slice(0, 100)}...`,
+            `Model output failed runtime schema validation after ${attempt + 1} attempt(s) (${validation.error}): ${validation.issues.join('; ')}`,
           );
-          return StructuredGenerationResult.malformed(result.text, modelIdentifier, promptVersion);
+          return StructuredGenerationResult.malformed(
+            result.text,
+            modelIdentifier,
+            promptVersion,
+            undefined,
+            result.finishReason,
+          );
         }
 
         // 7. Validate and sanitize model output fields
-        const { answer, grounded: rawGrounded, abstentionReason, confidence } = parsed;
+        const {
+          answer,
+          grounded: rawGrounded,
+          abstentionReason,
+          confidence,
+          citedChunkIds: candidateCitedIds,
+        } = validation.data;
 
         // 8. Citation verification: cross-check citedChunkIds against authorized includedChunks
         const authorizedChunkIds = new Set(
           command.constructedContext.includedChunks.map((c) => c.chunkId),
         );
-
-        const candidateCitedIds = Array.isArray(parsed.citedChunkIds)
-          ? parsed.citedChunkIds.filter(
-              (id): id is string => typeof id === 'string' && id.trim().length > 0,
-            )
-          : [];
 
         const verifiedChunkIds = candidateCitedIds.filter((id) => authorizedChunkIds.has(id));
         const unverifiedChunkIds = candidateCitedIds.filter((id) => !authorizedChunkIds.has(id));
@@ -232,65 +231,6 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
 
   private async delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
-  /**
-   * Safely parses JSON output from LLM, handling markdown code fences if present.
-   */
-  private parseJsonPayload(rawText: string): {
-    answer: string;
-    grounded: boolean;
-    citedChunkIds: string[];
-    abstentionReason: string | null;
-    confidence: 'high' | 'medium' | 'low';
-  } | null {
-    if (!rawText || rawText.trim().length === 0) return null;
-
-    let cleaned = rawText.trim();
-
-    // Strip markdown code fences if model enclosed JSON in ```json ... ```
-    if (cleaned.startsWith('```')) {
-      cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-    }
-
-    // Try finding outer JSON object brackets
-    const firstBrace = cleaned.indexOf('{');
-    const lastBrace = cleaned.lastIndexOf('}');
-    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-      cleaned = cleaned.substring(firstBrace, lastBrace + 1);
-    }
-
-    try {
-      const parsed = JSON.parse(cleaned) as RawModelPayload;
-      if (!parsed || typeof parsed !== 'object') return null;
-
-      if (typeof parsed.answer !== 'string') return null;
-
-      const answer = parsed.answer.trim();
-      const grounded = Boolean(parsed.grounded);
-      const citedChunkIds = Array.isArray(parsed.citedChunkIds) ? parsed.citedChunkIds : [];
-      const abstentionReason =
-        typeof parsed.abstentionReason === 'string' ? parsed.abstentionReason : null;
-
-      let confidence: 'high' | 'medium' | 'low' = 'medium';
-      if (
-        parsed.confidence === 'high' ||
-        parsed.confidence === 'medium' ||
-        parsed.confidence === 'low'
-      ) {
-        confidence = parsed.confidence;
-      }
-
-      return {
-        answer,
-        grounded,
-        citedChunkIds: citedChunkIds.map(String),
-        abstentionReason,
-        confidence,
-      };
-    } catch {
-      return null;
-    }
   }
 
   private formatConversationHistory(history: readonly ChatMessage[]): string {
