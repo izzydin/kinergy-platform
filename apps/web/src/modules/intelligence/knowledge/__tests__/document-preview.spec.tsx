@@ -288,7 +288,7 @@ describe('KC.07 — Secure Document Preview Suite', () => {
       // Verify sandboxed iframe security properties
       const iframe = screen.getByTestId('pdf-preview-iframe') as HTMLIFrameElement;
       expect(iframe).toBeInTheDocument();
-      expect(iframe.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
+      expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
       expect(iframe.getAttribute('title')).toContain('PDF');
       expect(iframe.src).toContain('blob:http://localhost/test-blob-preview');
       expect(iframe.src).toContain('#page=1&zoom=100');

@@ -817,7 +817,7 @@ export const KnowledgeDocumentPreviewModal: React.FC<KnowledgeDocumentPreviewMod
                   src={pdfFrameUrl}
                   title="Visualizador seguro de documento PDF"
                   data-testid="pdf-preview-iframe"
-                  sandbox="allow-scripts allow-same-origin"
+                  sandbox="allow-scripts"
                   className="w-full flex-1 border-0"
                 />
               </div>

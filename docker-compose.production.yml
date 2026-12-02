@@ -8,15 +8,26 @@ services:
     image: pgvector/pgvector:pg16
     container_name: kinergy-prod-postgres
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-kinergy_prod_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kinergy_prod_secure_password}
       POSTGRES_DB: ${POSTGRES_DB:-kinergy_prod}
-    ports:
-      - '5435:5432'
     volumes:
       - prod_postgres_data:/var/lib/postgresql/data
-      - ./infrastructure/docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+      - ./infrastructure/docker/init-prod-roles.sql:/docker-entrypoint-initdb.d/01-init-prod-roles.sql:ro
     healthcheck:
       test:
         [
@@ -35,11 +46,25 @@ services:
       dockerfile: infrastructure/deployment/docker/Dockerfile.api
     container_name: kinergy-prod-api
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+    volumes:
+      - prod_storage_data:/app/.storage
     environment:
       NODE_ENV: production
       PORT: 3000
       API_PREFIX: api/v1
-      DATABASE_URL: postgresql://${POSTGRES_USER:-kinergy_prod_user}:${POSTGRES_PASSWORD:-kinergy_prod_secure_password}@postgres:5432/${POSTGRES_DB:-kinergy_prod}?schema=public
+      # Runtime connects as least-privilege 'kinergy_app' (DML only, no DDL)
+      DATABASE_URL: ${DATABASE_URL:-postgresql://kinergy_app:${APP_DB_PASSWORD:-kinergy_app_prod_secret}@postgres:5432/${POSTGRES_DB:-kinergy_prod}?schema=public&connection_limit=10&pool_timeout=20}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-kinergy-prod-access-token-secret-minimum-32-chars!}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-kinergy-prod-refresh-token-secret-minimum-32-chars!}
       JWT_ACCESS_EXPIRES_IN: 15m
@@ -47,8 +72,8 @@ services:
       CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
       CORS_ALLOW_CREDENTIALS: 'true'
       SWAGGER_ENABLED: 'false'
-    ports:
-      - '3000:3000'
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_HEALTH_CHECK_ENABLED: ${AI_HEALTH_CHECK_ENABLED:-true}
     healthcheck:
       test:
         [
@@ -66,6 +91,31 @@ services:
         condition: service_healthy
     networks:
       - kinergy-prod-network
+      - kinergy-ai-internal
+
+  ollama:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-0.5.7}
+    container_name: kinergy-prod-ollama
+    profiles:
+      - ai
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 8g
+    pids_limit: 256
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes:
+      - prod_ollama_data:/root/.ollama
+    healthcheck:
+      test: ['CMD-SHELL', 'ollama list >/dev/null 2>&1 || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - kinergy-ai-internal
 
   web:
     build:
@@ -73,6 +123,18 @@ services:
       dockerfile: infrastructure/deployment/docker/Dockerfile.web
     container_name: kinergy-prod-web
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /var/cache/nginx:rw,noexec,nosuid,size=64m
+      - /var/run:rw,noexec,nosuid,size=16m
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
     ports:
       - '8080:8080'
     depends_on:
@@ -84,8 +146,16 @@ services:
 volumes:
   prod_postgres_data:
     name: kinergy_prod_postgres_data
+  prod_storage_data:
+    name: kinergy_prod_storage_data
+  prod_ollama_data:
+    name: kinergy_prod_ollama_data
 
 networks:
   kinergy-prod-network:
     name: kinergy_prod_network
     driver: bridge
+  kinergy-ai-internal:
+    name: kinergy_ai_internal
+    driver: bridge
+    internal: true

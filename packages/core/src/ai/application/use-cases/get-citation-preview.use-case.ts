@@ -16,6 +16,7 @@ import {
   TenantOwnershipViolationError,
 } from '../errors/ai-conversation-application.error';
 import { VisibilityScope } from '../../domain/enums/visibility-scope.enum';
+import { AiResourceAuthorizationPolicy } from '../services/ai-resource-authorization.policy';
 
 /**
  * Authoritatively supported MIME types that can be previewed safely in a web browser.
@@ -27,8 +28,6 @@ export const PREVIEWABLE_MIME_TYPES = new Set<string>([
   'text/csv',
   'application/json',
 ]);
-
-const PRIVILEGED_ROLES = new Set<string>(['Owner', 'Director', 'Admin']);
 
 /**
  * Use case to verify preview availability and retrieve authorized preview metadata for a citation.
@@ -79,7 +78,7 @@ export class GetCitationPreviewUseCase {
     }
 
     const callerRoles = input.actorRoles ?? input.userRoles ?? [];
-    const isPrivileged = callerRoles.some((r) => PRIVILEGED_ROLES.has(r));
+    const isPrivileged = AiResourceAuthorizationPolicy.isPrivilegedConversationActor(callerRoles);
 
     // 1. Verify Conversation Existence & Tenant/User Ownership
     const conversation = await this.convRepo.findById(tenantId, conversationId);
@@ -129,51 +128,52 @@ export class GetCitationPreviewUseCase {
           previewStatus = 'EXCERPT_ONLY';
           previewUnavailableReason = 'Full document is not available for preview.';
         } else {
-          documentTitle = doc.title;
-
           if (doc.isDeleted()) {
             previewStatus = 'DOCUMENT_SOFT_DELETED';
             previewUnavailableReason = 'Document has been archived or soft-deleted.';
           } else if (doc.visibilityScope !== VisibilityScope.ALL_STAFF) {
-            const hasAccess = this.checkRoleAccess(doc.visibilityScope, callerRoles);
+            const hasAccess = AiResourceAuthorizationPolicy.hasVisibilityClearance(
+              doc.visibilityScope,
+              callerRoles,
+            );
             if (!hasAccess) {
               previewStatus = 'DOCUMENT_RESTRICTED';
               previewUnavailableReason = 'Document access is restricted by role security policy.';
             } else {
+              documentTitle = doc.title;
               downloadAllowed = true;
             }
           } else {
+            documentTitle = doc.title;
             downloadAllowed = true;
           }
 
-          // Resolve target version (prevent silent fallback to newer version if document versions exist)
-          let version = citation.documentVersionId
-            ? doc.getVersionById(citation.documentVersionId)
-            : undefined;
-          if (!version && !citation.documentVersionId) {
-            version = doc.getCurrentVersion();
-          } else if (!version && citation.documentVersionId && doc.getCurrentVersion()) {
-            if (previewStatus === 'DOCUMENT_AVAILABLE') {
+          // Resolve target version only when document is active and caller has clearance
+          if (previewStatus === 'DOCUMENT_AVAILABLE') {
+            let version = citation.documentVersionId
+              ? doc.getVersionById(citation.documentVersionId)
+              : undefined;
+            if (!version && !citation.documentVersionId) {
+              version = doc.getCurrentVersion();
+            } else if (!version && citation.documentVersionId && doc.getCurrentVersion()) {
               previewStatus = 'EXCERPT_ONLY';
               previewUnavailableReason =
                 'The specific document version originally cited is no longer available in the repository.';
               downloadAllowed = false;
+            } else if (!version) {
+              version = doc.getCurrentVersion();
             }
-          } else if (!version) {
-            version = doc.getCurrentVersion();
-          }
 
-          if (version) {
-            originalFileName = version.originalFileName;
-            mimeType = version.mimeType;
-            fileSizeBytes = version.fileSize;
-            documentVersionNumber = version.versionNumber;
-            documentVersionId = version.id;
+            if (version && previewStatus === 'DOCUMENT_AVAILABLE') {
+              originalFileName = version.originalFileName;
+              mimeType = version.mimeType;
+              fileSizeBytes = version.fileSize;
+              documentVersionNumber = version.versionNumber;
+              documentVersionId = version.id;
 
-            // Check if format is supported for inline preview
-            supportedFormat = PREVIEWABLE_MIME_TYPES.has(version.mimeType.toLowerCase());
+              // Check if format is supported for inline preview
+              supportedFormat = PREVIEWABLE_MIME_TYPES.has(version.mimeType.toLowerCase());
 
-            if (previewStatus === 'DOCUMENT_AVAILABLE') {
               if (!supportedFormat) {
                 previewStatus = 'UNSUPPORTED_FORMAT';
                 previewUnavailableReason = `Inline preview is not supported for this file format (${formatMimeLabel(version.mimeType)}).`;
@@ -220,35 +220,6 @@ export class GetCitationPreviewUseCase {
         downloadAllowed,
       },
     };
-  }
-
-  private checkRoleAccess(scope: VisibilityScope, userRoles: readonly string[]): boolean {
-    if (scope === VisibilityScope.ALL_STAFF) {
-      return true;
-    }
-
-    const normalizedRoles = userRoles.map((r) => r.toUpperCase());
-
-    const CLINICAL_ROLES = [
-      'KINESIOLOGIST',
-      'PHYSIOTHERAPIST',
-      'DOCTOR',
-      'CLINICAL_STAFF',
-      'DIRECTOR',
-      'ADMIN',
-      'OWNER',
-    ];
-    const MANAGEMENT_ROLES = ['MANAGEMENT', 'ADMIN', 'OWNER', 'DIRECTOR'];
-
-    if (scope === VisibilityScope.CLINICAL_STAFF) {
-      return normalizedRoles.some((r) => CLINICAL_ROLES.includes(r));
-    }
-
-    if (scope === VisibilityScope.MANAGEMENT) {
-      return normalizedRoles.some((r) => MANAGEMENT_ROLES.includes(r));
-    }
-
-    return false;
   }
 }
 

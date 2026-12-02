@@ -8,24 +8,50 @@ export interface MarkdownRendererProps {
 }
 
 /**
- * Validates whether an URL is safe to open in the browser.
- * Disallows javascript:, data:, and other dangerous protocols.
+ * Validates whether a URL is safe to open in the browser using standard URL parsing.
+ * - Rejects control characters, protocol-relative URLs (//), relative paths, and embedded credentials.
+ * - Permits only explicitly approved external schemes: https:, http:, and mailto:.
+ * - Rejects javascript:, data:, vbscript:, file:, blob:, and malformed URLs.
  */
-function isSafeUrl(url: string): boolean {
-  const trimmed = url.trim().toLowerCase();
-  if (
-    trimmed.startsWith('javascript:') ||
-    trimmed.startsWith('data:') ||
-    trimmed.startsWith('vbscript:')
-  ) {
+export function isSafeUrl(url: string): boolean {
+  if (!url || typeof url !== 'string') {
     return false;
   }
-  return (
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('mailto:') ||
-    trimmed.startsWith('/')
-  );
+
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return false;
+  }
+
+  // Reject ASCII control characters (e.g. tab/newline obfuscation in schemes)
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1F\x7F]/.test(trimmed)) {
+    return false;
+  }
+
+  // Reject protocol-relative or backslash-prefixed URLs
+  if (trimmed.startsWith('//') || trimmed.startsWith('/\\') || trimmed.startsWith('\\\\')) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol !== 'https:' &&
+      parsed.protocol !== 'http:' &&
+      parsed.protocol !== 'mailto:'
+    ) {
+      return false;
+    }
+    // Reject embedded userinfo credentials (e.g. https://trusted.com@evil.com)
+    if (parsed.username || parsed.password) {
+      return false;
+    }
+    return true;
+  } catch {
+    // Reject relative paths and malformed URLs
+    return false;
+  }
 }
 
 /**
@@ -36,8 +62,10 @@ function renderInlineContent(text: string): React.ReactNode[] {
   // 1: `code`
   // 2: **bold** or __bold__
   // 3: *italic* or _italic_
-  // 4: [link text](url)
-  const regex = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)]+\))/g;
+  // 4: ![alt](url) image syntax (neutralized as inert text, never <img>)
+  // 5: [link text](url)
+  const regex =
+    /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\))/g;
   const parts = text.split(regex);
 
   return parts.map((part, index) => {
@@ -76,6 +104,17 @@ function renderInlineContent(text: string): React.ReactNode[] {
         <em key={index} className="italic break-words">
           {part.slice(1, -1)}
         </em>
+      );
+    }
+
+    // Neutralize Markdown images: ![alt](url) -> inert text (never render <img> or external fetch)
+    const imageMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(part);
+    if (imageMatch) {
+      const altText = imageMatch[1]?.trim() || 'Imagen bloqueada';
+      return (
+        <span key={index} className="text-muted-foreground break-all">
+          [{altText}]
+        </span>
       );
     }
 

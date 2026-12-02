@@ -42,12 +42,14 @@ export class PreviewTokenService {
   private readonly secretKey: string;
 
   constructor(@Optional() @Inject('AI_PREVIEW_TOKEN_SECRET') secret?: string) {
+    const isProdEnv = process.env['NODE_ENV'] === 'production';
     const isTestEnv =
       process.env['NODE_ENV'] === 'test' || process.env['JEST_WORKER_ID'] !== undefined;
     const candidateSecret =
       secret ||
       process.env['AI_PREVIEW_TOKEN_SECRET'] ||
       process.env['JWT_SECRET'] ||
+      (!isProdEnv ? process.env['JWT_ACCESS_SECRET'] : undefined) ||
       (isTestEnv ? 'kinergy-secure-document-preview-secret-salt-2026' : '');
     if (!candidateSecret || candidateSecret.length < 32) {
       throw new Error(

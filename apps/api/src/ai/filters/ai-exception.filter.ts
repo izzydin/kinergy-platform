@@ -89,11 +89,19 @@ export class AiExceptionFilter implements ExceptionFilter {
     str = str.replace(/Bearer\s+[A-Za-z0-9\-_.]+/gi, 'Bearer [REDACTED]');
     str = str.replace(/eyJ[A-Za-z0-9\-_.]+/g, '[REDACTED_TOKEN]');
     str = str.replace(
-      /(postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^\s"']+/gi,
+      /\b(?:sk-[A-Za-z0-9\-_]{16,}|AIza[0-9A-Za-z\-_]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/g,
+      '[REDACTED_API_KEY]',
+    );
+    str = str.replace(
+      /(postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s"']+/gi,
       '$1://[REDACTED_DATABASE_URL]',
     );
     str = str.replace(
-      /(password(?:_hash)?|secret|access_token|refresh_token)\s*[:=]\s*['"]?[^\s,'"]+['"]?/gi,
+      /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|ollama(?:\.[a-z0-9-]+)*)(?::\d+)?(?:\/[^\s"']*)?/gi,
+      '[REDACTED_INTERNAL_URL]',
+    );
+    str = str.replace(
+      /(password(?:_hash)?|secret|access_token|refresh_token|api_key|apikey|x-api-key|jwt_secret)\s*[:=]\s*['"]?[^\s,'"]+['"]?/gi,
       '$1: [REDACTED]',
     );
     return str;

@@ -9,6 +9,7 @@ import {
   GenerationCancelledException,
   ProviderTimeoutException,
   VisibilityScope,
+  AiFailureClassifier,
 } from '@kinergy-platform/core';
 
 /**
@@ -105,9 +106,8 @@ export class RAGTurnPipelineAdapter implements IRAGTurnPipelinePort {
         error instanceof ProviderTimeoutException ||
         (error instanceof Error && error.name === 'TimeoutError')
       ) {
-        this.logger.warn(
-          `Turn '${command.turnId}' execution timed out: ${(error as Error).message}`,
-        );
+        const sanitizedTimeout = AiFailureClassifier.sanitizeErrorMessage((error as Error).message);
+        this.logger.warn(`Turn '${command.turnId}' execution timed out: ${sanitizedTimeout}`);
         return {
           outcome: 'FAILED',
           content: partialContent,
@@ -120,17 +120,20 @@ export class RAGTurnPipelineAdapter implements IRAGTurnPipelinePort {
             finishReason: 'timeout',
           },
           errorCode: 'PROVIDER_TIMEOUT',
-          errorMessage: (error as Error).message,
+          errorMessage: sanitizedTimeout,
         };
       }
 
-      const errorMessage = error instanceof Error ? error.message : 'Unknown generation error';
+      const rawErrorMessage = error instanceof Error ? error.message : 'Unknown generation error';
+      const safeErrorMessage = AiFailureClassifier.sanitizeErrorMessage(rawErrorMessage);
       const errorCode =
         (error as { code?: string })?.code ??
         (error as { errorCode?: string })?.errorCode ??
         'RAG_GENERATION_FAILED';
 
-      this.logger.error(`Turn '${command.turnId}' execution failed: ${errorMessage}`);
+      this.logger.error(
+        `Turn '${command.turnId}' execution failed [${errorCode}]: ${safeErrorMessage}`,
+      );
 
       return {
         outcome: 'FAILED',
@@ -144,7 +147,7 @@ export class RAGTurnPipelineAdapter implements IRAGTurnPipelinePort {
           finishReason: 'error',
         },
         errorCode,
-        errorMessage,
+        errorMessage: safeErrorMessage,
       };
     }
   }

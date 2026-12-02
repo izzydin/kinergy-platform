@@ -62,9 +62,19 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
   }
 
   private validateConfiguration(): void {
-    if (!this.config.ollamaBaseUrl || !this.config.ollamaBaseUrl.startsWith('http')) {
+    let parsedUrl: URL | null;
+    try {
+      parsedUrl = new URL(this.config.ollamaBaseUrl);
+    } catch {
+      parsedUrl = null;
+    }
+    if (
+      !parsedUrl ||
+      (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') ||
+      Boolean(parsedUrl.username || parsedUrl.password)
+    ) {
       throw new AiConfigurationInvalidException(
-        `Invalid Ollama base URL: ${this.config.ollamaBaseUrl}`,
+        'Invalid Ollama base URL configuration (must be HTTP/HTTPS without embedded credentials).',
       );
     }
     if (!this.config.llmModel || !this.config.llmModel.trim()) {

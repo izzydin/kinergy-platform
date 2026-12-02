@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kinergy_secure_pass}
       POSTGRES_DB: ${POSTGRES_DB:-kinergy_dev}
     ports:
-      - '${POSTGRES_PORT:-5432}:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infrastructure/docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
@@ -24,7 +24,7 @@ services:
     container_name: kinergy-adminer
     restart: unless-stopped
     ports:
-      - '${ADMINER_PORT:-8080}:8080'
+      - '127.0.0.1:${ADMINER_PORT:-8080}:8080'
     environment:
       ADMINER_DEFAULT_SERVER: postgres
     depends_on:
@@ -36,7 +36,7 @@ services:
     container_name: kinergy-pgadmin
     restart: unless-stopped
     ports:
-      - '${PGADMIN_PORT:-5050}:80'
+      - '127.0.0.1:${PGADMIN_PORT:-5050}:80'
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@kinergy-platform.local}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin_secure_pass}

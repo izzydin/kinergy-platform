@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
+import { AiFailureClassifier } from '@kinergy-platform/core';
 
 export type GenerationOutcome =
   | 'SUCCESS'
@@ -141,7 +142,9 @@ export class GenerationObservabilityService {
       isGrounded: props.isGrounded,
       abstentionReason: props.abstentionReason,
       failureCategory: props.failureCategory,
-      errorMessage: props.errorMessage,
+      errorMessage: props.errorMessage
+        ? AiFailureClassifier.sanitizeErrorMessage(props.errorMessage)
+        : undefined,
     };
 
     // Store in bounded ring buffer

@@ -20,8 +20,7 @@ import {
 } from '../errors/ai-conversation-application.error';
 import { VisibilityScope } from '../../domain/enums/visibility-scope.enum';
 import { PREVIEWABLE_MIME_TYPES } from './get-citation-preview.use-case';
-
-const PRIVILEGED_ROLES = new Set<string>(['Owner', 'Director', 'Admin']);
+import { AiResourceAuthorizationPolicy } from '../services/ai-resource-authorization.policy';
 
 /**
  * Use case to retrieve the binary document stream for an authorized citation.
@@ -73,7 +72,7 @@ export class GetCitationDocumentStreamUseCase {
     }
 
     const callerRoles = input.actorRoles ?? input.userRoles ?? [];
-    const isPrivileged = callerRoles.some((r) => PRIVILEGED_ROLES.has(r));
+    const isPrivileged = AiResourceAuthorizationPolicy.isPrivilegedConversationActor(callerRoles);
 
     // 1. Verify Conversation Existence & Tenant/User Ownership
     const conversation = await this.convRepo.findById(tenantId, conversationId);
@@ -117,7 +116,10 @@ export class GetCitationDocumentStreamUseCase {
 
     // 6. Enforce Role Clearance against Visibility Scope
     if (doc.visibilityScope !== VisibilityScope.ALL_STAFF) {
-      const hasAccess = this.checkRoleAccess(doc.visibilityScope, callerRoles);
+      const hasAccess = AiResourceAuthorizationPolicy.hasVisibilityClearance(
+        doc.visibilityScope,
+        callerRoles,
+      );
       if (!hasAccess) {
         throw new DocumentAccessRestrictedError(doc.id.value, doc.visibilityScope);
       }
@@ -164,34 +166,5 @@ export class GetCitationDocumentStreamUseCase {
       pageNumber: citation.pageNumber,
       headingPath: citation.headingPath,
     };
-  }
-
-  private checkRoleAccess(scope: VisibilityScope, userRoles: readonly string[]): boolean {
-    if (scope === VisibilityScope.ALL_STAFF) {
-      return true;
-    }
-
-    const normalizedRoles = userRoles.map((r) => r.toUpperCase());
-
-    const CLINICAL_ROLES = [
-      'KINESIOLOGIST',
-      'PHYSIOTHERAPIST',
-      'DOCTOR',
-      'CLINICAL_STAFF',
-      'DIRECTOR',
-      'ADMIN',
-      'OWNER',
-    ];
-    const MANAGEMENT_ROLES = ['MANAGEMENT', 'ADMIN', 'OWNER', 'DIRECTOR'];
-
-    if (scope === VisibilityScope.CLINICAL_STAFF) {
-      return normalizedRoles.some((r) => CLINICAL_ROLES.includes(r));
-    }
-
-    if (scope === VisibilityScope.MANAGEMENT) {
-      return normalizedRoles.some((r) => MANAGEMENT_ROLES.includes(r));
-    }
-
-    return false;
   }
 }

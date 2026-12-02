@@ -126,6 +126,10 @@ export const envSchema = z
       .transform((val) => (typeof val === 'boolean' ? val : val === 'true' || val === '1'))
       .default(false),
     AI_PROVIDER_FAILURE_THRESHOLD: z.coerce.number().positive().default(3),
+    AI_PREVIEW_TOKEN_SECRET: z
+      .string()
+      .min(32, 'AI_PREVIEW_TOKEN_SECRET must be at least 32 characters long.')
+      .optional(),
     // Aliases for backwards compatibility
     AI_LLM_MODEL: z.string().optional(),
     AI_TIMEOUT_MS: z.coerce.number().positive().optional(),
@@ -133,8 +137,21 @@ export const envSchema = z
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
-      const devAccessSecret = 'kinergy-platform-dev-access-secret-min-32-chars!';
-      const devRefreshSecret = 'kinergy-platform-dev-refresh-secret-min-32-chars!';
+      const forbiddenPlaceholderSecrets = new Set([
+        'kinergy-platform-dev-access-secret-min-32-chars!',
+        'kinergy-platform-dev-refresh-secret-min-32-chars!',
+        'kinergy-staging-access-token-secret-minimum-32-chars!',
+        'kinergy-staging-refresh-token-secret-minimum-32-chars!',
+        'kinergy-prod-access-token-secret-minimum-32-chars!',
+        'kinergy-prod-refresh-token-secret-minimum-32-chars!',
+      ]);
+      const forbiddenDbPasswordMarkers = [
+        'postgres:postgres@',
+        'kinergy_secure_pass',
+        'kinergy_prod_secure_password',
+        'kinergy_staging_admin_password',
+        'kinergy_app_secure_password',
+      ];
       const defaultDevDatabaseUrl =
         'postgresql://postgres:postgres@localhost:5432/kinergy_db?schema=public';
 
@@ -143,12 +160,13 @@ export const envSchema = z
         data.DATABASE_URL.trim() === '' ||
         data.DATABASE_URL === defaultDevDatabaseUrl ||
         data.DATABASE_URL.includes('localhost') ||
-        data.DATABASE_URL.includes('127.0.0.1')
+        data.DATABASE_URL.includes('127.0.0.1') ||
+        forbiddenDbPasswordMarkers.some((marker) => data.DATABASE_URL.includes(marker))
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message:
-            'DATABASE_URL must be explicitly configured with a non-localhost remote database host when NODE_ENV is "production".',
+            'DATABASE_URL must be explicitly configured with a non-localhost remote database host and non-default credentials when NODE_ENV is "production".',
           path: ['DATABASE_URL'],
         });
       }
@@ -156,7 +174,7 @@ export const envSchema = z
       if (
         !data.JWT_ACCESS_SECRET ||
         data.JWT_ACCESS_SECRET.trim().length < 32 ||
-        data.JWT_ACCESS_SECRET === devAccessSecret
+        forbiddenPlaceholderSecrets.has(data.JWT_ACCESS_SECRET)
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -168,7 +186,7 @@ export const envSchema = z
       if (
         !data.JWT_REFRESH_SECRET ||
         data.JWT_REFRESH_SECRET.trim().length < 32 ||
-        data.JWT_REFRESH_SECRET === devRefreshSecret
+        forbiddenPlaceholderSecrets.has(data.JWT_REFRESH_SECRET)
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -188,19 +206,66 @@ export const envSchema = z
           path: ['CORS_ORIGINS'],
         });
       }
-    }
-
-    if (data.AI_ENABLED) {
       if (
-        !data.AI_OLLAMA_BASE_URL ||
-        (!data.AI_OLLAMA_BASE_URL.startsWith('http://') &&
-          !data.AI_OLLAMA_BASE_URL.startsWith('https://'))
+        data.AI_ENABLED &&
+        (!data.AI_PREVIEW_TOKEN_SECRET ||
+          data.AI_PREVIEW_TOKEN_SECRET.trim().length < 32 ||
+          forbiddenPlaceholderSecrets.has(data.AI_PREVIEW_TOKEN_SECRET))
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: 'AI_OLLAMA_BASE_URL must be a valid HTTP or HTTPS URL when AI_ENABLED is true.',
+          message:
+            'AI_PREVIEW_TOKEN_SECRET is required in production when AI_ENABLED is true and must be at least 32 characters long.',
+          path: ['AI_PREVIEW_TOKEN_SECRET'],
+        });
+      }
+      if (
+        data.STORAGE_PROVIDER === 's3' &&
+        (!data.STORAGE_S3_BUCKET ||
+          !data.STORAGE_S3_ACCESS_KEY_ID ||
+          !data.STORAGE_S3_SECRET_ACCESS_KEY)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'STORAGE_S3_BUCKET, STORAGE_S3_ACCESS_KEY_ID, and STORAGE_S3_SECRET_ACCESS_KEY are required in production when STORAGE_PROVIDER is "s3".',
+          path: ['STORAGE_PROVIDER'],
+        });
+      }
+    }
+
+    if (data.AI_ENABLED) {
+      let parsedOllamaUrl: URL | null;
+      try {
+        parsedOllamaUrl = new URL(data.AI_OLLAMA_BASE_URL);
+      } catch {
+        parsedOllamaUrl = null;
+      }
+
+      if (
+        !parsedOllamaUrl ||
+        (parsedOllamaUrl.protocol !== 'http:' && parsedOllamaUrl.protocol !== 'https:') ||
+        Boolean(parsedOllamaUrl.username || parsedOllamaUrl.password)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'AI_OLLAMA_BASE_URL must be a valid HTTP or HTTPS URL without embedded credentials when AI_ENABLED is true.',
           path: ['AI_OLLAMA_BASE_URL'],
         });
+      } else if (data.NODE_ENV === 'production') {
+        const internalHosts = new Set(['localhost', '127.0.0.1', '::1', 'ollama']);
+        if (
+          parsedOllamaUrl.protocol !== 'https:' &&
+          !internalHosts.has(parsedOllamaUrl.hostname.toLowerCase())
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              'AI_OLLAMA_BASE_URL must use HTTPS for non-loopback remote hosts in production.',
+            path: ['AI_OLLAMA_BASE_URL'],
+          });
+        }
       }
       if (data.AI_EMBEDDING_DIMENSIONS !== 1024) {
         ctx.addIssue({
@@ -219,10 +284,10 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
   const result = envSchema.safeParse(config);
 
   if (!result.success) {
-    const formattedErrors = result.error.format();
-    throw new Error(
-      `Invalid environment configuration: ${JSON.stringify(formattedErrors, null, 2)}`,
+    const safeIssues = result.error.issues.map(
+      (issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`,
     );
+    throw new Error(`Invalid environment configuration: ${safeIssues.join('; ')}`);
   }
 
   return result.data;

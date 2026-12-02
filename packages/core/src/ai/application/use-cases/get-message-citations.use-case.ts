@@ -15,6 +15,8 @@ import {
   TenantOwnershipViolationError,
 } from '../errors/ai-conversation-application.error';
 import { VisibilityScope } from '../../domain/enums/visibility-scope.enum';
+import { AiResourceAuthorizationPolicy } from '../services/ai-resource-authorization.policy';
+import { PREVIEWABLE_MIME_TYPES } from './get-citation-preview.use-case';
 
 /**
  * Use case to retrieve all persistent, verifiable citations for an assistant message.
@@ -64,7 +66,7 @@ export class GetMessageCitationsUseCase {
     }
 
     const actorRoles = input.actorRoles ?? input.userRoles ?? [];
-    const isPrivileged = actorRoles.some((r) => ['Owner', 'Director', 'Admin'].includes(r));
+    const isPrivileged = AiResourceAuthorizationPolicy.isPrivilegedConversationActor(actorRoles);
     if (input.userId && conversation.userId !== input.userId && !isPrivileged) {
       throw new TenantOwnershipViolationError('AiConversation', conversationId, tenantId);
     }
@@ -101,53 +103,47 @@ export class GetMessageCitationsUseCase {
             previewStatus = 'EXCERPT_ONLY';
             documentStatus = 'NOT_FOUND';
           } else {
-            documentTitle = doc.title;
             if (doc.isDeleted()) {
               previewStatus = 'DOCUMENT_SOFT_DELETED';
               documentStatus = 'ARCHIVED';
             } else if (doc.visibilityScope !== VisibilityScope.ALL_STAFF) {
-              const hasAccess = this.checkRoleAccess(doc.visibilityScope, actorRoles);
+              const hasAccess = AiResourceAuthorizationPolicy.hasVisibilityClearance(
+                doc.visibilityScope,
+                actorRoles,
+              );
               if (!hasAccess) {
                 previewStatus = 'DOCUMENT_RESTRICTED';
                 documentStatus = 'RESTRICTED';
               } else {
+                documentTitle = doc.title;
                 documentStatus = 'ACTIVE';
               }
             } else {
+              documentTitle = doc.title;
               documentStatus = 'ACTIVE';
             }
 
-            // Resolve version metadata without exposing storage paths or keys
-            let version = citation.documentVersionId
-              ? doc.getVersionById(citation.documentVersionId)
-              : undefined;
-            if (!version && !citation.documentVersionId) {
-              version = doc.getCurrentVersion();
-            } else if (!version && citation.documentVersionId && doc.getCurrentVersion()) {
-              if (previewStatus === 'DOCUMENT_AVAILABLE') {
+            // Resolve version metadata only when document is active and caller has clearance
+            if (previewStatus === 'DOCUMENT_AVAILABLE') {
+              let version = citation.documentVersionId
+                ? doc.getVersionById(citation.documentVersionId)
+                : undefined;
+              if (!version && !citation.documentVersionId) {
+                version = doc.getCurrentVersion();
+              } else if (!version && citation.documentVersionId && doc.getCurrentVersion()) {
                 previewStatus = 'EXCERPT_ONLY';
+              } else if (!version) {
+                version = doc.getCurrentVersion();
               }
-            } else if (!version) {
-              version = doc.getCurrentVersion();
-            }
-            if (version) {
-              originalFileName = version.originalFileName;
-              mimeType = version.mimeType;
-              fileSizeBytes = version.fileSize;
-              documentVersionNumber = version.versionNumber;
+              if (version && previewStatus === 'DOCUMENT_AVAILABLE') {
+                originalFileName = version.originalFileName;
+                mimeType = version.mimeType;
+                fileSizeBytes = version.fileSize;
+                documentVersionNumber = version.versionNumber;
 
-              const previewableMimes = new Set([
-                'application/pdf',
-                'text/plain',
-                'text/markdown',
-                'text/csv',
-                'application/json',
-              ]);
-              if (
-                previewStatus === 'DOCUMENT_AVAILABLE' &&
-                !previewableMimes.has(version.mimeType.toLowerCase())
-              ) {
-                previewStatus = 'UNSUPPORTED_FORMAT';
+                if (!PREVIEWABLE_MIME_TYPES.has(version.mimeType.toLowerCase())) {
+                  previewStatus = 'UNSUPPORTED_FORMAT';
+                }
               }
             }
           }
@@ -204,39 +200,5 @@ export class GetMessageCitationsUseCase {
       citations: mappedCitations,
       totalCitations: mappedCitations.length,
     };
-  }
-
-  private checkRoleAccess(scope: VisibilityScope, roles: readonly string[]): boolean {
-    const normalizedRoles = new Set(roles.map((r) => r.toUpperCase().trim()));
-
-    // Admin / Director / Superadmin has access to all scopes
-    if (
-      normalizedRoles.has('ADMIN') ||
-      normalizedRoles.has('DIRECTOR') ||
-      normalizedRoles.has('OWNER') ||
-      normalizedRoles.has('SUPERADMIN')
-    ) {
-      return true;
-    }
-
-    if (scope === VisibilityScope.CLINICAL_STAFF) {
-      return (
-        normalizedRoles.has('KINESIOLOGIST') ||
-        normalizedRoles.has('PHYSIOTHERAPIST') ||
-        normalizedRoles.has('CLINICIAN') ||
-        normalizedRoles.has('PROFESSIONAL') ||
-        normalizedRoles.has('TRAINER')
-      );
-    }
-
-    if (scope === VisibilityScope.MANAGEMENT) {
-      return (
-        normalizedRoles.has('ADMIN') ||
-        normalizedRoles.has('DIRECTOR') ||
-        normalizedRoles.has('MANAGER')
-      );
-    }
-
-    return false;
   }
 }

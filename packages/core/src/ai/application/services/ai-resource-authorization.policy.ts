@@ -47,6 +47,33 @@ const ADMINISTRATIVE_ROLES = new Set<string>([
   'gestor',
 ]);
 
+const PRIVILEGED_CONVERSATION_ROLES = new Set<string>(['owner', 'superadmin', 'admin', 'director']);
+
+const MANAGEMENT_SCOPE_ROLES = new Set<string>([
+  'owner',
+  'superadmin',
+  'admin',
+  'administrator',
+  'management',
+  'manager',
+  'director',
+  'gestor',
+]);
+
+const CLINICAL_SCOPE_ROLES = new Set<string>([
+  'therapist',
+  'clinical staff',
+  'clinical_staff',
+  'clinical',
+  'clinician',
+  'doctor',
+  'physiotherapist',
+  'kinesiologist',
+  'professional',
+]);
+
+const STAFF_SCOPE_ROLES = new Set<string>(['trainer', 'receptionist', 'staff', 'kitchen staff']);
+
 /**
  * Reusable Domain/Application Authorization Policy Service for AI Subsystems.
  *
@@ -61,6 +88,67 @@ const ADMINISTRATIVE_ROLES = new Set<string>([
  *    individual resource ownership boundaries.
  */
 export class AiResourceAuthorizationPolicy {
+  // =========================================================================
+  // Canonical Role & Visibility Scope Resolution (Single Source of Truth)
+  // =========================================================================
+
+  /**
+   * Resolves allowable document visibility scopes from the actor's assigned roles.
+   * Fails closed by returning an empty array when roles are empty or unrecognized.
+   */
+  public static resolveAllowedVisibilityScopes(
+    roles: readonly string[] | undefined,
+  ): VisibilityScope[] {
+    if (!roles || !Array.isArray(roles) || roles.length === 0) {
+      return [];
+    }
+
+    const scopes = new Set<VisibilityScope>();
+    for (const rawRole of roles) {
+      if (typeof rawRole !== 'string') continue;
+      const role = rawRole.trim().toLowerCase();
+
+      if (MANAGEMENT_SCOPE_ROLES.has(role)) {
+        scopes.add(VisibilityScope.ALL_STAFF);
+        scopes.add(VisibilityScope.CLINICAL_STAFF);
+        scopes.add(VisibilityScope.MANAGEMENT);
+      } else if (CLINICAL_SCOPE_ROLES.has(role)) {
+        scopes.add(VisibilityScope.ALL_STAFF);
+        scopes.add(VisibilityScope.CLINICAL_STAFF);
+      } else if (STAFF_SCOPE_ROLES.has(role)) {
+        scopes.add(VisibilityScope.ALL_STAFF);
+      }
+    }
+
+    return Array.from(scopes);
+  }
+
+  /**
+   * Checks whether an actor's roles grant clearance for the given document visibility scope.
+   */
+  public static hasVisibilityClearance(
+    scope: VisibilityScope,
+    roles: readonly string[] | undefined,
+  ): boolean {
+    if (scope === VisibilityScope.ALL_STAFF) {
+      return true;
+    }
+    const allowedScopes = AiResourceAuthorizationPolicy.resolveAllowedVisibilityScopes(roles);
+    return allowedScopes.includes(scope);
+  }
+
+  /**
+   * Checks whether an actor holds a privileged conversation inspection role.
+   */
+  public static isPrivilegedConversationActor(roles: readonly string[] | undefined): boolean {
+    if (!roles || !Array.isArray(roles) || roles.length === 0) {
+      return false;
+    }
+    return roles.some(
+      (r) => typeof r === 'string' && PRIVILEGED_CONVERSATION_ROLES.has(r.trim().toLowerCase()),
+    );
+  }
+
   // =========================================================================
   // Conversation Authorization Rules
   // =========================================================================

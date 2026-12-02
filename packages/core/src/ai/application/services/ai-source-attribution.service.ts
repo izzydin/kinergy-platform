@@ -143,20 +143,27 @@ export class AiSourceAttributionService {
         continue;
       }
 
-      // 4. Page Number Validation (Positive integer)
+      // 4. Page Number Validation (Positive integer bounded to [1, 50000])
       const rawPage = candidate['pageNumber'];
       let pageNumber: number | null = null;
-      if (typeof rawPage === 'number' && Number.isInteger(rawPage) && rawPage > 0) {
+      if (
+        typeof rawPage === 'number' &&
+        Number.isInteger(rawPage) &&
+        rawPage > 0 &&
+        rawPage <= 50000
+      ) {
         pageNumber = rawPage;
       }
 
-      // 5. Heading Path Validation (Array of non-empty strings)
+      // 5. Heading Path Validation (Bounded array of sanitized non-empty strings)
       const rawHeadings = candidate['headingPath'];
       let headingPath: string[] | null = null;
       if (Array.isArray(rawHeadings)) {
         const validHeadings = rawHeadings
           .filter((h): h is string => typeof h === 'string' && h.trim().length > 0)
-          .map((h) => h.trim());
+          .slice(0, 10)
+          .map((h) => this.sanitizeDisplayText(h.trim()).slice(0, 128))
+          .filter((h) => h.length > 0);
         if (validHeadings.length > 0) {
           headingPath = validHeadings;
         }
@@ -166,7 +173,7 @@ export class AiSourceAttributionService {
       const rawStrategy = candidate['sourceStrategy'];
       let sourceStrategy: string | null = null;
       if (typeof rawStrategy === 'string' && rawStrategy.trim().length > 0) {
-        sourceStrategy = rawStrategy.trim();
+        sourceStrategy = this.sanitizeDisplayText(rawStrategy.trim()).slice(0, 64);
       }
 
       // Optional enriched citation provenance fields
@@ -181,27 +188,40 @@ export class AiSourceAttributionService {
           : null;
       const documentVersionNumber =
         typeof candidate['documentVersionNumber'] === 'number' &&
-        Number.isInteger(candidate['documentVersionNumber'])
+        Number.isInteger(candidate['documentVersionNumber']) &&
+        candidate['documentVersionNumber'] > 0
           ? candidate['documentVersionNumber']
           : null;
-      const excerpt =
+      const rawExcerpt =
         typeof candidate['excerpt'] === 'string' && candidate['excerpt'].trim().length > 0
-          ? candidate['excerpt'].trim()
+          ? this.sanitizeDisplayText(candidate['excerpt'].trim()).slice(0, 2000)
           : null;
+      const excerpt = rawExcerpt && rawExcerpt.length > 0 ? rawExcerpt : null;
       const retrievalRank =
         typeof candidate['retrievalRank'] === 'number' &&
-        Number.isInteger(candidate['retrievalRank'])
+        Number.isInteger(candidate['retrievalRank']) &&
+        candidate['retrievalRank'] > 0
           ? candidate['retrievalRank']
           : null;
 
-      // 7. Security: Verify no unsafe internal file paths in display title
+      // 7. Security: Verify no unsafe internal file paths or dangerous URI schemes in display title
+      const lowerTitle = documentTitle.toLowerCase();
       if (
         documentTitle.includes(':\\') ||
         documentTitle.startsWith('/var/') ||
         documentTitle.startsWith('/etc/') ||
-        documentTitle.startsWith('/tmp/')
+        documentTitle.startsWith('/tmp/') ||
+        documentTitle.startsWith('/home/') ||
+        documentTitle.startsWith('/usr/') ||
+        lowerTitle.startsWith('javascript:') ||
+        lowerTitle.startsWith('data:') ||
+        lowerTitle.startsWith('vbscript:')
       ) {
-        // Sanitize suspicious absolute path in document title to generic title
+        continue;
+      }
+
+      const sanitizedTitle = this.sanitizeDisplayText(documentTitle).slice(0, 256);
+      if (!sanitizedTitle) {
         continue;
       }
 
@@ -213,7 +233,7 @@ export class AiSourceAttributionService {
         if (relevanceScore > existing.relevanceScore) {
           deduplicatedMap.set(citationKey, {
             documentId,
-            documentTitle,
+            documentTitle: sanitizedTitle,
             chunkId,
             pageNumber: pageNumber ?? existing.pageNumber ?? null,
             headingPath: headingPath ?? existing.headingPath ?? null,
@@ -237,7 +257,7 @@ export class AiSourceAttributionService {
       } else {
         deduplicatedMap.set(citationKey, {
           documentId,
-          documentTitle,
+          documentTitle: sanitizedTitle,
           chunkId,
           pageNumber,
           headingPath,
@@ -329,5 +349,20 @@ export class AiSourceAttributionService {
       retrievalRank: citation.retrievalRank ?? null,
       sourceStrategy: citation.sourceStrategy ?? null,
     };
+  }
+
+  /**
+   * Strips unprintable ASCII control characters, Unicode bidirectional overrides,
+   * and zero-width spaces from citation display metadata.
+   */
+  public static sanitizeDisplayText(text: string): string {
+    return (
+      text
+        // eslint-disable-next-line no-control-regex
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+        .replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+        .replace(/[\u200B\uFEFF\u200C\u200D]/g, '')
+        .trim()
+    );
   }
 }

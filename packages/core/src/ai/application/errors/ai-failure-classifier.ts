@@ -791,6 +791,9 @@ export class AiFailureClassifier {
       /connection refused/i,
       /econnrefused/i,
       /stack\s*trace/i,
+      /\bat\s+[A-Za-z0-9_.<>]+\s+\([^)]+\.(?:ts|js):\d+:\d+\)/i,
+      /<developer_instructions>/i,
+      /KINERGY_RAG_PROMPT/i,
       /[a-zA-Z]:\\(?:[^\\/:*?"<>|\r\n]+\\)*[^\\/:*?"<>|\r\n]*/g, // Windows paths
       /\/(?:[a-zA-Z0-9_-]+\/)+[a-zA-Z0-9_.-]+/g, // POSIX paths
       /Macro\.VBA\b/i,
@@ -806,6 +809,34 @@ export class AiFailureClassifier {
     ];
 
     let sanitized = message;
+
+    // 1. Scrub secrets, tokens, API keys, credentials, and internal URLs first
+    sanitized = sanitized.replace(/\b(?:\d[ -]*?){13,19}\b/g, '****-****-****-[MASKED]');
+    sanitized = sanitized.replace(/Bearer\s+[A-Za-z0-9\-_.]+/gi, 'Bearer [REDACTED]');
+    sanitized = sanitized.replace(/eyJ[A-Za-z0-9\-_.]+/g, '[REDACTED_TOKEN]');
+    sanitized = sanitized.replace(
+      /\b(?:sk-[A-Za-z0-9\-_]{16,}|AIza[0-9A-Za-z\-_]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/g,
+      '[REDACTED_API_KEY]',
+    );
+    sanitized = sanitized.replace(
+      /\b(password|secret|api_key|apikey|x-api-key|jwt_secret|ai_preview_token_secret|database_url)\s*[:=]\s*['"]?[^\s,'")]+['"]?/gi,
+      '$1: [REDACTED]',
+    );
+    sanitized = sanitized.replace(
+      /(postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s"']+/gi,
+      '$1://[REDACTED_DATABASE_URL]',
+    );
+    sanitized = sanitized.replace(
+      /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|ollama(?:\.[a-z0-9-]+)*)(?::\d+)?(?:\/[^\s"']*)?/gi,
+      '[REDACTED_INTERNAL_URL]',
+    );
+    sanitized = sanitized.replace(/knowledge_base\/[a-zA-Z0-9_\-./]+/g, '[redacted_storage_key]');
+    sanitized = sanitized.replace(
+      /(?:token\s+)?near:\s*['"][^'"]*['"]/gi,
+      "near: '[redacted_token]'",
+    );
+
+    // 2. Reject messages containing internal SQL, Prisma, stack traces, or filesystem paths
     for (const pattern of sensitivePatterns) {
       if (pattern.test(sanitized)) {
         if (/Macro\.VBA|EICAR|Trojan|Backdoor|ExploitTarget|Worm|Ransomware/i.test(sanitized)) {
@@ -817,21 +848,6 @@ export class AiFailureClassifier {
         return 'The AI subsystem encountered an unexpected internal error.';
       }
     }
-
-    sanitized = sanitized.replace(/knowledge_base\/[a-zA-Z0-9_\-./]+/g, '[redacted_storage_key]');
-    sanitized = sanitized.replace(
-      /(?:token\s+)?near:\s*['"][^'"]*['"]/gi,
-      "near: '[redacted_token]'",
-    );
-
-    sanitized = sanitized.replace(/\b(?:\d[ -]*?){13,19}\b/g, '****-****-****-[MASKED]');
-    sanitized = sanitized.replace(/Bearer\s+[A-Za-z0-9\-_.]+/gi, 'Bearer [REDACTED]');
-    sanitized = sanitized.replace(/eyJ[A-Za-z0-9\-_.]+/g, '[REDACTED_TOKEN]');
-    sanitized = sanitized.replace(/(password|secret)\s*[:=]\s*\S+/gi, '$1: [REDACTED]');
-    sanitized = sanitized.replace(
-      /(postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^\s"']+/gi,
-      '$1://[REDACTED_DATABASE_URL]',
-    );
 
     return sanitized;
   }

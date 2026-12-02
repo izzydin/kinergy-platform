@@ -31,50 +31,7 @@ export class RetrievalSecurityPolicyService {
    * Fails closed by returning an empty array if no recognized roles are held.
    */
   public resolveAllowedVisibilityScopes(roles: readonly string[]): VisibilityScope[] {
-    if (!roles || !Array.isArray(roles) || roles.length === 0) {
-      return [];
-    }
-
-    const scopes = new Set<VisibilityScope>();
-
-    for (const rawRole of roles) {
-      const role = rawRole.trim().toLowerCase();
-
-      // Executive / Management Tier
-      if (
-        role === 'owner' ||
-        role === 'superadmin' ||
-        role === 'admin' ||
-        role === 'management' ||
-        role === 'manager'
-      ) {
-        scopes.add(VisibilityScope.ALL_STAFF);
-        scopes.add(VisibilityScope.CLINICAL_STAFF);
-        scopes.add(VisibilityScope.MANAGEMENT);
-      }
-      // Clinical Tier (Physiotherapists, Doctors, Kinesiologists)
-      else if (
-        role === 'therapist' ||
-        role === 'clinical staff' ||
-        role === 'clinical' ||
-        role === 'doctor' ||
-        role === 'physiotherapist'
-      ) {
-        scopes.add(VisibilityScope.ALL_STAFF);
-        scopes.add(VisibilityScope.CLINICAL_STAFF);
-      }
-      // Operational Staff Tier (Trainers, Receptionists, Kitchen Staff)
-      else if (
-        role === 'trainer' ||
-        role === 'receptionist' ||
-        role === 'staff' ||
-        role === 'kitchen staff'
-      ) {
-        scopes.add(VisibilityScope.ALL_STAFF);
-      }
-    }
-
-    return Array.from(scopes);
+    return AiResourceAuthorizationPolicy.resolveAllowedVisibilityScopes(roles);
   }
 
   /**

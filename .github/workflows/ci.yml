@@ -84,6 +84,13 @@ jobs:
           PGPASSWORD=kinergy_staging_admin_password psql -h 127.0.0.1 -p 5434 -U kinergy_staging_admin -d kinergy_staging -f infrastructure/docker/init-staging-roles.sql
           DATABASE_URL="$STAGING_MIGRATOR_DATABASE_URL" pnpm prisma:migrate:deploy
 
+      - name: Verify Docker Compose Security Configurations
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.demo.yml config -q
+          docker compose -f docker-compose.staging.yml config -q
+          docker compose -f docker-compose.production.yml --profile ai config -q
+
       - name: Verify WCAG 2.2 AA Accessibility & Contrast Gates
         run: pnpm test:a11y
 

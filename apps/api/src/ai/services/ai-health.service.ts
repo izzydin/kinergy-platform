@@ -57,9 +57,9 @@ export class AiHealthService {
   public async getHealthReport(): Promise<AiSubsystemHealth> {
     const timestamp = new Date().toISOString();
 
-    if (!this.config.enabled) {
+    if (!this.config.enabled || !this.config.healthCheckEnabled) {
       return {
-        enabled: false,
+        enabled: this.config.enabled && this.config.healthCheckEnabled,
         overallStatus: 'DISABLED',
         provider: this.config.llmProvider,
         runtimeReachable: false,
