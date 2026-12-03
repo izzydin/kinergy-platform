@@ -1,6 +1,6 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ClientModule } from '@kinergy-platform/client-domain';
-import { AuditModule } from './audit';
+import { AuditModule, CorrelationContextMiddleware } from './audit';
 import { IdentityModule } from './identity';
 import { LoggingModule } from './logging';
 import { PrismaModule } from './persistence';
@@ -31,4 +31,8 @@ import { StorageModule } from './storage';
     ClientModule,
   ],
 })
-export class PlatformModule {}
+export class PlatformModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(CorrelationContextMiddleware).forRoutes('*');
+  }
+}

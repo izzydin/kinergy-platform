@@ -25,6 +25,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import { IngestionOrchestratorService } from '../services/ingestion-orchestrator.service';
+import {
+  CorrelationContext,
+  SECURITY_AUDIT_SERVICE,
+  SecurityAuditService,
+} from '../../platform/audit';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiTags,
@@ -38,6 +43,9 @@ import {
 import type { Response } from 'express';
 import {
   DocumentValidationException,
+  SecurityAuditEventCategory,
+  SecurityAuditEventType,
+  SecurityAuditOutcome,
   DocumentSizeLimitExceededException,
   DocumentSecurityRiskException,
   UnsupportedDocumentFormatException,
@@ -170,6 +178,9 @@ export class AiDocumentController {
     @Optional()
     @Inject(INGESTION_OBSERVABILITY_SERVICE)
     private readonly observabilityService?: IngestionObservabilityService,
+    @Optional()
+    @Inject(SECURITY_AUDIT_SERVICE)
+    private readonly auditService?: SecurityAuditService,
   ) {}
 
   /**
@@ -207,6 +218,19 @@ export class AiDocumentController {
     if (dto?.visibilityScope && this.securityPolicy && user?.roles && user.roles.length > 0) {
       const allowedScopes = this.securityPolicy.resolveAllowedVisibilityScopes(user.roles);
       if (!allowedScopes.includes(dto.visibilityScope)) {
+        await this.safeRecordDocumentAudit({
+          user,
+          tenantId,
+          eventType: 'DOCUMENT_ACCESS_DENIED',
+          category: 'DOCUMENT_ACCESS',
+          resourceId: 'new-upload',
+          outcome: 'DENIED',
+          reasonCode: 'VISIBILITY_SCOPE_FORBIDDEN',
+          metadata: {
+            visibilityScope: dto.visibilityScope,
+            endpoint: 'POST /api/v1/ai/knowledge/documents',
+          },
+        });
         throw new ForbiddenException(
           `You do not have the required role clearance to assign visibility scope '${dto.visibilityScope}'.`,
         );
@@ -229,11 +253,42 @@ export class AiDocumentController {
         language: dto?.language,
       });
 
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_UPLOAD_COMPLETED',
+        category: 'DOCUMENT_LIFECYCLE',
+        resourceId: result.documentId,
+        outcome: 'SUCCESS',
+        reasonCode: 'OK',
+        metadata: {
+          fileSizeBytes: file.size,
+          mimeType: result.mimeType,
+          visibilityScope: result.visibilityScope,
+          endpoint: 'POST /api/v1/ai/knowledge/documents',
+        },
+      });
+
       return {
         ...result,
         createdAt: result.createdAt.toISOString(),
       };
     } catch (err: unknown) {
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_UPLOAD_REJECTED',
+        category: 'DOCUMENT_LIFECYCLE',
+        resourceId: 'new-upload',
+        outcome: 'REJECTED',
+        reasonCode: err instanceof Error ? err.name : 'UPLOAD_REJECTED',
+        metadata: {
+          fileSizeBytes: file.size,
+          mimeType: file.mimetype,
+          safeErrorCode: err instanceof Error ? err.name : 'UPLOAD_REJECTED',
+          endpoint: 'POST /api/v1/ai/knowledge/documents',
+        },
+      });
       this.translateDomainException(err);
     }
   }
@@ -444,6 +499,19 @@ export class AiDocumentController {
     if (this.securityPolicy && user?.roles && user.roles.length > 0) {
       const allowedScopes = this.securityPolicy.resolveAllowedVisibilityScopes(user.roles);
       if (!allowedScopes.includes(doc.visibilityScope)) {
+        await this.safeRecordDocumentAudit({
+          user,
+          tenantId,
+          eventType: 'DOCUMENT_ACCESS_DENIED',
+          category: 'DOCUMENT_ACCESS',
+          resourceId: documentId,
+          outcome: 'DENIED',
+          reasonCode: 'VISIBILITY_SCOPE_FORBIDDEN',
+          metadata: {
+            visibilityScope: doc.visibilityScope,
+            endpoint: 'PATCH /api/v1/ai/knowledge/documents/:id',
+          },
+        });
         throw new ForbiddenException(
           'You do not have the required role clearance to access or download this document.',
         );
@@ -451,6 +519,7 @@ export class AiDocumentController {
     }
 
     this.assertCanManageDocument(user, doc);
+    const previousVisibilityScope = doc.visibilityScope;
 
     try {
       if (dto.title !== undefined || dto.description !== undefined) {
@@ -461,6 +530,19 @@ export class AiDocumentController {
         if (this.securityPolicy && user?.roles && user.roles.length > 0) {
           const allowedScopes = this.securityPolicy.resolveAllowedVisibilityScopes(user.roles);
           if (!allowedScopes.includes(dto.visibilityScope)) {
+            await this.safeRecordDocumentAudit({
+              user,
+              tenantId,
+              eventType: 'DOCUMENT_ACCESS_DENIED',
+              category: 'DOCUMENT_ACCESS',
+              resourceId: documentId,
+              outcome: 'DENIED',
+              reasonCode: 'VISIBILITY_SCOPE_FORBIDDEN',
+              metadata: {
+                visibilityScope: dto.visibilityScope,
+                endpoint: 'PATCH /api/v1/ai/knowledge/documents/:id',
+              },
+            });
             throw new ForbiddenException(
               `You do not have the required role clearance to assign visibility scope '${dto.visibilityScope}'.`,
             );
@@ -470,6 +552,23 @@ export class AiDocumentController {
       }
 
       const updated = await this.documentRepo.save(doc);
+
+      if (dto.visibilityScope !== undefined && dto.visibilityScope !== previousVisibilityScope) {
+        await this.safeRecordDocumentAudit({
+          user,
+          tenantId,
+          eventType: 'DOCUMENT_PERMISSION_CHANGED',
+          category: 'DOCUMENT_ACCESS',
+          resourceId: documentId,
+          outcome: 'SUCCESS',
+          reasonCode: 'OK',
+          metadata: {
+            previousVisibilityScope,
+            newVisibilityScope: updated.visibilityScope,
+            endpoint: 'PATCH /api/v1/ai/knowledge/documents/:id',
+          },
+        });
+      }
 
       let latestStatus: IngestionStatus | undefined;
       const currentVer = updated.getCurrentVersion();
@@ -530,6 +629,21 @@ export class AiDocumentController {
       if (this.cleanupService) {
         await this.cleanupService.cleanupDocumentVectors(tenantId, documentId);
       }
+
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_DELETED',
+        category: 'DOCUMENT_LIFECYCLE',
+        resourceId: documentId,
+        outcome: 'SUCCESS',
+        reasonCode: 'OK',
+        metadata: {
+          visibilityScope: doc.visibilityScope,
+          adminActionType: 'DELETE',
+          endpoint: 'DELETE /api/v1/ai/knowledge/documents/:id',
+        },
+      });
     } catch (err: unknown) {
       this.translateDomainException(err);
     }
@@ -581,6 +695,21 @@ export class AiDocumentController {
     try {
       doc.restore();
       await this.documentRepo.save(doc);
+
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_RESTORED',
+        category: 'DOCUMENT_LIFECYCLE',
+        resourceId: documentId,
+        outcome: 'SUCCESS',
+        reasonCode: 'OK',
+        metadata: {
+          visibilityScope: doc.visibilityScope,
+          adminActionType: 'RESTORE',
+          endpoint: 'POST /api/v1/ai/knowledge/documents/:id/restore',
+        },
+      });
 
       let latestStatus: IngestionStatus | undefined;
       const currentVer = doc.getCurrentVersion();
@@ -752,11 +881,42 @@ export class AiDocumentController {
         language: dto?.language,
       });
 
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_UPLOAD_COMPLETED',
+        category: 'DOCUMENT_LIFECYCLE',
+        resourceId: result.documentId,
+        outcome: 'SUCCESS',
+        reasonCode: 'OK',
+        metadata: {
+          fileSizeBytes: file.size,
+          mimeType: result.mimeType,
+          visibilityScope: result.visibilityScope,
+          endpoint: 'POST /api/v1/ai/knowledge/documents/:id/versions',
+        },
+      });
+
       return {
         ...result,
         createdAt: result.createdAt.toISOString(),
       };
     } catch (err: unknown) {
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_UPLOAD_REJECTED',
+        category: 'DOCUMENT_LIFECYCLE',
+        resourceId: documentId,
+        outcome: 'REJECTED',
+        reasonCode: err instanceof Error ? err.name : 'UPLOAD_REJECTED',
+        metadata: {
+          fileSizeBytes: file.size,
+          mimeType: file.mimetype,
+          safeErrorCode: err instanceof Error ? err.name : 'UPLOAD_REJECTED',
+          endpoint: 'POST /api/v1/ai/knowledge/documents/:id/versions',
+        },
+      });
       this.translateDomainException(err);
     }
   }
@@ -793,6 +953,19 @@ export class AiDocumentController {
     if (this.securityPolicy && user?.roles && user.roles.length > 0) {
       const allowedScopes = this.securityPolicy.resolveAllowedVisibilityScopes(user.roles);
       if (!allowedScopes.includes(doc.visibilityScope)) {
+        await this.safeRecordDocumentAudit({
+          user,
+          tenantId,
+          eventType: 'DOCUMENT_ACCESS_DENIED',
+          category: 'DOCUMENT_ACCESS',
+          resourceId: documentId,
+          outcome: 'DENIED',
+          reasonCode: 'VISIBILITY_SCOPE_FORBIDDEN',
+          metadata: {
+            visibilityScope: doc.visibilityScope,
+            endpoint: 'GET /api/v1/ai/knowledge/documents/:id/content',
+          },
+        });
         throw new ForbiddenException(
           'You do not have the required role clearance to access or download this document.',
         );
@@ -814,6 +987,22 @@ export class AiDocumentController {
     }
 
     const { data } = await this.storagePort.download(tenantId, targetVersion.storageKey);
+
+    await this.safeRecordDocumentAudit({
+      user,
+      tenantId,
+      eventType: 'DOCUMENT_ACCESS_GRANTED',
+      category: 'DOCUMENT_ACCESS',
+      resourceId: documentId,
+      outcome: 'SUCCESS',
+      reasonCode: 'OK',
+      metadata: {
+        fileSizeBytes: targetVersion.fileSize,
+        mimeType: targetVersion.mimeType,
+        visibilityScope: doc.visibilityScope,
+        endpoint: 'GET /api/v1/ai/knowledge/documents/:id/content',
+      },
+    });
 
     res.setHeader('Content-Type', targetVersion.mimeType);
     res.setHeader('Content-Length', targetVersion.fileSize);
@@ -1078,6 +1267,19 @@ export class AiDocumentController {
     if (this.securityPolicy && user?.roles && user.roles.length > 0) {
       const allowedScopes = this.securityPolicy.resolveAllowedVisibilityScopes(user.roles);
       if (!allowedScopes.includes(doc.visibilityScope)) {
+        await this.safeRecordDocumentAudit({
+          user,
+          tenantId,
+          eventType: 'DOCUMENT_RETRY_DENIED',
+          category: 'ADMIN_PROCESSING',
+          resourceId: documentId,
+          outcome: 'DENIED',
+          reasonCode: 'VISIBILITY_SCOPE_FORBIDDEN',
+          metadata: {
+            adminActionType: 'RETRY',
+            endpoint: 'POST /api/v1/ai/knowledge/documents/:id/ingestion/retry',
+          },
+        });
         throw new ForbiddenException(
           'You do not have the required role clearance to access or download this document.',
         );
@@ -1106,6 +1308,21 @@ export class AiDocumentController {
       lastJob.lastErrorCode === IngestionErrorCode.UNSUPPORTED_FORMAT ||
       lastJob.lastErrorCode === IngestionErrorCode.MALFORMED_CONTENT
     ) {
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_RETRY_DENIED',
+        category: 'ADMIN_PROCESSING',
+        resourceId: lastJob.id,
+        outcome: 'REJECTED',
+        reasonCode: lastJob.lastErrorCode,
+        metadata: {
+          adminActionType: 'RETRY',
+          attemptNumber: lastJob.attemptCount,
+          safeErrorCode: lastJob.lastErrorCode,
+          endpoint: 'POST /api/v1/ai/knowledge/documents/:id/ingestion/retry',
+        },
+      });
       throw new BadRequestException(
         `Job cannot be retried because it is in a terminal failure state (${lastJob.lastErrorCode}).`,
       );
@@ -1115,9 +1332,27 @@ export class AiDocumentController {
       lastJob.retry();
       const saved = await this.ingestionJobRepo.save(lastJob);
 
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_RETRY_REQUESTED',
+        category: 'ADMIN_PROCESSING',
+        resourceId: saved.id,
+        outcome: 'SUCCESS',
+        reasonCode: 'OK',
+        metadata: {
+          adminActionType: 'RETRY',
+          attemptNumber: saved.attemptCount,
+          endpoint: 'POST /api/v1/ai/knowledge/documents/:id/ingestion/retry',
+        },
+      });
+
+      const originatingCorrelationId = CorrelationContext.current()?.correlationId;
       if (this.orchestrator) {
         setImmediate(() => {
-          this.orchestrator!.processJob(saved.id, tenantId).catch(() => {});
+          this.orchestrator!.processJob(saved.id, tenantId, originatingCorrelationId).catch(
+            () => {},
+          );
         });
       }
 
@@ -1154,6 +1389,19 @@ export class AiDocumentController {
     if (this.securityPolicy && user?.roles && user.roles.length > 0) {
       const allowedScopes = this.securityPolicy.resolveAllowedVisibilityScopes(user.roles);
       if (!allowedScopes.includes(doc.visibilityScope)) {
+        await this.safeRecordDocumentAudit({
+          user,
+          tenantId,
+          eventType: 'DOCUMENT_RETRY_DENIED',
+          category: 'ADMIN_PROCESSING',
+          resourceId: documentId,
+          outcome: 'DENIED',
+          reasonCode: 'VISIBILITY_SCOPE_FORBIDDEN',
+          metadata: {
+            adminActionType: 'RETRY',
+            endpoint: 'POST /api/v1/ai/knowledge/documents/:id/versions/:versionId/retry',
+          },
+        });
         throw new ForbiddenException(
           'You do not have the required role clearance to access or modify this document.',
         );
@@ -1184,6 +1432,21 @@ export class AiDocumentController {
       lastJob.lastErrorCode === IngestionErrorCode.UNSUPPORTED_FORMAT ||
       lastJob.lastErrorCode === IngestionErrorCode.MALFORMED_CONTENT
     ) {
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_RETRY_DENIED',
+        category: 'ADMIN_PROCESSING',
+        resourceId: lastJob.id,
+        outcome: 'REJECTED',
+        reasonCode: lastJob.lastErrorCode,
+        metadata: {
+          adminActionType: 'RETRY',
+          attemptNumber: lastJob.attemptCount,
+          safeErrorCode: lastJob.lastErrorCode,
+          endpoint: 'POST /api/v1/ai/knowledge/documents/:id/versions/:versionId/retry',
+        },
+      });
       throw new BadRequestException(
         `Job cannot be retried because it is in a terminal failure state (${lastJob.lastErrorCode}).`,
       );
@@ -1193,9 +1456,27 @@ export class AiDocumentController {
       lastJob.retry();
       const saved = await this.ingestionJobRepo.save(lastJob);
 
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_RETRY_REQUESTED',
+        category: 'ADMIN_PROCESSING',
+        resourceId: saved.id,
+        outcome: 'SUCCESS',
+        reasonCode: 'OK',
+        metadata: {
+          adminActionType: 'RETRY',
+          attemptNumber: saved.attemptCount,
+          endpoint: 'POST /api/v1/ai/knowledge/documents/:id/versions/:versionId/retry',
+        },
+      });
+
+      const originatingCorrelationId = CorrelationContext.current()?.correlationId;
       if (this.orchestrator) {
         setImmediate(() => {
-          this.orchestrator!.processJob(saved.id, tenantId).catch(() => {});
+          this.orchestrator!.processJob(saved.id, tenantId, originatingCorrelationId).catch(
+            () => {},
+          );
         });
       }
 
@@ -1237,6 +1518,20 @@ export class AiDocumentController {
     if (this.securityPolicy && user?.roles && user.roles.length > 0) {
       const allowedScopes = this.securityPolicy.resolveAllowedVisibilityScopes(user.roles);
       if (!allowedScopes.includes(doc.visibilityScope)) {
+        await this.safeRecordDocumentAudit({
+          user,
+          tenantId,
+          eventType: 'DOCUMENT_ACCESS_DENIED',
+          category: 'DOCUMENT_ACCESS',
+          resourceId: documentId,
+          outcome: 'DENIED',
+          reasonCode: 'VISIBILITY_SCOPE_FORBIDDEN',
+          metadata: {
+            adminActionType: 'REPROCESS',
+            visibilityScope: doc.visibilityScope,
+            endpoint: 'POST /api/v1/ai/knowledge/documents/:id/reprocess',
+          },
+        });
         throw new ForbiddenException(
           'You do not have the required role clearance to reprocess this document.',
         );
@@ -1258,6 +1553,19 @@ export class AiDocumentController {
       ].includes(j.status),
     );
     if (activeJob) {
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_RETRY_DENIED',
+        category: 'ADMIN_PROCESSING',
+        resourceId: documentId,
+        outcome: 'REJECTED',
+        reasonCode: 'REPROCESS_JOB_IN_PROGRESS',
+        metadata: {
+          adminActionType: 'REPROCESS',
+          endpoint: 'POST /api/v1/ai/knowledge/documents/:id/reprocess',
+        },
+      });
       throw new BadRequestException(
         `An ingestion job is already in progress for this document (Job '${activeJob.id}', Status '${activeJob.status}').`,
       );
@@ -1274,9 +1582,27 @@ export class AiDocumentController {
     });
     await this.ingestionJobRepo.save(newJob);
 
+    await this.safeRecordDocumentAudit({
+      user,
+      tenantId,
+      eventType: 'DOCUMENT_REPROCESSING_REQUESTED',
+      category: 'ADMIN_PROCESSING',
+      resourceId: doc.id.value,
+      outcome: 'SUCCESS',
+      reasonCode: 'OK',
+      metadata: {
+        adminActionType: 'REPROCESS',
+        attemptNumber: newJob.attemptCount,
+        endpoint: 'POST /api/v1/ai/knowledge/documents/:id/reprocess',
+      },
+    });
+
+    const originatingCorrelationId = CorrelationContext.current()?.correlationId;
     if (this.orchestrator) {
       setImmediate(() => {
-        this.orchestrator!.processJob(newJob.id, tenantId).catch(() => {});
+        this.orchestrator!.processJob(newJob.id, tenantId, originatingCorrelationId).catch(
+          () => {},
+        );
       });
     }
 
@@ -1475,6 +1801,45 @@ export class AiDocumentController {
           }
         : undefined,
     );
+  }
+
+  private async safeRecordDocumentAudit(params: {
+    user: AuthenticatedUserPayload | null;
+    tenantId: string;
+    eventType: SecurityAuditEventType;
+    category: SecurityAuditEventCategory;
+    resourceId: string;
+    outcome: SecurityAuditOutcome;
+    reasonCode: string;
+    metadata?: Readonly<Record<string, unknown>>;
+  }): Promise<void> {
+    if (!this.auditService) {
+      return;
+    }
+    const actorId = params.user?.userId ?? params.user?.id;
+    const roles = params.user?.roles ?? [];
+    await this.auditService.recordIndependent({
+      eventType: params.eventType,
+      category: params.category,
+      actor: actorId
+        ? {
+            actorType: roles.includes('Owner') ? 'ADMIN' : 'USER',
+            actorId,
+            actorRoles: roles,
+            tenantId: params.tenantId,
+          }
+        : {
+            actorType: 'ANONYMOUS',
+            actorId: null,
+            tenantId: params.tenantId,
+          },
+      tenantId: params.tenantId,
+      resourceType: 'KnowledgeDocument',
+      resourceId: params.resourceId,
+      outcome: params.outcome,
+      reasonCode: params.reasonCode,
+      metadata: params.metadata,
+    });
   }
 
   private assertCanManageDocument(

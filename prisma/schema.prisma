@@ -1328,3 +1328,53 @@ model AiConversationAuditLog {
   @@map("ai_conversation_audit_logs")
 }
 
+enum SecurityAuditActorType {
+  USER
+  ADMIN
+  WORKER
+  SYSTEM
+  ANONYMOUS
+}
+
+enum SecurityAuditOutcome {
+  SUCCESS
+  DENIED
+  REJECTED
+  FAILED
+}
+
+enum SecurityAuditSourceChannel {
+  API
+  WORKER
+  SYSTEM
+}
+
+model SecurityAuditEvent {
+  id            String                     @id @db.Uuid
+  eventType     String                     @map("event_type") @db.VarChar(80)
+  schemaVersion String                     @default("1.0") @map("schema_version") @db.VarChar(16)
+  timestamp     DateTime                   @default(now()) @map("timestamp") @db.Timestamptz(3)
+  category      String                     @map("category") @db.VarChar(48)
+  actorType     SecurityAuditActorType     @map("actor_type")
+  actorId       String?                    @map("actor_id") @db.VarChar(128)
+  actorRoles    String[]                   @default([]) @map("actor_roles")
+  tenantId      String?                    @map("tenant_id") @db.VarChar(128)
+  resourceType  String                     @map("resource_type") @db.VarChar(64)
+  resourceId    String                     @map("resource_id") @db.VarChar(255)
+  outcome       SecurityAuditOutcome       @map("outcome")
+  reasonCode    String                     @map("reason_code") @db.VarChar(96)
+  correlationId String                     @map("correlation_id") @db.VarChar(128)
+  requestId     String?                    @map("request_id") @db.VarChar(128)
+  sourceChannel SecurityAuditSourceChannel @map("source_channel")
+  ipAddress     String?                    @map("ip_address") @db.VarChar(45)
+  userAgent     String?                    @map("user_agent") @db.VarChar(256)
+  metadata      Json                       @default("{}") @map("metadata")
+
+  @@index([tenantId, timestamp(sort: Desc), id(sort: Desc)], name: "idx_sec_audit_tenant_ts")
+  @@index([tenantId, eventType, timestamp(sort: Desc)], name: "idx_sec_audit_tenant_type_ts")
+  @@index([tenantId, actorId, timestamp(sort: Desc)], name: "idx_sec_audit_tenant_actor_ts")
+  @@index([tenantId, resourceType, resourceId, timestamp(sort: Desc)], name: "idx_sec_audit_tenant_resource_ts")
+  @@index([correlationId], name: "idx_sec_audit_correlation")
+  @@map("security_audit_events")
+}
+

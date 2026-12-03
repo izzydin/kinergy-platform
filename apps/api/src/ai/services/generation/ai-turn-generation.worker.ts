@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   Injectable,
   Inject,
@@ -204,6 +205,7 @@ export class AiTurnGenerationWorker implements OnModuleInit, OnApplicationShutdo
           turnId,
           attemptId: turn.activeAttemptId?.value ?? '',
           attemptNumber: turn.activeAttemptNumber ?? 1,
+          correlationId: randomUUID(),
           actorContext: {
             roles: userRoles,
             permissions: userPermissions,

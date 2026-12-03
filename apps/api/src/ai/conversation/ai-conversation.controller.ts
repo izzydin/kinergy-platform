@@ -13,6 +13,7 @@ import {
   HttpCode,
   HttpStatus,
   Optional,
+  Inject,
   BadRequestException,
   UnauthorizedException,
   ForbiddenException,
@@ -46,7 +47,11 @@ import {
   RevokeMessageFeedbackUseCase,
   RegenerateConversationTurnUseCase,
   FeedbackNotFoundError,
+  ConversationNotFoundError,
+  UnauthorizedConversationAccessException,
+  SecurityAuditEventType,
 } from '@kinergy-platform/core';
+import { SECURITY_AUDIT_SERVICE, SecurityAuditService } from '../../platform/audit';
 import { AuthenticationGuard } from '../../platform/identity/guards/authentication.guard';
 import { AuthorizationGuard } from '../../platform/identity/authorization/authorization.guard';
 import { PERMISSIONS } from '../../platform/identity/authorization/permissions';
@@ -126,6 +131,9 @@ export class AiConversationController {
     @Optional() private readonly getFeedbackUseCase?: GetMessageFeedbackUseCase,
     @Optional() private readonly revokeFeedbackUseCase?: RevokeMessageFeedbackUseCase,
     @Optional() private readonly regenerateTurnUseCase?: RegenerateConversationTurnUseCase,
+    @Optional()
+    @Inject(SECURITY_AUDIT_SERVICE)
+    private readonly auditService?: SecurityAuditService,
   ) {}
 
   /**
@@ -546,12 +554,18 @@ export class AiConversationController {
     @TrustedAi() auth: TrustedAiContext,
     @Param('id') conversationId: string,
   ): Promise<ConversationDetailResponseDto> {
-    const detail = await this.getConvUseCase.execute({
-      tenantId: auth.tenantId,
+    const detail = await this.executeWithConversationAudit(
+      auth,
       conversationId,
-      userId: auth.actorId,
-      includeTurns: true,
-    });
+      'GET /api/v1/ai/conversations/:id',
+      () =>
+        this.getConvUseCase.execute({
+          tenantId: auth.tenantId,
+          conversationId,
+          userId: auth.actorId,
+          includeTurns: true,
+        }),
+    );
 
     return AiConversationResponseMapper.toConversationDetailResponse(detail);
   }
@@ -576,13 +590,19 @@ export class AiConversationController {
     @Param('id') conversationId: string,
     @Query() query: GetMessageHistoryQueryDto,
   ): Promise<MessageHistoryResponseDto> {
-    const history = await this.getHistoryUseCase.execute({
-      tenantId: auth.tenantId,
+    const history = await this.executeWithConversationAudit(
+      auth,
       conversationId,
-      userId: auth.actorId,
-      cursor: query.cursor,
-      limit: query.limit,
-    });
+      'GET /api/v1/ai/conversations/:id/messages',
+      () =>
+        this.getHistoryUseCase.execute({
+          tenantId: auth.tenantId,
+          conversationId,
+          userId: auth.actorId,
+          cursor: query.cursor,
+          limit: query.limit,
+        }),
+    );
 
     return AiConversationResponseMapper.toMessageHistoryResponse(history);
   }
@@ -611,12 +631,18 @@ export class AiConversationController {
     @Param('id') conversationId: string,
     @Body() body: UpdateConversationTitleRequestDto,
   ): Promise<UpdateTitleResponseDto> {
-    const result = await this.updateTitleUseCase.execute({
-      tenantId: auth.tenantId,
+    const result = await this.executeWithConversationAudit(
+      auth,
       conversationId,
-      userId: auth.actorId,
-      title: body.title,
-    });
+      'PATCH /api/v1/ai/conversations/:id/title',
+      () =>
+        this.updateTitleUseCase.execute({
+          tenantId: auth.tenantId,
+          conversationId,
+          userId: auth.actorId,
+          title: body.title,
+        }),
+    );
 
     return AiConversationResponseMapper.toUpdateTitleResponse(result);
   }
@@ -649,12 +675,18 @@ export class AiConversationController {
       auth.roles.some((r) => ['owner', 'superadmin', 'admin'].includes(r.toLowerCase())) ||
       (Array.isArray(auth.permissions) && auth.permissions.includes('ai.conversations.manage'));
 
-    const result = await this.archiveConvUseCase.execute({
-      tenantId: auth.tenantId,
+    const result = await this.executeWithConversationAudit(
+      auth,
       conversationId,
-      userId: auth.actorId,
-      allowAdminOverride: isAdmin,
-    });
+      'DELETE /api/v1/ai/conversations/:id',
+      () =>
+        this.archiveConvUseCase.execute({
+          tenantId: auth.tenantId,
+          conversationId,
+          userId: auth.actorId,
+          allowAdminOverride: isAdmin,
+        }),
+    );
 
     return AiConversationResponseMapper.toArchiveConversationResponse(result);
   }
@@ -699,15 +731,106 @@ export class AiConversationController {
     @Param('id') conversationId: string,
     @Body() body: AuditInspectConversationRequestDto,
   ): Promise<AuditInspectResponseDto> {
-    const result = await this.inspectUseCase.execute({
-      tenantId: auth.tenantId,
+    const result = await this.executeWithConversationAudit(
+      auth,
       conversationId,
-      inspectorUserId: auth.actorId,
-      inspectorRole: auth.roles[0] ?? 'Owner',
-      reason: body.reason,
+      'POST /api/v1/ai/conversations/:id/audit-inspect',
+      () =>
+        this.inspectUseCase.execute({
+          tenantId: auth.tenantId,
+          conversationId,
+          inspectorUserId: auth.actorId,
+          inspectorRole: auth.roles[0] ?? 'Owner',
+          reason: body.reason,
+        }),
+    );
+
+    await this.safeRecordConversationAudit({
+      auth,
+      conversationId,
+      eventType: 'CONVERSATION_PRIVILEGED_INSPECTED',
+      outcome: 'SUCCESS',
+      reasonCode: 'OK',
+      endpoint: 'POST /api/v1/ai/conversations/:id/audit-inspect',
     });
 
     return AiConversationResponseMapper.toAuditInspectResponse(result);
+  }
+
+  private async executeWithConversationAudit<T>(
+    auth: TrustedAiContext,
+    conversationId: string,
+    endpoint: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      if (
+        err instanceof UnauthorizedConversationAccessException ||
+        err instanceof ForbiddenException
+      ) {
+        await this.safeRecordConversationAudit({
+          auth,
+          conversationId,
+          eventType: 'CONVERSATION_OWNERSHIP_VALIDATION_FAILED',
+          outcome: 'DENIED',
+          reasonCode: 'CONVERSATION_OWNERSHIP_DENIED',
+          endpoint,
+          safeErrorCode: err instanceof Error ? err.name : 'ForbiddenException',
+        });
+      } else if (err instanceof ConversationNotFoundError) {
+        await this.safeRecordConversationAudit({
+          auth,
+          conversationId,
+          eventType: 'CONVERSATION_ACCESS_DENIED',
+          outcome: 'DENIED',
+          reasonCode: 'CONVERSATION_NOT_FOUND_OR_UNAUTHORIZED',
+          endpoint,
+          safeErrorCode: 'ConversationNotFoundError',
+        });
+      }
+      throw err;
+    }
+  }
+
+  private async safeRecordConversationAudit(params: {
+    auth: TrustedAiContext;
+    conversationId: string;
+    eventType: SecurityAuditEventType;
+    outcome: 'SUCCESS' | 'DENIED';
+    reasonCode: string;
+    endpoint: string;
+    safeErrorCode?: string;
+  }): Promise<void> {
+    if (!this.auditService) {
+      return;
+    }
+    try {
+      const roles = [...(params.auth.roles ?? [])];
+      await this.auditService.recordIndependent({
+        eventType: params.eventType,
+        category: 'CONVERSATION_SECURITY',
+        actor: {
+          actorType: roles.includes('Owner') ? 'ADMIN' : 'USER',
+          actorId: params.auth.actorId,
+          actorRoles: roles,
+          tenantId: params.auth.tenantId,
+        },
+        tenantId: params.auth.tenantId,
+        resourceType: 'Conversation',
+        resourceId: params.conversationId,
+        outcome: params.outcome,
+        reasonCode: params.reasonCode,
+        metadata: {
+          endpoint: params.endpoint,
+          ...(params.safeErrorCode ? { safeErrorCode: params.safeErrorCode } : {}),
+        },
+      });
+    } catch (auditErr: unknown) {
+      const errName = auditErr instanceof Error ? auditErr.name : 'AUDIT_ERROR';
+      this.logger.error(`Failed to persist conversation security audit (${errName})`);
+    }
   }
 
   /**

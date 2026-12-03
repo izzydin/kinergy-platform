@@ -1,5 +1,10 @@
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
+import {
+  CorrelationContext,
+  SECURITY_AUDIT_SERVICE,
+  SecurityAuditService,
+} from '../../platform/audit';
 import {
   IKnowledgeDocumentRepositoryPort,
   IIngestionJobRepositoryPort,
@@ -57,13 +62,20 @@ export class IngestionOrchestratorService {
     @Optional()
     @Inject(MALWARE_SCANNER_PORT)
     private readonly malwareScanner?: IMalwareScannerPort,
+    @Optional()
+    @Inject(SECURITY_AUDIT_SERVICE)
+    private readonly auditService?: SecurityAuditService,
   ) {}
 
   /**
    * Orchestrates the complete processing pipeline for an ingestion job asynchronously.
    * Idempotent: If the job is already completed, cancelled, or currently processing, returns safely.
    */
-  public async processJob(jobId: string, tenantId?: string): Promise<IngestionJob> {
+  public async processJob(
+    jobId: string,
+    tenantId?: string,
+    correlationId?: string,
+  ): Promise<IngestionJob> {
     if (this.inFlightJobs.has(jobId)) {
       this.logger.debug(
         `Job '${jobId}' is already being processed by this worker. Skipping redundant invocation.`,
@@ -74,8 +86,20 @@ export class IngestionOrchestratorService {
 
     this.inFlightJobs.add(jobId);
 
+    const resolvedCorrelationId =
+      correlationId ?? CorrelationContext.current()?.correlationId ?? randomUUID();
+
     try {
-      return await this.executePipeline(jobId, tenantId);
+      return await CorrelationContext.run(
+        {
+          correlationId: resolvedCorrelationId,
+          requestId: resolvedCorrelationId,
+          ipAddress: null,
+          userAgent: null,
+          sourceChannel: 'WORKER',
+        },
+        () => this.executePipeline(jobId, tenantId),
+      );
     } finally {
       this.inFlightJobs.delete(jobId);
     }
@@ -332,6 +356,16 @@ export class IngestionOrchestratorService {
         job.markReady();
         job = await this.jobRepo.save(job);
         this.logger.log(`Job '${jobId}' successfully completed: READY.`);
+
+        await this.safeRecordWorkerAudit({
+          tenantId: authoritativeTenantId,
+          documentId: job.documentId,
+          eventType: 'DOCUMENT_REPROCESSING_COMPLETED',
+          outcome: 'SUCCESS',
+          reasonCode: 'OK',
+          processingStage: 'READY',
+          attemptNumber: job.attemptCount,
+        });
       }
 
       return job;
@@ -416,11 +450,61 @@ export class IngestionOrchestratorService {
     currentJob.fail(finalCode, finalMessage);
     const failedJob = await this.jobRepo.save(currentJob);
 
+    await this.safeRecordWorkerAudit({
+      tenantId,
+      documentId: currentJob.documentId,
+      eventType: 'DOCUMENT_REPROCESSING_FAILED',
+      outcome: 'FAILED',
+      reasonCode: finalCode,
+      processingStage: currentJob.status,
+      attemptNumber: currentJob.attemptCount,
+      safeErrorCode: finalCode,
+    });
+
     this.logger.error(
       `Job '${jobId}' permanently FAILED [${finalCode}]: ${finalMessage}. Source document preserved intact.`,
     );
 
     return failedJob;
+  }
+
+  private async safeRecordWorkerAudit(params: {
+    tenantId: string;
+    documentId: string;
+    eventType: 'DOCUMENT_REPROCESSING_COMPLETED' | 'DOCUMENT_REPROCESSING_FAILED';
+    outcome: 'SUCCESS' | 'FAILED';
+    reasonCode: string;
+    processingStage: string;
+    attemptNumber: number;
+    safeErrorCode?: string;
+  }): Promise<void> {
+    if (!this.auditService) {
+      return;
+    }
+    try {
+      await this.auditService.recordIndependent({
+        eventType: params.eventType,
+        category: 'ADMIN_PROCESSING',
+        actor: {
+          actorType: 'WORKER',
+          actorId: 'IngestionOrchestratorService',
+          tenantId: params.tenantId,
+        },
+        tenantId: params.tenantId,
+        resourceType: 'KnowledgeDocument',
+        resourceId: params.documentId,
+        outcome: params.outcome,
+        reasonCode: params.reasonCode,
+        sourceChannel: 'WORKER',
+        metadata: {
+          processingStage: params.processingStage,
+          attemptNumber: params.attemptNumber,
+          ...(params.safeErrorCode ? { safeErrorCode: params.safeErrorCode } : {}),
+        },
+      });
+    } catch {
+      // Never leak audit details or mask pipeline state on secondary audit failure
+    }
   }
 
   /**

@@ -510,6 +510,11 @@ export class TherapistTreatmentCheckoutService {
     if (paymentRes.isFailure) {
       const err = paymentRes.getError();
       const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("in status 'PAID'") || msg.toLowerCase().includes('already paid')) {
+        throw new ConflictException(
+          `This treatment session is already fully paid (Sale: ${targetSaleId}). Re-collecting payment is prohibited.`,
+        );
+      }
       throw new UnprocessableEntityException(msg || 'Payment execution failed.');
     }
 

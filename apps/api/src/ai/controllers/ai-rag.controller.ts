@@ -7,6 +7,8 @@ import {
   UseGuards,
   UseFilters,
   Inject,
+  Optional,
+  Logger,
   BadRequestException,
   ForbiddenException,
   NotFoundException,
@@ -32,7 +34,11 @@ import {
   LLMProviderUnavailableException,
   ModelNotFoundException,
   GenerationCancelledException,
+  SecurityAuditEventCategory,
+  SecurityAuditEventType,
+  SecurityAuditOutcome,
 } from '@kinergy-platform/core';
+import { SECURITY_AUDIT_SERVICE, SecurityAuditService } from '../../platform/audit';
 import { AuthenticationGuard } from '../../platform/identity/guards/authentication.guard';
 import { AuthorizationGuard } from '../../platform/identity/authorization/authorization.guard';
 import { RequirePermissions } from '../../platform/identity/authorization/decorators/permissions.decorator';
@@ -58,11 +64,16 @@ import { AiExceptionFilter } from '../filters/ai-exception.filter';
 @UseGuards(AuthenticationGuard, AuthorizationGuard)
 @UseFilters(AiExceptionFilter)
 export class AiRAGController {
+  private readonly logger = new Logger(AiRAGController.name);
+
   constructor(
     @Inject(GENERATE_GROUNDED_ANSWER_USE_CASE_PORT)
     private readonly ragOrchestrator: IGenerateGroundedAnswerUseCase,
     @Inject(RETRIEVAL_SECURITY_POLICY_SERVICE)
     private readonly securityPolicy: RetrievalSecurityPolicyService,
+    @Optional()
+    @Inject(SECURITY_AUDIT_SERVICE)
+    private readonly auditService?: SecurityAuditService,
   ) {}
 
   /**
@@ -95,7 +106,7 @@ export class AiRAGController {
     @CurrentUser() user: AuthenticatedUserPayload | null,
     @Body() dto: QueryKnowledgeRequestDto,
   ): Promise<RAGAnswerResponseDto> {
-    const { tenantId, userId, roles } = this.extractAuthContext(user);
+    const { tenantId, userId, roles } = await this.extractAuthContext(user);
 
     // Resolve RBAC allowed visibility scopes strictly from verified user roles
     const allowedVisibilityScopes = this.securityPolicy.resolveAllowedVisibilityScopes(roles);
@@ -149,20 +160,52 @@ export class AiRAGController {
         },
       };
     } catch (err: unknown) {
+      await this.recordRetrievalFailureAudit({
+        err,
+        tenantId,
+        userId,
+        roles,
+        conversationId: dto.conversationId,
+      });
       this.translateDomainException(err);
     }
   }
 
-  private extractAuthContext(user: AuthenticatedUserPayload | null): {
+  private async extractAuthContext(user: AuthenticatedUserPayload | null): Promise<{
     tenantId: string;
     userId: string;
     roles: string[];
-  } {
+  }> {
     if (!user) {
+      await this.safeRecordRetrievalAudit({
+        actorType: 'ANONYMOUS',
+        actorId: null,
+        roles: [],
+        tenantId: null,
+        eventType: 'RETRIEVAL_AUTHORIZATION_FAILURE',
+        category: 'RETRIEVAL_SECURITY',
+        resourceType: 'RetrievalQuery',
+        resourceId: 'rag-query',
+        outcome: 'DENIED',
+        reasonCode: 'AUTHENTICATION_REQUIRED',
+      });
       throw new UnauthorizedException('Authentication credentials missing or invalid.');
     }
     const tenantId = user.tenantId;
     if (!tenantId || tenantId.trim().length === 0) {
+      const uid = user.id || user.userId || null;
+      await this.safeRecordRetrievalAudit({
+        actorType: uid ? (user.roles?.includes('Owner') ? 'ADMIN' : 'USER') : 'ANONYMOUS',
+        actorId: uid,
+        roles: user.roles ?? [],
+        tenantId: null,
+        eventType: 'RETRIEVAL_AUTHORIZATION_FAILURE',
+        category: 'RETRIEVAL_SECURITY',
+        resourceType: 'RetrievalQuery',
+        resourceId: 'rag-query',
+        outcome: 'DENIED',
+        reasonCode: 'TENANT_CONTEXT_MISSING',
+      });
       throw new ForbiddenException('Authenticated user is not assigned to an active tenant.');
     }
     const userId = user.id || user.userId;
@@ -171,6 +214,109 @@ export class AiRAGController {
     }
     const roles = Array.isArray(user.roles) ? user.roles : [];
     return { tenantId, userId, roles };
+  }
+
+  private async recordRetrievalFailureAudit(params: {
+    err: unknown;
+    tenantId: string;
+    userId: string;
+    roles: string[];
+    conversationId?: string;
+  }): Promise<void> {
+    const { err, tenantId, userId, roles, conversationId } = params;
+    const actorType = roles.includes('Owner') ? 'ADMIN' : 'USER';
+
+    if (err instanceof UnauthorizedRetrievalException) {
+      await this.safeRecordRetrievalAudit({
+        actorType,
+        actorId: userId,
+        roles,
+        tenantId,
+        eventType: 'RETRIEVAL_AUTHORIZATION_FAILURE',
+        category: 'RETRIEVAL_SECURITY',
+        resourceType: 'RetrievalQuery',
+        resourceId: conversationId ?? 'rag-query',
+        outcome: 'DENIED',
+        reasonCode: 'UNAUTHORIZED_RETRIEVAL',
+        safeErrorCode: 'UnauthorizedRetrievalException',
+      });
+      return;
+    }
+
+    if (err instanceof UnauthorizedConversationAccessException) {
+      await this.safeRecordRetrievalAudit({
+        actorType,
+        actorId: userId,
+        roles,
+        tenantId,
+        eventType: 'CONVERSATION_ACCESS_DENIED',
+        category: 'CONVERSATION_SECURITY',
+        resourceType: 'Conversation',
+        resourceId: conversationId ?? 'rag-conversation',
+        outcome: 'DENIED',
+        reasonCode: 'CONVERSATION_ACCESS_DENIED',
+        safeErrorCode: 'UnauthorizedConversationAccessException',
+      });
+      return;
+    }
+
+    if (err instanceof InvalidMetadataFilterException) {
+      await this.safeRecordRetrievalAudit({
+        actorType,
+        actorId: userId,
+        roles,
+        tenantId,
+        eventType: 'RETRIEVAL_METADATA_INVALID',
+        category: 'RETRIEVAL_SECURITY',
+        resourceType: 'RetrievalQuery',
+        resourceId: conversationId ?? 'rag-query',
+        outcome: 'REJECTED',
+        reasonCode: 'INVALID_METADATA_FILTER',
+        safeErrorCode: 'InvalidMetadataFilterException',
+      });
+    }
+  }
+
+  private async safeRecordRetrievalAudit(params: {
+    actorType: 'USER' | 'ADMIN' | 'ANONYMOUS';
+    actorId: string | null;
+    roles: string[];
+    tenantId: string | null;
+    eventType: SecurityAuditEventType;
+    category: SecurityAuditEventCategory;
+    resourceType: string;
+    resourceId: string;
+    outcome: SecurityAuditOutcome;
+    reasonCode: string;
+    safeErrorCode?: string;
+  }): Promise<void> {
+    if (!this.auditService) {
+      return;
+    }
+    try {
+      await this.auditService.recordIndependent({
+        eventType: params.eventType,
+        category: params.category,
+        actor: {
+          actorType: params.actorType,
+          actorId: params.actorId,
+          actorRoles: params.roles,
+          tenantId: params.tenantId,
+        },
+        tenantId: params.tenantId,
+        resourceType: params.resourceType,
+        resourceId: params.resourceId,
+        outcome: params.outcome,
+        reasonCode: params.reasonCode,
+        metadata: {
+          endpoint: 'POST /api/v1/ai/knowledge/query',
+          ...(params.safeErrorCode ? { safeErrorCode: params.safeErrorCode } : {}),
+        },
+      });
+    } catch (auditErr: unknown) {
+      const errName = auditErr instanceof Error ? auditErr.name : 'AUDIT_ERROR';
+      this.logger.error(`Failed to persist retrieval security audit (${errName})`);
+    }
   }
 
   private translateDomainException(err: unknown): never {

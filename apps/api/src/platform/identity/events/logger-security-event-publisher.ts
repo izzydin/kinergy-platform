@@ -17,7 +17,7 @@ export class LoggerSecurityEventPublisher implements ISecurityEventPublisher {
       type: event.eventType,
       timestamp: event.timestamp.toISOString(),
       userId: event.userId ?? null,
-      email: event.email ?? null,
+      email: event.email ? '[REDACTED_EMAIL]' : null,
       tenantId: event.tenantId ?? null,
       metadata: event.metadata ?? {},
     };

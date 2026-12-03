@@ -8,3 +8,6 @@ export * from './audit-log.interface';
 export * from './audit-service.interface';
 export * from './audit.module';
 export * from './placeholder-audit.service';
+export * from './correlation-context';
+export * from './security-audit.service';
+export * from './security-audit.controller';
