@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaClient } from '@prisma/client';
@@ -64,19 +65,20 @@ function percentile(arr: number[], p: number): number {
   return Number((sorted[lower] * (1 - weight) + sorted[upper] * weight).toFixed(2));
 }
 
-// Result Interfaces
-interface BenchmarkSummary {
-  postgresVersion: string;
-  pgvectorVersion: string;
-  hardware: string;
-  totalVectors: number;
-  dimensions: number;
-  distanceMetricResults: any;
-  exactBaseline: any;
-  indexComparison: any;
-  recallResults: any;
-  filteredResults: any;
-  insertThroughput: any;
+interface IvfProbeResult {
+  probes: number;
+  meanRecall: number;
+  p50: number;
+  p95: number;
+  p99: number;
+}
+
+interface HnswEfResult {
+  ef_search: number;
+  meanRecall: number;
+  p50: number;
+  p95: number;
+  p99: number;
 }
 
 async function main() {
@@ -254,8 +256,6 @@ async function main() {
         INSERT INTO "document_embeddings" ("id", "chunk_id", "document_id", "document_version_id", "index_generation_id", "profile_id", "dimensions", "embedding", "content_fingerprint", "created_at")
         VALUES ${embBatch.join(',')};
       `);
-        chunkBatch = [];
-        embBatch = [];
       }
     }
 
@@ -504,7 +504,7 @@ async function main() {
 
   // B. Evaluate IVFFlat across probes
   const ivfProbes = [1, 5, 10];
-  const ivfResults: any = {};
+  const ivfResults: Record<string, IvfProbeResult> = {};
 
   for (const probes of ivfProbes) {
     await prisma.$executeRawUnsafe(`SET ivfflat.probes = ${probes};`);
@@ -566,7 +566,7 @@ async function main() {
 
   // D. Evaluate HNSW across ef_search
   const hnswEfValues = [16, 40, 64, 100];
-  const hnswResults: any = {};
+  const hnswResults: Record<string, HnswEfResult> = {};
 
   for (const ef of hnswEfValues) {
     await prisma.$executeRawUnsafe(`SET hnsw.ef_search = ${ef};`);
@@ -691,19 +691,19 @@ async function main() {
     };
   }
 
-  const filtAlpha = await benchmarkFilteredScenario(
+  await benchmarkFilteredScenario(
     'Broad Filter (tenant-alpha Active Gen: 48% data)',
     `"index_generation_id" = 'gen-alpha-active'`,
     'gen-alpha-active',
   );
 
-  const filtGamma = await benchmarkFilteredScenario(
+  await benchmarkFilteredScenario(
     'Small Tenant Filter (tenant-gamma Active Gen: 10% data)',
     `"index_generation_id" = 'gen-gamma-active'`,
     'gen-gamma-active',
   );
 
-  const filtDoc = await benchmarkFilteredScenario(
+  await benchmarkFilteredScenario(
     'Highly Selective Document Filter (1 doc = 10 rows)',
     `"index_generation_id" = 'gen-alpha-active' AND "document_id" = 'doc-tenant-alpha-1'`,
   );
@@ -782,11 +782,11 @@ async function main() {
     return elapsed;
   }
 
-  const hnswInsertTime = await benchmarkBatchInsert('With HNSW Index');
+  await benchmarkBatchInsert('With HNSW Index');
 
   // Test without index
   await prisma.$executeRawUnsafe(`DROP INDEX IF EXISTS "idx_document_embeddings_hnsw";`);
-  const rawInsertTime = await benchmarkBatchInsert('Without Vector Index');
+  await benchmarkBatchInsert('Without Vector Index');
 
   // Restore HNSW index for application health
   console.log('\n[RESTORE] Recreating production HNSW index...');
