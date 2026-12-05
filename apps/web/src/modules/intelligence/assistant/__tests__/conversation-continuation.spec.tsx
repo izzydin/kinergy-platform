@@ -12,7 +12,6 @@ import type {
   MessageHistoryResponse,
   ReserveTurnResponse,
 } from '../types/conversation-contract.types';
-import type { RAGAnswerResponseDto } from '../types/assistant.types';
 
 jest.mock('../api/conversation.api');
 jest.mock('../api/assistant.api');
@@ -162,17 +161,58 @@ describe('FE.08 — Conversation Continuation & State Reconciliation', () => {
   it('2. Submits continuation turn: invokes reserveTurn and displays optimistic in-flight messages', async () => {
     mockedConversationApi.listConversations.mockResolvedValue(mockListResponse);
     mockedConversationApi.getConversation.mockResolvedValue(mockDetailResponse);
-    mockedConversationApi.getMessageHistory.mockResolvedValue(mockInitialMessages);
+    let turnCompleted = false;
+    mockedConversationApi.getMessageHistory.mockImplementation(async () => {
+      if (!turnCompleted) {
+        return mockInitialMessages;
+      }
+      return {
+        messages: [
+          ...mockInitialMessages.messages,
+          {
+            id: mockReserveTurnResponse.userMessageId,
+            turnId: mockReserveTurnResponse.turnId,
+            role: 'USER',
+            sequenceNumber: 3,
+            attemptNumber: 1,
+            isCanonical: false,
+            status: 'SUCCESS',
+            content: '¿Qué frecuencia semanal de carga isométrica se recomienda?',
+            sources: null,
+            createdAt: '2026-11-24T10:05:00Z',
+            completedAt: '2026-11-24T10:05:00Z',
+          },
+          {
+            id: mockReserveTurnResponse.assistantAttemptId,
+            turnId: mockReserveTurnResponse.turnId,
+            role: 'ASSISTANT',
+            sequenceNumber: 4,
+            attemptNumber: 1,
+            isCanonical: true,
+            status: 'SUCCESS',
+            content: 'Se recomienda una frecuencia de 3 a 4 sesiones semanales.',
+            sources: [
+              {
+                documentId: 'doc-isometrics',
+                documentTitle: 'Protocolos Isométricos 2026',
+                chunkId: 'chk-iso-1',
+                relevanceScore: 0.98,
+              },
+            ],
+            metadata: {
+              model: 'qwen3:4b',
+              retrievalCount: 1,
+              latencyMs: 150,
+            },
+            createdAt: '2026-11-24T10:05:00Z',
+            completedAt: '2026-11-24T10:05:01Z',
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
+      };
+    });
     mockedConversationApi.reserveTurn.mockResolvedValue(mockReserveTurnResponse);
-
-    // Simulate deferred AI answer
-    let resolveAnswer: (val: RAGAnswerResponseDto) => void = () => {};
-    mockedAssistantApi.queryKnowledge.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveAnswer = resolve;
-        }),
-    );
 
     const queryClient = createTestQueryClient();
     render(
@@ -220,39 +260,24 @@ describe('FE.08 — Conversation Continuation & State Reconciliation', () => {
       expect(screen.getAllByTestId('message-pending-state').length).toBeGreaterThanOrEqual(1);
     });
 
-    // Resolve AI answer
-    resolveAnswer({
-      answer: 'Se recomienda una frecuencia de 3 a 4 sesiones semanales.',
-      grounded: true,
-      sources: [
-        {
-          documentId: 'doc-isometrics',
-          documentTitle: 'Protocolos Isométricos 2026',
-          chunkId: 'chk-iso-1',
-          relevanceScore: 0.98,
-        },
-      ],
-      metadata: {
-        model: 'gemini-1.5-pro',
-        retrievalCount: 1,
-        latencyMs: 150,
-      },
-    });
+    // Resolve backend turn completion
+    turnCompleted = true;
 
-    // Final reconciled answer appears
+    // Final reconciled answer appears without duplicate queryKnowledge
     await waitFor(() => {
       expect(
         screen.getByText('Se recomienda una frecuencia de 3 a 4 sesiones semanales.'),
       ).toBeInTheDocument();
       expect(screen.getByText('Protocolos Isométricos 2026')).toBeInTheDocument();
     });
+    expect(mockedAssistantApi.queryKnowledge).not.toHaveBeenCalled();
   });
 
   it('3. Injects bounded prior conversation history into subsequent queryKnowledge call', async () => {
     mockedConversationApi.listConversations.mockResolvedValue(mockListResponse);
     mockedConversationApi.getConversation.mockResolvedValue(mockDetailResponse);
     mockedConversationApi.getMessageHistory.mockResolvedValue(mockInitialMessages);
-    mockedConversationApi.reserveTurn.mockResolvedValue(mockReserveTurnResponse);
+    mockedConversationApi.reserveTurn.mockRejectedValue(new Error('Offline fallback'));
     mockedAssistantApi.queryKnowledge.mockResolvedValue({
       answer: 'Respuesta contextualizada.',
       grounded: true,
@@ -308,7 +333,7 @@ describe('FE.08 — Conversation Continuation & State Reconciliation', () => {
     mockedConversationApi.listConversations.mockResolvedValue(mockListResponse);
     mockedConversationApi.getConversation.mockResolvedValue(mockDetailResponse);
     mockedConversationApi.getMessageHistory.mockResolvedValue(mockInitialMessages);
-    mockedConversationApi.reserveTurn.mockResolvedValue(mockReserveTurnResponse);
+    mockedConversationApi.reserveTurn.mockRejectedValue(new Error('Offline fallback'));
 
     // Simulate 504 Gateway Timeout network interruption
     const timeoutError = Object.assign(new Error('Gateway Timeout'), { statusCode: 504 });

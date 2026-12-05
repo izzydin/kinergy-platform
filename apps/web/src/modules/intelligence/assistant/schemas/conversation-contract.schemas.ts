@@ -216,6 +216,7 @@ export const messageResponseSchema: z.ZodType<MessageResponse> = z.object({
   status: backendGenerationStatusSchema,
   content: z.string(),
   sources: z.array(conversationSourceCitationSchema).nullable().optional(),
+  metadata: z.record(z.unknown()).nullable().optional(),
   createdAt: z.string().min(1, 'createdAt timestamp is required.'),
   completedAt: z.string().nullable(),
 });

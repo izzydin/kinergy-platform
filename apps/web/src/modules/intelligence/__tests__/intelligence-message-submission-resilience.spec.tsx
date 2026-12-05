@@ -232,25 +232,14 @@ describe('ER.05 — Message Submission Safety & Persistence Resilience', () => {
 
   describe('3. User Message Persistence Survival on Assistant Failure', () => {
     it('preserves the persisted user message in storage and history even when assistant generation fails', async () => {
-      const conv = assistantStorageService.createConversation(
+      assistantStorageService.createConversation(
         tenantId,
         userId,
         'Sesión Dolor Lumbar',
         'conv-lumbar',
       );
 
-      mockedConversationApi.reserveTurn.mockResolvedValueOnce({
-        conversationId: conv.id,
-        turnId: 'turn-lumbar-1',
-        clientTurnId: 'client-turn-1',
-        turnIndex: 1,
-        userMessageId: 'user-msg-1',
-        assistantAttemptId: 'asst-msg-1',
-        turnStatus: 'PENDING',
-        isIdempotentReplay: false,
-        idempotencyOutcome: 'CREATED',
-        createdAt: new Date().toISOString(),
-      });
+      mockedConversationApi.reserveTurn.mockRejectedValueOnce(new Error('Offline fallback'));
 
       // Assistant API fails with 504 Gateway Timeout
       const gatewayTimeoutErr = new Error('504 Gateway Timeout');
@@ -316,15 +305,7 @@ describe('ER.05 — Message Submission Safety & Persistence Resilience', () => {
         error: 'Conexión de red interrumpida',
       });
 
-      mockedConversationApi.regenerateMessage.mockResolvedValueOnce({
-        conversationId: conv.id,
-        turnId: 'turn-lumbar-1',
-        turnIndex: 1,
-        attemptNumber: 2,
-        assistantMessageId: 'asst-lumbar-attempt-2',
-        status: 'PENDING',
-        userPrompt: 'Protocolo de calor o frío',
-      });
+      mockedConversationApi.regenerateMessage.mockRejectedValueOnce(new Error('Offline fallback'));
 
       mockedAssistantApi.queryKnowledge.mockResolvedValueOnce({
         answer: 'En fases agudas se recomienda crioterapia.',

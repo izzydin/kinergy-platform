@@ -350,6 +350,7 @@ export interface MessageResponse {
   readonly status: BackendGenerationStatus;
   readonly content: string;
   readonly sources?: readonly ConversationSourceCitation[] | null;
+  readonly metadata?: Record<string, unknown> | null;
   readonly createdAt: string;
   readonly completedAt: string | null;
 }

@@ -240,6 +240,112 @@ export function useGenerationLifecycle({
   };
 
   /**
+   * Polls canonical backend message history until a backend-dispatched turn reaches
+   * a terminal generation status (SUCCESS, FAILED, CANCELLED, INTERRUPTED).
+   * Eliminates duplicate client-side RAG execution when the backend orchestrator owns the turn.
+   */
+  const pollBackendTurnCompletion = async (params: {
+    targetConvId: string;
+    turnId: string;
+    assistantMessageId: string;
+    signal: AbortSignal;
+    pollIntervalMs?: number;
+    timeoutMs?: number;
+  }): Promise<void> => {
+    const {
+      targetConvId,
+      turnId,
+      assistantMessageId,
+      signal,
+      pollIntervalMs = 350,
+      timeoutMs = 35_000,
+    } = params;
+    const deadline = Date.now() + timeoutMs;
+
+    while (Date.now() <= deadline) {
+      if (signal.aborted) {
+        const abortErr = new Error('The operation was aborted');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      }
+
+      const history = await conversationApi.getMessageHistory(targetConvId, undefined, { signal });
+      const targetMsg =
+        history.messages.find((m) => m.id === assistantMessageId) ??
+        [...history.messages].reverse().find((m) => m.turnId === turnId && m.role === 'ASSISTANT');
+
+      if (targetMsg) {
+        if (targetMsg.status === 'STREAMING') {
+          dispatch({ type: 'STREAM_START' });
+          void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+            tenantId,
+            userId,
+          });
+        } else if (targetMsg.status === 'SUCCESS') {
+          await Promise.all([
+            conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+              tenantId,
+              userId,
+            }),
+            conversationCachePolicies.invalidateConversationLists(queryClient, {
+              tenantId,
+              userId,
+            }),
+          ]);
+          dispatch({ type: 'COMPLETE' });
+          return;
+        } else if (targetMsg.status === 'FAILED') {
+          void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+            tenantId,
+            userId,
+          });
+          throw new Error('Fallo de inferencia confirmado por el servidor.');
+        } else if (targetMsg.status === 'CANCELLED') {
+          void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+            tenantId,
+            userId,
+          });
+          const abortErr = new Error('The operation was aborted');
+          abortErr.name = 'AbortError';
+          throw abortErr;
+        } else if (targetMsg.status === 'INTERRUPTED') {
+          void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+            tenantId,
+            userId,
+          });
+          dispatch({ type: 'INTERRUPT' });
+          return;
+        }
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        if (signal.aborted) {
+          const abortErr = new Error('The operation was aborted');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+          return;
+        }
+        const timer = setTimeout(() => {
+          signal.removeEventListener('abort', onAbort);
+          resolve();
+        }, pollIntervalMs);
+        const onAbort = () => {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', onAbort);
+          const abortErr = new Error('The operation was aborted');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      });
+    }
+
+    const timeoutErr = new Error('Client timeout: la generación excedió el tiempo de espera.');
+    timeoutErr.name = 'TimeoutError';
+    throw timeoutErr;
+  };
+
+  /**
    * Submits a user prompt, establishes optimistic state, executes backend RAG call,
    * and reconciles the canonical response.
    */
@@ -285,44 +391,15 @@ export function useGenerationLifecycle({
     const pendingCreatedAt = new Date().toISOString();
 
     let targetConvId = conversationId;
+    let backendTurnManaged = false;
+    let resolvedUserMessageId = initialUserMessageId;
+    let resolvedAssistantMessageId = initialAssistantMessageId;
+    let resolvedTurnId: string | null = null;
 
-    // Synchronously commit optimistic messages for existing thread to preserve instant UI responsiveness
     if (targetConvId) {
       activeTargetConvIdRef.current = targetConvId;
       activeAsstIdRef.current = initialAssistantMessageId;
       activeCreatedAtRef.current = pendingCreatedAt;
-
-      const userMessage: ChatMessage = {
-        id: initialUserMessageId,
-        role: 'user',
-        content: trimmed,
-        createdAt: pendingCreatedAt,
-        status: 'success',
-      };
-      assistantStorageService.appendMessage(tenantId, userId, targetConvId, userMessage);
-
-      const pendingAssistantMessage: ChatMessage = {
-        id: initialAssistantMessageId,
-        role: 'assistant',
-        content: '',
-        createdAt: pendingCreatedAt,
-        status: 'pending',
-      };
-      const updatedConv = assistantStorageService.appendMessage(
-        tenantId,
-        userId,
-        targetConvId,
-        pendingAssistantMessage,
-      );
-
-      queryClient.setQueryData(
-        aiAssistantKeys.conversation(tenantId, userId, targetConvId),
-        updatedConv,
-      );
-      queryClient.setQueryData(
-        aiAssistantKeys.conversations(tenantId, userId),
-        assistantStorageService.listSummaries(tenantId, userId),
-      );
     }
 
     dispatch({
@@ -345,13 +422,46 @@ export function useGenerationLifecycle({
           userPrompt: trimmed,
           title: trimmed.slice(0, 45),
         });
-        targetConvId = createResult.conversationId;
-        activeTurnIdRef.current = createResult.turnId;
-        dispatch({ type: 'SET_TURN_ID', turnId: createResult.turnId });
-        await conversationCachePolicies.invalidateConversationLists(queryClient, {
-          tenantId,
-          userId,
-        });
+        if (createResult && createResult.conversationId && createResult.turnId) {
+          backendTurnManaged = true;
+          targetConvId = createResult.conversationId;
+          resolvedTurnId = createResult.turnId;
+          resolvedUserMessageId = createResult.userMessageId || initialUserMessageId;
+          resolvedAssistantMessageId = createResult.assistantAttemptId || initialAssistantMessageId;
+          activeTurnIdRef.current = createResult.turnId;
+          dispatch({
+            type: 'SYNC_SERVER_IDS',
+            conversationId: targetConvId,
+            turnId: createResult.turnId,
+            userMessageId: resolvedUserMessageId,
+            assistantMessageId: resolvedAssistantMessageId,
+          });
+          queryClient.setQueryData(
+            conversationQueryKeys.detail(targetConvId, { tenantId, userId }),
+            {
+              id: targetConvId,
+              title: createResult.title || trimmed.slice(0, 45),
+              turnCounter: createResult.turnIndex ?? 1,
+              messageCounter: 2,
+              lastActivityAt: createResult.createdAt || pendingCreatedAt,
+              createdAt: createResult.createdAt || pendingCreatedAt,
+              updatedAt: createResult.createdAt || pendingCreatedAt,
+              isArchived: false,
+              activeTurnId: createResult.turnId,
+            },
+          );
+          await conversationCachePolicies.invalidateConversationLists(queryClient, {
+            tenantId,
+            userId,
+          });
+        } else {
+          const fallbackConv = assistantStorageService.createConversation(
+            tenantId,
+            userId,
+            trimmed.slice(0, 45),
+          );
+          targetConvId = fallbackConv.id;
+        }
       } catch {
         // Fallback to local storage creation for headless tests or offline environments
         const fallbackConv = assistantStorageService.createConversation(
@@ -362,32 +472,34 @@ export function useGenerationLifecycle({
         targetConvId = fallbackConv.id;
       }
 
-      // Ensure local storage service mirrors the authoritative conversation ID
-      const existing = assistantStorageService.getConversation(tenantId, userId, targetConvId);
-      if (!existing) {
-        assistantStorageService.createConversation(
+      if (!backendTurnManaged) {
+        // Ensure local storage service mirrors the fallback conversation ID
+        const existing = assistantStorageService.getConversation(tenantId, userId, targetConvId);
+        if (!existing) {
+          assistantStorageService.createConversation(
+            tenantId,
+            userId,
+            trimmed.slice(0, 45),
+            targetConvId,
+          );
+        }
+
+        const activeConvRecord = assistantStorageService.getConversation(
           tenantId,
           userId,
-          trimmed.slice(0, 45),
           targetConvId,
         );
-      }
-
-      const activeConvRecord = assistantStorageService.getConversation(
-        tenantId,
-        userId,
-        targetConvId,
-      );
-      if (activeConvRecord) {
+        if (activeConvRecord) {
+          queryClient.setQueryData(
+            aiAssistantKeys.conversation(tenantId, userId, targetConvId),
+            activeConvRecord,
+          );
+        }
         queryClient.setQueryData(
-          aiAssistantKeys.conversation(tenantId, userId, targetConvId),
-          activeConvRecord,
+          aiAssistantKeys.conversations(tenantId, userId),
+          assistantStorageService.listSummaries(tenantId, userId),
         );
       }
-      queryClient.setQueryData(
-        aiAssistantKeys.conversations(tenantId, userId),
-        assistantStorageService.listSummaries(tenantId, userId),
-      );
 
       if (onConversationCreated) {
         onConversationCreated(targetConvId);
@@ -404,8 +516,21 @@ export function useGenerationLifecycle({
           clientTurnId,
           userPrompt: trimmed,
         });
-        activeTurnIdRef.current = reserveResult.turnId;
-        dispatch({ type: 'SET_TURN_ID', turnId: reserveResult.turnId });
+        if (reserveResult && reserveResult.turnId) {
+          backendTurnManaged = true;
+          resolvedTurnId = reserveResult.turnId;
+          resolvedUserMessageId = reserveResult.userMessageId || initialUserMessageId;
+          resolvedAssistantMessageId =
+            reserveResult.assistantAttemptId || initialAssistantMessageId;
+          activeTurnIdRef.current = reserveResult.turnId;
+          dispatch({
+            type: 'SYNC_SERVER_IDS',
+            conversationId: targetConvId,
+            turnId: reserveResult.turnId,
+            userMessageId: resolvedUserMessageId,
+            assistantMessageId: resolvedAssistantMessageId,
+          });
+        }
       } catch (err: unknown) {
         const status =
           (err as { status?: number })?.status ?? (err as { statusCode?: number })?.statusCode;
@@ -421,17 +546,17 @@ export function useGenerationLifecycle({
       }
     }
 
-    // 5. Stable identifiers
-    const userMessageId = initialUserMessageId;
-    const assistantMessageId = initialAssistantMessageId;
+    // 5. Stable identifiers (server-authoritative when backendTurnManaged is true)
+    const userMessageId = resolvedUserMessageId;
+    const assistantMessageId = resolvedAssistantMessageId;
 
     activeTargetConvIdRef.current = targetConvId;
     activeAsstIdRef.current = assistantMessageId;
     activeCreatedAtRef.current = pendingCreatedAt;
 
-    // 6. Storage commitment: if not already committed synchronously for continuing conversation
-    let updatedConv: (Conversation & { messages: readonly ChatMessage[] }) | null;
-    if (!conversationId) {
+    // 6. Storage commitment ONLY for offline/headless fallback (never duplicate backend-persisted turns)
+    let updatedConv: (Conversation & { messages: readonly ChatMessage[] }) | null = null;
+    if (!backendTurnManaged) {
       const userMessage: ChatMessage = {
         id: userMessageId,
         role: 'user',
@@ -454,19 +579,22 @@ export function useGenerationLifecycle({
         targetConvId,
         pendingAssistantMessage,
       );
-    } else {
-      updatedConv = assistantStorageService.getConversation(tenantId, userId, targetConvId);
-    }
 
-    // 7. Update query caches with pending placeholder
-    queryClient.setQueryData(
-      aiAssistantKeys.conversation(tenantId, userId, targetConvId),
-      updatedConv,
-    );
-    queryClient.setQueryData(
-      aiAssistantKeys.conversations(tenantId, userId),
-      assistantStorageService.listSummaries(tenantId, userId),
-    );
+      // 7. Update query caches with pending placeholder
+      queryClient.setQueryData(
+        aiAssistantKeys.conversation(tenantId, userId, targetConvId),
+        updatedConv,
+      );
+      queryClient.setQueryData(
+        aiAssistantKeys.conversations(tenantId, userId),
+        assistantStorageService.listSummaries(tenantId, userId),
+      );
+    } else {
+      void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+        tenantId,
+        userId,
+      });
+    }
 
     // 8. Construct bounded history context
     // Check if canonical message history is available from TanStack Query cache (single page or infinite pages)
@@ -520,62 +648,68 @@ export function useGenerationLifecycle({
         throw abortErr;
       }
 
-      // 10. Execute backend RAG query
-      const response = await assistantApi.queryKnowledge(
-        {
-          query: trimmed,
-          searchMode,
-          topK,
-          conversationHistory:
-            historyContext && historyContext.length > 0 ? historyContext : undefined,
-        },
-        controller.signal,
-      );
-
-      // 11. Canonical Response Reconciliation
-      // Final backend response is treated as authoritative.
-      const completedAssistantMessage: ChatMessage = {
-        id: assistantMessageId,
-        role: 'assistant',
-        content: response.answer,
-        createdAt: pendingCreatedAt, // Preserves exact original chronologic turn timestamp
-        status: 'success',
-        grounded: response.grounded,
-        sources: response.sources ?? [],
-        metadata: response.metadata,
-      };
-
-      const finalizedConv = assistantStorageService.updateMessage(
-        tenantId,
-        userId,
-        targetConvId,
-        assistantMessageId,
-        completedAssistantMessage,
-      );
-
-      // Check for stale response: only update active conversation cache if user hasn't switched
-      if (finalizedConv) {
-        queryClient.setQueryData(
-          aiAssistantKeys.conversation(tenantId, userId, targetConvId),
-          finalizedConv,
+      if (backendTurnManaged && resolvedTurnId) {
+        // Backend-dispatched turn: poll canonical persisted message history instead of triggering a second RAG query
+        await pollBackendTurnCompletion({
+          targetConvId,
+          turnId: resolvedTurnId,
+          assistantMessageId,
+          signal: controller.signal,
+        });
+      } else {
+        // Offline / headless fallback: execute stateless RAG query and store locally
+        const response = await assistantApi.queryKnowledge(
+          {
+            query: trimmed,
+            searchMode,
+            topK,
+            conversationHistory:
+              historyContext && historyContext.length > 0 ? historyContext : undefined,
+          },
+          controller.signal,
         );
+
+        const completedAssistantMessage: ChatMessage = {
+          id: assistantMessageId,
+          role: 'assistant',
+          content: response.answer,
+          createdAt: pendingCreatedAt,
+          status: 'success',
+          grounded: response.grounded,
+          sources: response.sources ?? [],
+          metadata: response.metadata,
+        };
+
+        const finalizedConv = assistantStorageService.updateMessage(
+          tenantId,
+          userId,
+          targetConvId,
+          assistantMessageId,
+          completedAssistantMessage,
+        );
+
+        if (finalizedConv) {
+          queryClient.setQueryData(
+            aiAssistantKeys.conversation(tenantId, userId, targetConvId),
+            finalizedConv,
+          );
+        }
+        queryClient.setQueryData(
+          aiAssistantKeys.conversations(tenantId, userId),
+          assistantStorageService.listSummaries(tenantId, userId),
+        );
+
+        void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+          tenantId,
+          userId,
+        });
+        void conversationCachePolicies.invalidateConversationLists(queryClient, {
+          tenantId,
+          userId,
+        });
+
+        dispatch({ type: 'COMPLETE', response });
       }
-      queryClient.setQueryData(
-        aiAssistantKeys.conversations(tenantId, userId),
-        assistantStorageService.listSummaries(tenantId, userId),
-      );
-
-      // Invalidate queries so conversation messages, detail, and lists reflect canonical backend state
-      void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
-        tenantId,
-        userId,
-      });
-      void conversationCachePolicies.invalidateConversationLists(queryClient, {
-        tenantId,
-        userId,
-      });
-
-      dispatch({ type: 'COMPLETE', response });
     } catch (rawError: unknown) {
       const isAbort =
         (rawError instanceof DOMException && rawError.name === 'AbortError') ||
@@ -685,13 +819,15 @@ export function useGenerationLifecycle({
         correlationId,
       };
 
-      const failedConv = assistantStorageService.updateMessage(
-        tenantId,
-        userId,
-        targetConvId,
-        assistantMessageId,
-        failedAssistantMessage,
-      );
+      const failedConv = !backendTurnManaged
+        ? assistantStorageService.updateMessage(
+            tenantId,
+            userId,
+            targetConvId,
+            assistantMessageId,
+            failedAssistantMessage,
+          )
+        : null;
 
       if (failedConv) {
         queryClient.setQueryData(
@@ -793,6 +929,9 @@ export function useGenerationLifecycle({
     try {
       // 5. Notify backend to allocate Attempt #2+ on the turn
       let backendPrompt = originalPrompt;
+      let backendRegenManaged = false;
+      let resolvedRegenTurnId: string | null = null;
+      let resolvedRegenAssistantId = newAssistantMessageId;
       try {
         const regenResult = await conversationApi.regenerateMessage(
           targetConvId,
@@ -800,9 +939,20 @@ export function useGenerationLifecycle({
           { clientTurnId },
           { signal: controller.signal },
         );
-        activeTurnIdRef.current = regenResult.turnId;
-        dispatch({ type: 'SET_TURN_ID', turnId: regenResult.turnId });
-        if (regenResult.userPrompt) {
+        if (regenResult && regenResult.turnId && regenResult.assistantMessageId) {
+          backendRegenManaged = true;
+          resolvedRegenTurnId = regenResult.turnId;
+          resolvedRegenAssistantId = regenResult.assistantMessageId;
+          activeTurnIdRef.current = regenResult.turnId;
+          activeAsstIdRef.current = regenResult.assistantMessageId;
+          dispatch({
+            type: 'SYNC_SERVER_IDS',
+            conversationId: targetConvId,
+            turnId: regenResult.turnId,
+            assistantMessageId: regenResult.assistantMessageId,
+          });
+        }
+        if (regenResult?.userPrompt) {
           backendPrompt = regenResult.userPrompt;
         }
       } catch (err: unknown) {
@@ -819,66 +969,80 @@ export function useGenerationLifecycle({
         }
       }
 
-      const promptToUse = backendPrompt || originalPrompt || 'Consulta clínica';
+      if (backendRegenManaged && resolvedRegenTurnId) {
+        void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+          tenantId,
+          userId,
+        });
+        await pollBackendTurnCompletion({
+          targetConvId,
+          turnId: resolvedRegenTurnId,
+          assistantMessageId: resolvedRegenAssistantId,
+          signal: controller.signal,
+        });
+      } else {
+        const promptToUse = backendPrompt || originalPrompt || 'Consulta clínica';
 
-      // 6. Build history context excluding the message being regenerated
-      const priorMessagesForContext = msgs.filter((m) => m.id !== messageId);
-      const historyContext = assistantApi.buildConversationHistoryContext(priorMessagesForContext);
+        // 6. Build history context excluding the message being regenerated
+        const priorMessagesForContext = msgs.filter((m) => m.id !== messageId);
+        const historyContext =
+          assistantApi.buildConversationHistoryContext(priorMessagesForContext);
 
-      // 7. Execute AI-08 Knowledge Query
-      const response = await assistantApi.queryKnowledge(
-        {
-          query: promptToUse,
-          searchMode,
-          topK,
-          conversationHistory:
-            historyContext && historyContext.length > 0 ? historyContext : undefined,
-          conversationId: targetConvId,
-        },
-        controller.signal,
-      );
-
-      // 8. Reconcile newly regenerated response into storage
-      const completedAssistantMessage: ChatMessage = {
-        id: newAssistantMessageId,
-        role: 'assistant',
-        content: response.answer,
-        createdAt: pendingCreatedAt,
-        status: 'success',
-        grounded: response.grounded,
-        sources: response.sources ?? [],
-        metadata: response.metadata,
-      };
-
-      const finalizedConv = assistantStorageService.updateMessage(
-        tenantId,
-        userId,
-        targetConvId,
-        messageId,
-        completedAssistantMessage,
-      );
-
-      if (finalizedConv) {
-        queryClient.setQueryData(
-          aiAssistantKeys.conversation(tenantId, userId, targetConvId),
-          finalizedConv,
+        // 7. Execute AI-08 Knowledge Query (offline/headless fallback only)
+        const response = await assistantApi.queryKnowledge(
+          {
+            query: promptToUse,
+            searchMode,
+            topK,
+            conversationHistory:
+              historyContext && historyContext.length > 0 ? historyContext : undefined,
+            conversationId: targetConvId,
+          },
+          controller.signal,
         );
+
+        // 8. Reconcile newly regenerated response into storage
+        const completedAssistantMessage: ChatMessage = {
+          id: newAssistantMessageId,
+          role: 'assistant',
+          content: response.answer,
+          createdAt: pendingCreatedAt,
+          status: 'success',
+          grounded: response.grounded,
+          sources: response.sources ?? [],
+          metadata: response.metadata,
+        };
+
+        const finalizedConv = assistantStorageService.updateMessage(
+          tenantId,
+          userId,
+          targetConvId,
+          messageId,
+          completedAssistantMessage,
+        );
+
+        if (finalizedConv) {
+          queryClient.setQueryData(
+            aiAssistantKeys.conversation(tenantId, userId, targetConvId),
+            finalizedConv,
+          );
+        }
+        queryClient.setQueryData(
+          aiAssistantKeys.conversations(tenantId, userId),
+          assistantStorageService.listSummaries(tenantId, userId),
+        );
+
+        void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+          tenantId,
+          userId,
+        });
+        void conversationCachePolicies.invalidateConversationLists(queryClient, {
+          tenantId,
+          userId,
+        });
+
+        dispatch({ type: 'COMPLETE', response });
       }
-      queryClient.setQueryData(
-        aiAssistantKeys.conversations(tenantId, userId),
-        assistantStorageService.listSummaries(tenantId, userId),
-      );
-
-      void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
-        tenantId,
-        userId,
-      });
-      void conversationCachePolicies.invalidateConversationLists(queryClient, {
-        tenantId,
-        userId,
-      });
-
-      dispatch({ type: 'COMPLETE', response });
     } catch (rawError: unknown) {
       const isAbort =
         (rawError instanceof DOMException && rawError.name === 'AbortError') ||

@@ -13,34 +13,12 @@ import type { RAGAnswerResponseDto } from '../types/assistant.types';
 
 jest.mock('../api/conversation.api', () => ({
   conversationApi: {
-    createConversation: jest
-      .fn()
-      .mockImplementation(async ({ clientTurnId, userPrompt, title }) => ({
-        conversationId: `conv_${Date.now()}`,
-        turnId: `turn_${Date.now()}`,
-        clientTurnId,
-        turnIndex: 1,
-        userMessageId: `msg_u_${Date.now()}`,
-        assistantAttemptId: `msg_a_${Date.now()}`,
-        title: title || userPrompt.slice(0, 45),
-        turnStatus: 'PENDING',
-        isIdempotentReplay: false,
-        idempotencyOutcome: 'CREATED',
-        createdAt: new Date().toISOString(),
-      })),
-    reserveTurn: jest.fn().mockImplementation(async (conversationId, { clientTurnId }) => ({
-      conversationId,
-      turnId: `turn_${Date.now()}`,
-      clientTurnId,
-      turnIndex: 2,
-      userMessageId: `msg_u_${Date.now()}`,
-      assistantAttemptId: `msg_a_${Date.now()}`,
-      turnStatus: 'PENDING',
-      isIdempotentReplay: false,
-      idempotencyOutcome: 'CREATED',
-      createdAt: new Date().toISOString(),
-    })),
+    createConversation: jest.fn().mockRejectedValue(new Error('Offline test mode')),
+    reserveTurn: jest.fn().mockRejectedValue(new Error('Offline test mode')),
     cancelTurn: jest.fn().mockResolvedValue({}),
+    getMessageHistory: jest
+      .fn()
+      .mockResolvedValue({ messages: [], nextCursor: null, hasMore: false }),
   },
 }));
 

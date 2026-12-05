@@ -11,7 +11,6 @@ import type {
   CreateConversationResponse,
   CreateConversationRequest,
 } from '../types/conversation-contract.types';
-import type { RAGAnswerResponseDto } from '../types/assistant.types';
 
 jest.mock('../api/conversation.api');
 jest.mock('../api/assistant.api', () => ({
@@ -243,27 +242,51 @@ describe('FE.03 — Conversation Creation Subsystem', () => {
   describe('2. Initial Message & Lifecycle Integration', () => {
     it('creates persistent conversation on first message submission and transitions route', async () => {
       mockedConversationApi.createConversation.mockResolvedValueOnce(mockServerResponse);
-
-      const mockAnswer: RAGAnswerResponseDto = {
-        answer: 'Respuesta generada para la primera consulta.',
-        grounded: true,
-        sources: [
+      mockedConversationApi.getMessageHistory.mockResolvedValue({
+        messages: [
           {
-            documentId: 'doc_1',
-            documentTitle: 'Guía Clínica',
-            chunkId: 'chk_1',
-            pageNumber: 3,
-            relevanceScore: 0.92,
+            id: 'msg-u-100',
+            turnId: 'turn-server-1',
+            role: 'USER',
+            sequenceNumber: 1,
+            attemptNumber: 1,
+            isCanonical: false,
+            status: 'SUCCESS',
+            content: 'Consulta de inicio de conversación',
+            sources: null,
+            createdAt: mockServerResponse.createdAt,
+            completedAt: mockServerResponse.createdAt,
+          },
+          {
+            id: 'att-a-200',
+            turnId: 'turn-server-1',
+            role: 'ASSISTANT',
+            sequenceNumber: 2,
+            attemptNumber: 1,
+            isCanonical: true,
+            status: 'SUCCESS',
+            content: 'Respuesta generada para la primera consulta.',
+            sources: [
+              {
+                documentId: 'doc_1',
+                documentTitle: 'Guía Clínica',
+                chunkId: 'chk_1',
+                pageNumber: 3,
+                relevanceScore: 0.92,
+              },
+            ],
+            metadata: {
+              model: 'qwen3:4b',
+              retrievalCount: 1,
+              latencyMs: 140,
+            },
+            createdAt: mockServerResponse.createdAt,
+            completedAt: mockServerResponse.createdAt,
           },
         ],
-        metadata: {
-          model: 'claude-3-5-sonnet',
-          retrievalCount: 1,
-          latencyMs: 140,
-        },
-      };
-
-      mockedAssistantApi.queryKnowledge.mockResolvedValueOnce(mockAnswer);
+        nextCursor: null,
+        hasMore: false,
+      });
 
       const onConversationCreatedSpy = jest.fn();
       const { Wrapper } = createTestWrapper();
@@ -294,26 +317,28 @@ describe('FE.03 — Conversation Creation Subsystem', () => {
         }),
       );
 
+      // Verify no duplicate stateless RAG query was fired
+      expect(mockedAssistantApi.queryKnowledge).not.toHaveBeenCalled();
+
       // Verify onConversationCreated was called with authoritative conversation ID from backend
       expect(onConversationCreatedSpy).toHaveBeenCalledWith('conv-server-auth-uuid-999');
 
-      // Verify generation completes successfully
+      // Verify generation completes successfully via canonical backend polling
       expect(result.current.state.status).toBe('COMPLETED');
       expect(result.current.isGenerating).toBe(false);
+      expect(mockedConversationApi.getMessageHistory).toHaveBeenCalledWith(
+        'conv-server-auth-uuid-999',
+        undefined,
+        expect.objectContaining({ signal: expect.any(Object) }),
+      );
 
-      // Verify assistantStorageService is synced with the authoritative conversation
+      // Verify localStorage does not store duplicate client-UUID copies for backend-managed turns
       const stored = assistantStorageService.getConversation(
         tenantId,
         userId,
         'conv-server-auth-uuid-999',
       );
-      expect(stored).toBeDefined();
-      expect(stored?.id).toBe('conv-server-auth-uuid-999');
-      const messages = stored?.messages ?? [];
-      expect(messages).toHaveLength(2);
-      expect(messages[0]?.role).toBe('user');
-      expect(messages[1]?.role).toBe('assistant');
-      expect(messages[1]?.content).toBe('Respuesta generada para la primera consulta.');
+      expect(stored).toBeNull();
     });
   });
 });

@@ -52,6 +52,11 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
     mockedAsstApi.buildConversationHistoryContext.mockImplementation((msgs) =>
       msgs.map((m) => ({ role: m.role, content: m.content })),
     );
+    mockedConvApi.getMessageHistory.mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+      hasMore: false,
+    });
   });
 
   // =========================================================================
@@ -95,7 +100,39 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
       };
 
       mockedConvApi.createConversation.mockResolvedValue(mockCreateResponse);
-      mockedAsstApi.queryKnowledge.mockResolvedValue(mockAnswer);
+      mockedConvApi.getMessageHistory.mockResolvedValue({
+        messages: [
+          {
+            id: 'msg_u_auth_1',
+            turnId: 'turn_auth_1',
+            role: 'USER',
+            sequenceNumber: 1,
+            attemptNumber: 1,
+            isCanonical: false,
+            status: 'SUCCESS',
+            content: 'Protocolo de carga excéntrica para tendinopatía aquilea',
+            sources: null,
+            createdAt: mockCreateResponse.createdAt,
+            completedAt: mockCreateResponse.createdAt,
+          },
+          {
+            id: 'msg_a_auth_1',
+            turnId: 'turn_auth_1',
+            role: 'ASSISTANT',
+            sequenceNumber: 2,
+            attemptNumber: 1,
+            isCanonical: true,
+            status: 'SUCCESS',
+            content: mockAnswer.answer,
+            sources: mockAnswer.sources,
+            metadata: { ...mockAnswer.metadata },
+            createdAt: mockCreateResponse.createdAt,
+            completedAt: mockCreateResponse.createdAt,
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
+      });
 
       const onCreatedMock = jest.fn();
       const { Wrapper } = createTestWrapper();
@@ -122,20 +159,12 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
           userPrompt: 'Protocolo de carga excéntrica para tendinopatía aquilea',
         }),
       );
+      expect(mockedAsstApi.queryKnowledge).not.toHaveBeenCalled();
       expect(onCreatedMock).toHaveBeenCalledWith(createdConvId);
 
       // Verify lifecycle FSM transitioned to COMPLETED
       expect(result.current.state.status).toBe('COMPLETED');
-
-      // Verify storage was populated with both user and assistant messages
-      const storedConv = assistantStorageService.getConversation(tenantId, userId, createdConvId);
-      expect(storedConv).toBeDefined();
-      expect(storedConv?.messages).toHaveLength(2);
-      expect(storedConv?.messages[0]?.role).toBe('user');
-      expect(storedConv?.messages[1]?.role).toBe('assistant');
-      expect(storedConv?.messages[1]?.content).toContain('Protocolo de carga excéntrica');
-      expect(storedConv?.messages[1]?.status).toBe('success');
-      expect(storedConv?.messages[1]?.grounded).toBe(true);
+      expect(assistantStorageService.getConversation(tenantId, userId, createdConvId)).toBeNull();
     });
 
     it('enforces single-flight mutex in useConversationCreation hook', async () => {
@@ -204,7 +233,6 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
     it('locks out rapid multi-clicks on send button preventing duplicate requests', async () => {
       assistantStorageService.createConversation(tenantId, userId, 'Test Conv', conversationId);
 
-      let resolveQuery: (value: RAGAnswerResponseDto) => void = () => {};
       mockedConvApi.reserveTurn.mockResolvedValue({
         conversationId,
         turnId: 'turn_mutex_t2',
@@ -218,10 +246,28 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
         createdAt: new Date().toISOString(),
       });
 
-      mockedAsstApi.queryKnowledge.mockImplementation(
+      let resolveHistory: (value: {
+        messages: Array<{
+          id: string;
+          turnId: string;
+          role: 'ASSISTANT';
+          sequenceNumber: number;
+          attemptNumber: number;
+          isCanonical: boolean;
+          status: 'SUCCESS';
+          content: string;
+          sources: [];
+          createdAt: string;
+          completedAt: string;
+        }>;
+        nextCursor: null;
+        hasMore: false;
+      }) => void = () => {};
+
+      mockedConvApi.getMessageHistory.mockImplementation(
         () =>
           new Promise((resolve) => {
-            resolveQuery = resolve;
+            resolveHistory = resolve;
           }),
       );
 
@@ -259,15 +305,28 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
       });
 
       expect(mockedConvApi.reserveTurn).toHaveBeenCalledTimes(1);
-      expect(mockedAsstApi.queryKnowledge).toHaveBeenCalledTimes(1);
+      expect(mockedAsstApi.queryKnowledge).not.toHaveBeenCalled();
 
-      // Resolve query
+      // Resolve polling
       act(() => {
-        resolveQuery({
-          answer: 'Estiramientos del músculo piriforme y movilización neural ciática.',
-          grounded: true,
-          sources: [],
-          metadata: { model: 'qwen', retrievalCount: 0, latencyMs: 120 },
+        resolveHistory({
+          messages: [
+            {
+              id: 'msg_a_m2',
+              turnId: 'turn_mutex_t2',
+              role: 'ASSISTANT',
+              sequenceNumber: 4,
+              attemptNumber: 1,
+              isCanonical: true,
+              status: 'SUCCESS',
+              content: 'Estiramientos del músculo piriforme y movilización neural ciática.',
+              sources: [],
+              createdAt: new Date().toISOString(),
+              completedAt: new Date().toISOString(),
+            },
+          ],
+          nextCursor: null,
+          hasMore: false,
         });
       });
 
@@ -338,18 +397,7 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
         initialHistory,
       );
 
-      mockedConvApi.reserveTurn.mockResolvedValue({
-        conversationId,
-        turnId: 'turn_2',
-        clientTurnId: 'ct_turn_2',
-        turnIndex: 2,
-        userMessageId: 'msg_u2',
-        assistantAttemptId: 'msg_a2',
-        turnStatus: 'PENDING',
-        isIdempotentReplay: false,
-        idempotencyOutcome: 'CREATED',
-        createdAt: new Date().toISOString(),
-      });
+      mockedConvApi.reserveTurn.mockRejectedValue(new Error('Offline fallback'));
 
       mockedAsstApi.queryKnowledge.mockResolvedValue({
         answer: 'Fase 2: fortalecimiento de manguito rotador en rotación interna y externa.',
@@ -457,6 +505,7 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
 
       await waitFor(() => {
         expect(mockedConvApi.reserveTurn).toHaveBeenCalled();
+        expect(result.current.state.turnId).toBe('turn_cancel_10');
       });
 
       // User triggers cancel
@@ -480,11 +529,6 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
       // State transitioned to CANCELLED
       expect(result.current.state.status).toBe('CANCELLED');
       expect(result.current.isGenerating).toBe(false);
-
-      // Stored message status updated to cancelled
-      const conv = assistantStorageService.getConversation(tenantId, userId, conversationId);
-      const asstMsg = conv?.messages.find((m) => m.role === 'assistant');
-      expect(asstMsg?.status).toBe('cancelled');
     });
 
     it('marks message interrupted in storage when unmounted during in-flight generation', async () => {
@@ -495,18 +539,7 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
         conversationId,
       );
 
-      mockedConvApi.reserveTurn.mockResolvedValue({
-        conversationId,
-        turnId: 'turn_unmount_1',
-        clientTurnId: 'ct_unmount_1',
-        turnIndex: 1,
-        userMessageId: 'msg_u_unm',
-        assistantAttemptId: 'msg_a_unm',
-        turnStatus: 'PENDING',
-        isIdempotentReplay: false,
-        idempotencyOutcome: 'CREATED',
-        createdAt: new Date().toISOString(),
-      });
+      mockedConvApi.reserveTurn.mockRejectedValue(new Error('Offline fallback'));
 
       mockedAsstApi.queryKnowledge.mockImplementation(
         () => new Promise(() => {}), // never resolves
@@ -530,7 +563,7 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
       });
 
       await waitFor(() => {
-        expect(mockedConvApi.reserveTurn).toHaveBeenCalled();
+        expect(mockedAsstApi.queryKnowledge).toHaveBeenCalled();
       });
 
       // Clinician navigates away (unmounts component)
@@ -556,18 +589,7 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
       assistantStorageService.createConversation(tenantId, userId, 'Sesión B', convB);
 
       let resolveQueryA: (value: RAGAnswerResponseDto) => void = () => {};
-      mockedConvApi.reserveTurn.mockResolvedValue({
-        conversationId: convA,
-        turnId: 'turn_A_1',
-        clientTurnId: 'ct_A_1',
-        turnIndex: 1,
-        userMessageId: 'msg_uA',
-        assistantAttemptId: 'msg_aA',
-        turnStatus: 'PENDING',
-        isIdempotentReplay: false,
-        idempotencyOutcome: 'CREATED',
-        createdAt: new Date().toISOString(),
-      });
+      mockedConvApi.reserveTurn.mockRejectedValue(new Error('Offline fallback'));
 
       mockedAsstApi.queryKnowledge.mockImplementation(
         () =>
@@ -599,7 +621,7 @@ describe('AI-09.10 — IT.04: Conversation & Streaming (Frontend Integration)', 
       });
 
       await waitFor(() => {
-        expect(mockedConvApi.reserveTurn).toHaveBeenCalled();
+        expect(mockedAsstApi.queryKnowledge).toHaveBeenCalled();
       });
 
       // User switches view to Thread B

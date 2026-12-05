@@ -46,6 +46,11 @@ describe('AI-09.5 - FB.06: Generation Lifecycle, Indicators & Cancellation Suite
   beforeEach(() => {
     jest.clearAllMocks();
     mockedAsstApi.buildConversationHistoryContext.mockReturnValue([]);
+    mockedConvApi.getMessageHistory.mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+      hasMore: false,
+    });
   });
 
   describe('1. Explicit Generation State Model & Transitions', () => {

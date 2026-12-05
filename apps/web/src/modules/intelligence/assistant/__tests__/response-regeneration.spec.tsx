@@ -10,7 +10,7 @@ import { useGenerationLifecycle } from '../hooks/use-generation-lifecycle';
 import { conversationApi } from '../api/conversation.api';
 import { assistantApi } from '../api/assistant.api';
 import { assistantStorageService } from '../services/assistant-storage.service';
-import type { ChatMessage, RAGAnswerResponseDto } from '../types/assistant.types';
+import type { ChatMessage } from '../types/assistant.types';
 import type { RegenerateTurnResponse } from '../types/conversation-contract.types';
 
 jest.mock('../api/conversation.api');
@@ -43,6 +43,11 @@ describe('AI-09.5 - FB.05: Assistant Response Regeneration Test Suite', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedConvApi.getMessageHistory.mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+      hasMore: false,
+    });
   });
 
   describe('1. Component UI & Accessibility', () => {
@@ -266,28 +271,39 @@ describe('AI-09.5 - FB.05: Assistant Response Regeneration Test Suite', () => {
         userPrompt: 'Ejercicios de rodilla',
       });
 
-      const mockRagAnswer: RAGAnswerResponseDto = {
-        answer: 'Nueva respuesta regenerada sobre fortalecimiento de cuádriceps.',
-        grounded: true,
-        sources: [
+      mockedConvApi.getMessageHistory.mockResolvedValue({
+        messages: [
           {
-            citationId: 'cite_regen_1',
-            documentId: 'doc_knee',
-            documentTitle: 'Guía de Rehabilitación de Rodilla',
-            chunkId: 'chunk_12',
-            pageNumber: 15,
-            relevanceScore: 0.96,
+            id: 'msg_a_att2',
+            turnId: 'turn_1',
+            role: 'ASSISTANT',
+            sequenceNumber: 2,
+            attemptNumber: 2,
+            isCanonical: true,
+            status: 'SUCCESS',
+            content: 'Nueva respuesta regenerada sobre fortalecimiento de cuádriceps.',
+            sources: [
+              {
+                citationId: 'cite_regen_1',
+                documentId: 'doc_knee',
+                documentTitle: 'Guía de Rehabilitación de Rodilla',
+                chunkId: 'chunk_12',
+                pageNumber: 15,
+                relevanceScore: 0.96,
+              },
+            ],
+            metadata: {
+              model: 'qwen3:4b',
+              retrievalCount: 1,
+              latencyMs: 250,
+            },
+            createdAt: '2026-11-25T10:00:00.000Z',
+            completedAt: '2026-11-25T10:00:01.000Z',
           },
         ],
-        metadata: {
-          model: 'claude-3-5-sonnet',
-          retrievalCount: 1,
-          latencyMs: 250,
-        },
-      };
-
-      mockedAsstApi.queryKnowledge.mockResolvedValue(mockRagAnswer);
-      mockedAsstApi.buildConversationHistoryContext.mockReturnValue([]);
+        nextCursor: null,
+        hasMore: false,
+      });
 
       const { Wrapper } = createTestWrapper();
       const { result } = renderHook(
@@ -312,27 +328,8 @@ describe('AI-09.5 - FB.05: Assistant Response Regeneration Test Suite', () => {
         expect.any(Object),
       );
 
-      // Verify knowledge query was invoked with user prompt
-      expect(mockedAsstApi.queryKnowledge).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: 'Ejercicios de rodilla',
-          conversationId,
-        }),
-        expect.any(AbortSignal),
-      );
-
-      // Verify storage was updated with completed answer
-      expect(mockedStorage.updateMessage).toHaveBeenCalledWith(
-        tenantId,
-        userId,
-        conversationId,
-        'msg_a_1',
-        expect.objectContaining({
-          content: 'Nueva respuesta regenerada sobre fortalecimiento de cuádriceps.',
-          status: 'success',
-          grounded: true,
-        }),
-      );
+      // Verify no duplicate stateless RAG query was fired
+      expect(mockedAsstApi.queryKnowledge).not.toHaveBeenCalled();
 
       // Verify lifecycle FSM returned to completed
       expect(result.current.state.status).toBe('COMPLETED');
@@ -413,11 +410,24 @@ describe('AI-09.5 - FB.05: Assistant Response Regeneration Test Suite', () => {
           status: 'PENDING',
           userPrompt: 'Ejercicios de rodilla',
         });
-        mockedAsstApi.queryKnowledge.mockResolvedValueOnce({
-          answer: 'Terminado',
-          grounded: true,
-          sources: [],
-          metadata: { model: 'm', latencyMs: 10, retrievalCount: 0 },
+        mockedConvApi.getMessageHistory.mockResolvedValue({
+          messages: [
+            {
+              id: 'msg_a_att2',
+              turnId: 'turn_1',
+              role: 'ASSISTANT',
+              sequenceNumber: 2,
+              attemptNumber: 2,
+              isCanonical: true,
+              status: 'SUCCESS',
+              content: 'Terminado',
+              sources: [],
+              createdAt: '2026-11-25T10:00:00.000Z',
+              completedAt: '2026-11-25T10:00:01.000Z',
+            },
+          ],
+          nextCursor: null,
+          hasMore: false,
         });
         await firstCallPromise!;
       });

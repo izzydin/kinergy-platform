@@ -11,7 +11,7 @@ import { conversationApi } from '../api/conversation.api';
 import { assistantApi } from '../api/assistant.api';
 import { assistantStorageService } from '../services/assistant-storage.service';
 import * as clipboardUtil from '../utils/clipboard.util';
-import type { Conversation, RAGAnswerResponseDto } from '../types/assistant.types';
+import type { Conversation } from '../types/assistant.types';
 import type { MessageFeedbackResponse } from '../types/conversation-contract.types';
 
 jest.mock('../api/conversation.api');
@@ -47,6 +47,11 @@ describe('AI-09.5 - FB.08: Comprehensive End-to-End Integration & Final Acceptan
   beforeEach(() => {
     jest.clearAllMocks();
     mockedAsstApi.buildConversationHistoryContext.mockReturnValue([]);
+    mockedConvApi.getMessageHistory.mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+      hasMore: false,
+    });
   });
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -372,20 +377,33 @@ describe('AI-09.5 - FB.08: Comprehensive End-to-End Integration & Final Acceptan
         userPrompt: '¿Pautas para lumbago agudo?',
       });
 
-      const regeneratedAnswer: RAGAnswerResponseDto = {
-        answer: 'Respuesta regenerada y actualizada con mayor evidencia 2026.',
-        grounded: true,
-        sources: [
+      mockedConvApi.getMessageHistory.mockResolvedValueOnce({
+        messages: [
           {
-            documentId: 'doc_new',
-            documentTitle: 'Guía Actualizada 2026',
-            chunkId: 'c2',
-            relevanceScore: 0.95,
+            id: 'msg_a_new_regen',
+            turnId: 'turn_regen_2',
+            role: 'ASSISTANT',
+            sequenceNumber: 2,
+            attemptNumber: 2,
+            isCanonical: true,
+            status: 'SUCCESS',
+            content: 'Respuesta regenerada y actualizada con mayor evidencia 2026.',
+            sources: [
+              {
+                documentId: 'doc_new',
+                documentTitle: 'Guía Actualizada 2026',
+                chunkId: 'c2',
+                relevanceScore: 0.95,
+              },
+            ],
+            metadata: { model: 'qwen3:4b', retrievalCount: 1, latencyMs: 120 },
+            createdAt: '2026-11-25T10:00:00.000Z',
+            completedAt: '2026-11-25T10:00:01.000Z',
           },
         ],
-        metadata: { model: 'gemini-1.5-pro', retrievalCount: 1, latencyMs: 120 },
-      };
-      mockedAsstApi.queryKnowledge.mockResolvedValueOnce(regeneratedAnswer);
+        nextCursor: null,
+        hasMore: false,
+      });
 
       const { Wrapper } = createTestWrapper();
       const { result } = renderHook(
@@ -405,21 +423,8 @@ describe('AI-09.5 - FB.08: Comprehensive End-to-End Integration & Final Acceptan
         expect.objectContaining({ clientTurnId: expect.any(String) }),
         expect.anything(),
       );
-
-      // Verify storage was updated with the regenerated assistant message and its distinct citations
-      expect(mockedStorage.updateMessage).toHaveBeenCalledWith(
-        tenantId,
-        userIdA,
-        conversationIdA,
-        'msg_a_original',
-        expect.objectContaining({
-          content: expect.stringContaining('Respuesta regenerada y actualizada'),
-          status: 'success',
-          sources: expect.arrayContaining([
-            expect.objectContaining({ documentTitle: 'Guía Actualizada 2026' }),
-          ]),
-        }),
-      );
+      expect(mockedAsstApi.queryKnowledge).not.toHaveBeenCalled();
+      expect(result.current.state.status).toBe('COMPLETED');
     });
   });
 
@@ -449,11 +454,25 @@ describe('AI-09.5 - FB.08: Comprehensive End-to-End Integration & Final Acceptan
         idempotencyOutcome: 'CREATED',
         createdAt: new Date().toISOString(),
       });
-      mockedAsstApi.queryKnowledge.mockResolvedValueOnce({
-        answer: 'Protocolo de estiramiento cervical completado.',
-        grounded: true,
-        sources: [],
-        metadata: { model: 'test', retrievalCount: 0, latencyMs: 50 },
+      mockedConvApi.getMessageHistory.mockResolvedValueOnce({
+        messages: [
+          {
+            id: 'msg_a_10',
+            turnId: 'turn_gen_1',
+            role: 'ASSISTANT',
+            sequenceNumber: 2,
+            attemptNumber: 1,
+            isCanonical: true,
+            status: 'SUCCESS',
+            content: 'Protocolo de estiramiento cervical completado.',
+            sources: [],
+            metadata: { model: 'qwen3:4b', retrievalCount: 0, latencyMs: 50 },
+            createdAt: new Date().toISOString(),
+            completedAt: new Date().toISOString(),
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
       });
 
       const { Wrapper } = createTestWrapper();

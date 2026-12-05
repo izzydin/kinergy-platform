@@ -500,6 +500,13 @@ export class MessageResponseDto {
   })
   sources?: readonly ConversationSourceCitationDto[] | null;
 
+  @ApiPropertyOptional({
+    description: 'Safe generation telemetry metadata (e.g. model, latencyMs, retrievalCount)',
+    type: Object,
+    nullable: true,
+  })
+  metadata?: Record<string, unknown> | null;
+
   @ApiProperty({ description: 'ISO 8601 creation timestamp' })
   createdAt!: string;
 

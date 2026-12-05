@@ -138,6 +138,27 @@ export class AiConversationResponseMapper {
       msgDto.status = m.status;
       msgDto.content = m.content;
       msgDto.sources = AiSourceAttributionService.mapToResponseDto(m.sources);
+      if (m.role === 'ASSISTANT' && m.metadata) {
+        const safeMeta: Record<string, unknown> = {};
+        if (typeof m.metadata['model'] === 'string') {
+          safeMeta['model'] = m.metadata['model'];
+        }
+        if (typeof m.metadata['latencyMs'] === 'number') {
+          safeMeta['latencyMs'] = m.metadata['latencyMs'];
+        }
+        if (typeof m.metadata['retrievalCount'] === 'number') {
+          safeMeta['retrievalCount'] = m.metadata['retrievalCount'];
+        }
+        if (typeof m.metadata['finishReason'] === 'string') {
+          safeMeta['finishReason'] = m.metadata['finishReason'];
+        }
+        if (typeof m.metadata['isGrounded'] === 'boolean') {
+          safeMeta['isGrounded'] = m.metadata['isGrounded'];
+        }
+        if (Object.keys(safeMeta).length > 0) {
+          msgDto.metadata = safeMeta;
+        }
+      }
       msgDto.createdAt = m.createdAt;
       msgDto.completedAt = m.completedAt ?? null;
       return msgDto;

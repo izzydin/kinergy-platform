@@ -148,9 +148,15 @@ export const ChatWorkspace: React.FC = () => {
         }
       }
 
-      // Merge any local storage messages not yet in persisted history
+      // Merge any local storage fallback messages not yet represented in persisted history
+      const persistedTurnRoles = new Set(
+        persistedMessages.filter((m) => Boolean(m.turnId)).map((m) => `${m.turnId}:${m.role}`),
+      );
       const localMsgs = localConversation?.messages ?? [];
       for (const m of localMsgs) {
+        const isDuplicateTurnRole = Boolean(
+          m.turnId && persistedTurnRoles.has(`${m.turnId}:${m.role}`),
+        );
         const isDuplicateRoleAndPending =
           m.role === 'assistant' &&
           m.status === 'pending' &&
@@ -158,6 +164,7 @@ export const ChatWorkspace: React.FC = () => {
 
         if (
           !persistedIds.has(m.id) &&
+          !isDuplicateTurnRole &&
           !inFlightMessages.some((ifm) => ifm.id === m.id) &&
           !isDuplicateRoleAndPending
         ) {

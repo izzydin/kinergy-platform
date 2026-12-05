@@ -99,6 +99,13 @@ export type GenerationEvent =
       readonly userPrompt?: string;
     }
   | { readonly type: 'SET_TURN_ID'; readonly turnId: string }
+  | {
+      readonly type: 'SYNC_SERVER_IDS';
+      readonly conversationId?: string;
+      readonly turnId: string;
+      readonly userMessageId?: string;
+      readonly assistantMessageId: string;
+    }
   | { readonly type: 'STREAM_START' }
   | { readonly type: 'COMPLETE'; readonly response?: RAGAnswerResponseDto }
   | { readonly type: 'FAIL'; readonly error: Error }
@@ -137,6 +144,16 @@ export function generationStateReducer(
       return {
         ...state,
         turnId: event.turnId,
+      };
+    }
+
+    case 'SYNC_SERVER_IDS': {
+      return {
+        ...state,
+        conversationId: event.conversationId ?? state.conversationId,
+        turnId: event.turnId,
+        userMessageId: event.userMessageId ?? state.userMessageId,
+        assistantMessageId: event.assistantMessageId,
       };
     }
 

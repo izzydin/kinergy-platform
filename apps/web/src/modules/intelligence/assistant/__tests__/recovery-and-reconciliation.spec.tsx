@@ -12,33 +12,8 @@ import type { RAGAnswerResponseDto, QueryKnowledgeRequestDto } from '../types/as
 
 jest.mock('../api/conversation.api', () => ({
   conversationApi: {
-    createConversation: jest
-      .fn()
-      .mockImplementation(async ({ clientTurnId, userPrompt, title }) => ({
-        conversationId: `conv_${Date.now()}`,
-        turnId: `turn_${Date.now()}`,
-        clientTurnId,
-        turnIndex: 1,
-        userMessageId: `msg_u_${Date.now()}`,
-        assistantAttemptId: `msg_a_${Date.now()}`,
-        title: title || userPrompt.slice(0, 45),
-        turnStatus: 'PENDING',
-        isIdempotentReplay: false,
-        idempotencyOutcome: 'CREATED',
-        createdAt: new Date().toISOString(),
-      })),
-    reserveTurn: jest.fn().mockImplementation(async (conversationId, { clientTurnId }) => ({
-      conversationId,
-      turnId: `turn_${Date.now()}`,
-      clientTurnId,
-      turnIndex: 2,
-      userMessageId: `msg_u_${Date.now()}`,
-      assistantAttemptId: `msg_a_${Date.now()}`,
-      turnStatus: 'PENDING',
-      isIdempotentReplay: false,
-      idempotencyOutcome: 'CREATED',
-      createdAt: new Date().toISOString(),
-    })),
+    createConversation: jest.fn().mockRejectedValue(new Error('Offline test mode')),
+    reserveTurn: jest.fn().mockRejectedValue(new Error('Offline test mode')),
     cancelTurn: jest.fn().mockResolvedValue({}),
     listConversations: jest.fn().mockResolvedValue({ items: [], nextCursor: null, hasMore: false }),
     getConversation: jest.fn(),
@@ -332,7 +307,13 @@ describe('Generation Cancellation, Recovery & Canonical Reconciliation (AI-09.2.
         },
       };
 
-      jest.spyOn(assistantApi, 'queryKnowledge').mockResolvedValue(mockResponse);
+      let resolveQuery!: (res: RAGAnswerResponseDto) => void;
+      jest.spyOn(assistantApi, 'queryKnowledge').mockImplementation(
+        () =>
+          new Promise<RAGAnswerResponseDto>((resolve) => {
+            resolveQuery = resolve;
+          }),
+      );
 
       const { result } = renderHook(
         () =>
@@ -346,16 +327,22 @@ describe('Generation Cancellation, Recovery & Canonical Reconciliation (AI-09.2.
 
       let createdTimestampBefore: string | undefined;
 
-      await act(async () => {
-        const promise = result.current.submitMessage({
+      let submitPromise!: Promise<void>;
+      act(() => {
+        submitPromise = result.current.submitMessage({
           prompt: '¿Cuáles son las pautas?',
         });
+      });
 
-        // While pending, inspect the initial created timestamp
+      await waitFor(() => {
         const pendingConv = assistantStorageService.getConversation(tenantId, userId, conv.id);
         createdTimestampBefore = pendingConv?.messages[1]?.createdAt;
+        expect(createdTimestampBefore).toBeDefined();
+      });
 
-        await promise;
+      await act(async () => {
+        resolveQuery(mockResponse);
+        await submitPromise;
       });
 
       expect(result.current.state.status).toBe('COMPLETED');

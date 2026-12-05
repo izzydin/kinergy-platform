@@ -316,10 +316,50 @@ describe('FE.10: End-to-End Scenarios (AI-09.3 Comprehensive Verification)', () 
         nextCursor: null,
         hasMore: false,
       });
+      let turn2Done = false;
       mockedConversationApi.getConversation.mockResolvedValue(initialDetail);
-      mockedConversationApi.getMessageHistory.mockResolvedValue(initialHistory);
-      mockedConversationApi.reserveTurn.mockResolvedValue(mockReserveResponse);
-      mockedAssistantApi.queryKnowledge.mockResolvedValue(continuationAnswer);
+      mockedConversationApi.getMessageHistory.mockImplementation(async () => {
+        if (!turn2Done) {
+          return initialHistory;
+        }
+        return {
+          messages: [
+            ...initialHistory.messages,
+            {
+              id: 'msg_u_b2',
+              turnId: 'turn_b_2',
+              role: 'USER',
+              sequenceNumber: 3,
+              attemptNumber: 1,
+              isCanonical: false,
+              status: 'SUCCESS',
+              content: '¿Qué progresión sigue en la fase 2?',
+              createdAt: '2026-11-24T11:05:00.000Z',
+              completedAt: '2026-11-24T11:05:00.000Z',
+            },
+            {
+              id: 'msg_a_b2',
+              turnId: 'turn_b_2',
+              role: 'ASSISTANT',
+              sequenceNumber: 4,
+              attemptNumber: 1,
+              isCanonical: true,
+              status: 'SUCCESS',
+              content: continuationAnswer.answer,
+              sources: [],
+              metadata: { ...continuationAnswer.metadata },
+              createdAt: '2026-11-24T11:05:00.000Z',
+              completedAt: '2026-11-24T11:05:01.000Z',
+            },
+          ],
+          nextCursor: null,
+          hasMore: false,
+        };
+      });
+      mockedConversationApi.reserveTurn.mockImplementation(async () => {
+        turn2Done = true;
+        return mockReserveResponse;
+      });
       mockedAssistantApi.buildConversationHistoryContext.mockReturnValue([
         { role: 'user', content: '¿Cuáles son los ejercicios para manguito rotador?' },
         {
@@ -358,7 +398,7 @@ describe('FE.10: End-to-End Scenarios (AI-09.3 Comprehensive Verification)', () 
       fireEvent.change(input, { target: { value: '¿Qué progresión sigue en la fase 2?' } });
       fireEvent.click(sendBtn);
 
-      // Verify turn reserved on backend
+      // Verify turn reserved on backend without duplicate stateless queryKnowledge
       await waitFor(() => {
         expect(mockedConversationApi.reserveTurn).toHaveBeenCalledWith(
           convId,
@@ -367,23 +407,7 @@ describe('FE.10: End-to-End Scenarios (AI-09.3 Comprehensive Verification)', () 
           }),
         );
       });
-
-      // Verify prior context was bounded and passed into RAG query
-      await waitFor(() => {
-        expect(mockedAssistantApi.queryKnowledge).toHaveBeenCalledWith(
-          expect.objectContaining({
-            query: '¿Qué progresión sigue en la fase 2?',
-            conversationHistory: [
-              { role: 'user', content: '¿Cuáles son los ejercicios para manguito rotador?' },
-              {
-                role: 'assistant',
-                content: 'Rotaciones externas con elástico e isométricos sub-máximos.',
-              },
-            ],
-          }),
-          expect.anything(),
-        );
-      });
+      expect(mockedAssistantApi.queryKnowledge).not.toHaveBeenCalled();
 
       // Verify Turn 2 response rendered in sequence
       await waitFor(() => {
@@ -686,30 +710,62 @@ describe('FE.10: End-to-End Scenarios (AI-09.3 Comprehensive Verification)', () 
         createdAt: '2026-11-24T16:05:00.000Z',
       };
 
+      let retrySucceeded = false;
       mockedConversationApi.listConversations.mockResolvedValue({
         items: [],
         nextCursor: null,
         hasMore: false,
       });
       mockedConversationApi.getConversation.mockResolvedValue(mockDetail);
-      mockedConversationApi.getMessageHistory.mockResolvedValue({
-        messages: [],
-        nextCursor: null,
-        hasMore: false,
+      mockedConversationApi.getMessageHistory.mockImplementation(async () => {
+        if (!retrySucceeded) {
+          return { messages: [], nextCursor: null, hasMore: false };
+        }
+        return {
+          messages: [
+            {
+              id: successfulReserve.userMessageId,
+              turnId: successfulReserve.turnId,
+              role: 'USER',
+              sequenceNumber: 3,
+              attemptNumber: 1,
+              isCanonical: false,
+              status: 'SUCCESS',
+              content: 'Consulta clínica que experimenta falla de pasarela 504',
+              sources: null,
+              createdAt: successfulReserve.createdAt,
+              completedAt: successfulReserve.createdAt,
+            },
+            {
+              id: successfulReserve.assistantAttemptId,
+              turnId: successfulReserve.turnId,
+              role: 'ASSISTANT',
+              sequenceNumber: 4,
+              attemptNumber: 1,
+              isCanonical: true,
+              status: 'SUCCESS',
+              content: 'Respuesta recuperada exitosamente tras reintento.',
+              sources: [],
+              metadata: { model: 'qwen3:4b', retrievalCount: 0, latencyMs: 110 },
+              createdAt: successfulReserve.createdAt,
+              completedAt: successfulReserve.createdAt,
+            },
+          ],
+          nextCursor: null,
+          hasMore: false,
+        };
       });
 
-      // Reserve turn succeeds on both attempts
-      mockedConversationApi.reserveTurn.mockResolvedValue(successfulReserve);
-
-      // First attempt experiences 504 Gateway Timeout, retry attempt recovers successfully
-      mockedAssistantApi.queryKnowledge
+      // Reserve turn fails over to offline fallback on first attempt, succeeds on retry
+      mockedConversationApi.reserveTurn
         .mockRejectedValueOnce(transientError)
-        .mockResolvedValueOnce({
-          answer: 'Respuesta recuperada exitosamente tras reintento.',
-          grounded: true,
-          sources: [],
-          metadata: { model: 'gemini-1.5-pro', retrievalCount: 0, latencyMs: 110 },
+        .mockImplementationOnce(async () => {
+          retrySucceeded = true;
+          return successfulReserve;
         });
+
+      // Offline fallback on first attempt also experiences 504 Gateway Timeout
+      mockedAssistantApi.queryKnowledge.mockRejectedValueOnce(transientError);
 
       const queryClient = createTestQueryClient();
       render(
@@ -741,15 +797,15 @@ describe('FE.10: End-to-End Scenarios (AI-09.3 Comprehensive Verification)', () 
 
       // Verify first attempt completed and button re-enabled after failure
       await waitFor(() => {
-        expect(mockedAssistantApi.queryKnowledge).toHaveBeenCalledTimes(1);
-        expect(sendBtn).not.toBeDisabled();
+        expect(mockedConversationApi.reserveTurn).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('button', { name: /Enviar mensaje/i })).not.toBeDisabled();
       });
 
       // Draft is preserved in composer so clinician does not lose complex text!
       expect(input).toHaveValue('Consulta clínica que experimenta falla de pasarela 504');
 
       // Clinician clicks send again (retry)
-      fireEvent.click(sendBtn);
+      fireEvent.click(screen.getByRole('button', { name: /Enviar mensaje/i }));
 
       await waitFor(() => {
         expect(mockedConversationApi.reserveTurn).toHaveBeenCalledTimes(2);

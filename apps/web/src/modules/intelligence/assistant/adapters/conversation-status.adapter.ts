@@ -106,6 +106,15 @@ export function toDomainChatMessage(msg: MessageResponse): ChatMessage {
   const legacyRole = mapBackendRoleToLegacy(msg.role);
   const legacyStatus = mapBackendMessageStatusToLegacy(msg.status);
 
+  const rawMeta = msg.metadata ?? undefined;
+  const metaModel = typeof rawMeta?.model === 'string' ? rawMeta.model : undefined;
+  const metaRetrievalCount =
+    typeof rawMeta?.retrievalCount === 'number' ? rawMeta.retrievalCount : undefined;
+  const metaLatencyMs = typeof rawMeta?.latencyMs === 'number' ? rawMeta.latencyMs : undefined;
+  const metaFinishReason =
+    typeof rawMeta?.finishReason === 'string' ? rawMeta.finishReason : undefined;
+  const metaIsGrounded = typeof rawMeta?.isGrounded === 'boolean' ? rawMeta.isGrounded : undefined;
+
   return {
     id: msg.id,
     turnId: msg.turnId,
@@ -114,7 +123,7 @@ export function toDomainChatMessage(msg: MessageResponse): ChatMessage {
     createdAt: msg.createdAt,
     sequenceNumber: msg.sequenceNumber,
     status: legacyStatus,
-    grounded: Boolean(msg.sources && msg.sources.length > 0),
+    grounded: metaIsGrounded ?? Boolean(msg.sources && msg.sources.length > 0),
     sources: msg.sources?.map((s) => ({
       citationId: s.citationId ?? undefined,
       documentId: s.documentId,
@@ -134,15 +143,17 @@ export function toDomainChatMessage(msg: MessageResponse): ChatMessage {
     metadata:
       legacyRole === 'assistant'
         ? {
-            model: 'assistant',
-            retrievalCount: msg.sources?.length ?? 0,
+            model: metaModel ?? 'assistant',
+            retrievalCount: metaRetrievalCount ?? msg.sources?.length ?? 0,
             latencyMs:
-              msg.completedAt && msg.createdAt
+              metaLatencyMs ??
+              (msg.completedAt && msg.createdAt
                 ? Math.max(
                     0,
                     new Date(msg.completedAt).getTime() - new Date(msg.createdAt).getTime(),
                   )
-                : 0,
+                : 0),
+            finishReason: metaFinishReason,
           }
         : undefined,
     error: legacyStatus === 'error' ? 'Error al generar la respuesta.' : undefined,
