@@ -314,11 +314,32 @@ describe('AI-09.3-BE.06.05: Generation Dispatch Reliability & Cancellation (Post
 
   it('cancels an active turn, persisting CANCELLED status and signaling abort', async () => {
     let capturedSignal: AbortSignal | undefined;
+    let markPipelineStarted!: () => void;
+    const pipelineStarted = new Promise<void>((resolve) => {
+      markPipelineStarted = resolve;
+    });
+
     const mockRagPipeline: IRAGTurnPipelinePort = {
       executeTurn: jest.fn().mockImplementation(async (command) => {
         capturedSignal = command.signal;
-        // Long running to allow cancellation
-        await new Promise((resolve) => setTimeout(resolve, 5000));
+        markPipelineStarted();
+        // Long running to allow cancellation, but resolve promptly once aborted to avoid open timer handles
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 5000);
+          if (command.signal?.aborted) {
+            clearTimeout(timer);
+            resolve();
+            return;
+          }
+          command.signal?.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(timer);
+              resolve();
+            },
+            { once: true },
+          );
+        });
         return {
           outcome: 'SUCCESS' as RAGTurnExecutionOutcome,
           content: 'Late response.',
@@ -365,12 +386,13 @@ describe('AI-09.3-BE.06.05: Generation Dispatch Reliability & Cancellation (Post
       userPrompt: 'Assess cervical spine mobility.',
     });
 
-    // Wait briefly for execution to be active
-    for (let i = 0; i < 20; i++) {
+    // Wait deterministically for dispatcher registration AND RAG pipeline entry so signal is captured
+    for (let i = 0; i < 50; i++) {
       if (dispatcher.isTurnActive(TENANT_ID, result.conversationId, result.turnId)) break;
       await new Promise((r) => setTimeout(r, 20));
     }
     expect(dispatcher.isTurnActive(TENANT_ID, result.conversationId, result.turnId)).toBe(true);
+    await pipelineStarted;
 
     // Cancel turn
     const cancelResult = await cancelUseCase.execute({
