@@ -100,6 +100,7 @@ import {
   DocumentDetailResponseDto,
   DocumentVersionResponseDto,
   PaginatedDocumentsResponseDto,
+  KnowledgeDocumentMetricsResponseDto,
   IngestionJobResponseDto,
   CancelIngestionJobRequestDto,
   DocumentPreviewMetadataResponseDto,
@@ -412,6 +413,95 @@ export class AiDocumentController {
         VisibilityScope.CLINICAL_STAFF,
         VisibilityScope.MANAGEMENT,
       ],
+    };
+  }
+
+  /**
+   * 2c. GET /api/v1/ai/knowledge/documents/metrics
+   * Authoritative repository-wide document and RAG readiness metrics for the Knowledge Center.
+   */
+  @Get('metrics')
+  @ApiOperation({
+    summary: 'Get knowledge document repository metrics',
+    description:
+      'Returns authoritative, tenant- and RBAC-scoped counts of total, indexed (READY), processing/queued, and failed documents.',
+  })
+  @ApiResponse({ status: 200, type: KnowledgeDocumentMetricsResponseDto })
+  async getMetrics(
+    @CurrentUser() user: AuthenticatedUserPayload | null,
+  ): Promise<KnowledgeDocumentMetricsResponseDto> {
+    const { tenantId } = this.extractAuthContext(user);
+
+    let allowedScopes: VisibilityScope[];
+    if (this.securityPolicy && user?.roles && user.roles.length > 0) {
+      allowedScopes = this.securityPolicy.resolveAllowedVisibilityScopes(user.roles);
+    } else {
+      allowedScopes = [VisibilityScope.ALL_STAFF];
+    }
+
+    if (typeof this.documentRepo.getMetrics === 'function') {
+      return this.documentRepo.getMetrics(tenantId, {
+        includeDeleted: false,
+        visibilityScopes: allowedScopes,
+      });
+    }
+
+    // Fallback for test doubles that do not implement DB-level getMetrics
+    const docs = await this.documentRepo.findAll(tenantId, {
+      includeDeleted: false,
+      visibilityScopes: allowedScopes,
+    });
+
+    let indexedCount = 0;
+    let processingCount = 0;
+    let failedCount = 0;
+    let cancelledCount = 0;
+    let untrackedCount = 0;
+
+    await Promise.all(
+      docs.map(async (doc) => {
+        const currentVer = doc.getCurrentVersion();
+        if (!currentVer) {
+          untrackedCount += 1;
+          return;
+        }
+        const jobs = await this.ingestionJobRepo.findByVersionId(tenantId, currentVer.id);
+        if (jobs.length === 0) {
+          untrackedCount += 1;
+          return;
+        }
+        const latestJob = jobs.reduce((latest, cur) =>
+          cur.createdAt.getTime() >= latest.createdAt.getTime() ? cur : latest,
+        );
+        switch (latestJob.status) {
+          case IngestionStatus.READY:
+            indexedCount += 1;
+            break;
+          case IngestionStatus.UPLOADED:
+          case IngestionStatus.VALIDATING:
+          case IngestionStatus.PROCESSING:
+          case IngestionStatus.INDEXING:
+            processingCount += 1;
+            break;
+          case IngestionStatus.FAILED:
+            failedCount += 1;
+            break;
+          case IngestionStatus.CANCELLED:
+            cancelledCount += 1;
+            break;
+          default:
+            untrackedCount += 1;
+        }
+      }),
+    );
+
+    return {
+      totalDocuments: docs.length,
+      indexedCount,
+      processingCount,
+      failedCount,
+      cancelledCount,
+      untrackedCount,
     };
   }
 

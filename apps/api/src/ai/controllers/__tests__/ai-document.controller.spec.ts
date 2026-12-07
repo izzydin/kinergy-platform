@@ -356,6 +356,101 @@ describe('AiDocumentController (Unit & REST Contract)', () => {
     });
   });
 
+  describe('2c. GET /api/v1/ai/knowledge/documents/metrics (Repository Metrics)', () => {
+    it('delegates to repository getMetrics with tenant isolation and RBAC visibility scopes', async () => {
+      const expected = {
+        totalDocuments: 6,
+        indexedCount: 6,
+        processingCount: 0,
+        failedCount: 0,
+        cancelledCount: 0,
+        untrackedCount: 0,
+      };
+      const getMetricsMock = jest.fn().mockResolvedValue(expected);
+      (mockDocRepo as unknown as { getMetrics?: typeof getMetricsMock }).getMetrics =
+        getMetricsMock;
+
+      const result = await controller.getMetrics(validUser);
+
+      expect(result).toEqual(expected);
+      expect(getMetricsMock).toHaveBeenCalledWith(
+        tenantA,
+        expect.objectContaining({
+          includeDeleted: false,
+          visibilityScopes: expect.arrayContaining([VisibilityScope.ALL_STAFF]),
+        }),
+      );
+
+      delete (mockDocRepo as unknown as { getMetrics?: typeof getMetricsMock }).getMetrics;
+    });
+
+    it('computes accurate metrics from latest active-version job in fallback mode (6 READY docs + retry deduplication)', async () => {
+      const docs = Array.from({ length: 6 }, (_, i) =>
+        KnowledgeDocument.create({
+          tenantId: tenantA,
+          title: `Doc ${i + 1}`,
+          uploadedBy: therapistUser,
+          initialVersion: {
+            originalFileName: `doc-${i + 1}.pdf`,
+            mimeType: 'application/pdf',
+            fileSize: 1024,
+            checksum: `${i}`.repeat(64),
+            storageKey: `tenants/${tenantA}/doc-${i + 1}.pdf`,
+            uploadedBy: therapistUser,
+          },
+        }),
+      );
+      const firstDoc = docs[0]!;
+      mockDocRepo.findAll.mockResolvedValue(docs);
+      mockIngestionRepo.findByVersionId.mockImplementation(async (_t: string, verId: string) => {
+        const ver = firstDoc.getCurrentVersion();
+        if (ver && ver.id === verId) {
+          // Simulate a failed attempt followed by a newer READY attempt
+          const failedJob = IngestionJob.create({
+            tenantId: tenantA,
+            documentId: firstDoc.id.value,
+            documentVersionId: verId,
+          });
+          failedJob.fail('ERR', 'transient');
+          const readyJob = IngestionJob.create({
+            tenantId: tenantA,
+            documentId: firstDoc.id.value,
+            documentVersionId: verId,
+          });
+          readyJob.startValidation();
+          readyJob.startProcessing();
+          readyJob.startIndexing();
+          readyJob.markReady();
+          Object.defineProperty(readyJob, 'createdAt', {
+            value: new Date(failedJob.createdAt.getTime() + 5000),
+          });
+          return [readyJob, failedJob];
+        }
+        const job = IngestionJob.create({
+          tenantId: tenantA,
+          documentId: 'doc',
+          documentVersionId: verId,
+        });
+        job.startValidation();
+        job.startProcessing();
+        job.startIndexing();
+        job.markReady();
+        return [job];
+      });
+
+      const result = await controller.getMetrics(validUser);
+
+      expect(result).toEqual({
+        totalDocuments: 6,
+        indexedCount: 6,
+        processingCount: 0,
+        failedCount: 0,
+        cancelledCount: 0,
+        untrackedCount: 0,
+      });
+    });
+  });
+
   describe('3. GET /api/v1/ai/knowledge/documents/:id (Retrieval)', () => {
     it('retrieves document and versions omitting internal storage keys', async () => {
       const doc = KnowledgeDocument.create({

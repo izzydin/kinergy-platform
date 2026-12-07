@@ -4,6 +4,7 @@ import { DocumentId } from '../../../../domain/value-objects/document-id.vo';
 import {
   FindDocumentsFilter,
   IKnowledgeDocumentRepositoryPort,
+  KnowledgeDocumentMetrics,
 } from '../../../../ports/outbound/knowledge-document-repository.port';
 import { PrismaKnowledgeDocumentMapper } from '../mappers/prisma-knowledge-document.mapper';
 import {
@@ -255,6 +256,121 @@ export class PrismaKnowledgeDocumentRepository implements IKnowledgeDocumentRepo
     if (!tenantId) return 0;
     const where = this.buildWhereClause(tenantId, filter);
     return this.prisma.knowledgeDocument.count({ where });
+  }
+
+  public async getMetrics(
+    tenantId: string,
+    filter?: FindDocumentsFilter,
+  ): Promise<KnowledgeDocumentMetrics> {
+    const empty: KnowledgeDocumentMetrics = {
+      totalDocuments: 0,
+      indexedCount: 0,
+      processingCount: 0,
+      failedCount: 0,
+      cancelledCount: 0,
+      untrackedCount: 0,
+    };
+
+    const normalizedTenantId = tenantId?.trim();
+    if (!normalizedTenantId) {
+      return empty;
+    }
+
+    const conditions: Prisma.Sql[] = [Prisma.sql`kd.tenant_id = ${normalizedTenantId}`];
+
+    if (!filter?.includeDeleted) {
+      conditions.push(Prisma.sql`kd.deleted_at IS NULL`);
+    }
+
+    if (filter?.visibilityScopes && filter.visibilityScopes.length > 0) {
+      if (filter.visibilityScope) {
+        if (!filter.visibilityScopes.includes(filter.visibilityScope)) {
+          return empty;
+        }
+        conditions.push(Prisma.sql`kd.visibility_scope::text = ${filter.visibilityScope}`);
+      } else {
+        conditions.push(
+          Prisma.sql`kd.visibility_scope::text IN (${Prisma.join(filter.visibilityScopes)})`,
+        );
+      }
+    } else if (filter?.visibilityScope) {
+      conditions.push(Prisma.sql`kd.visibility_scope::text = ${filter.visibilityScope}`);
+    }
+
+    if (filter?.search) {
+      const pattern = `%${filter.search.trim()}%`;
+      conditions.push(Prisma.sql`kd.title ILIKE ${pattern}`);
+    }
+
+    if (filter?.uploadedBy) {
+      conditions.push(Prisma.sql`kd.uploaded_by = ${filter.uploadedBy.trim()}`);
+    }
+
+    if (filter?.createdFrom) {
+      conditions.push(Prisma.sql`kd.created_at >= ${filter.createdFrom}`);
+    }
+
+    if (filter?.createdTo) {
+      conditions.push(Prisma.sql`kd.created_at <= ${filter.createdTo}`);
+    }
+
+    if (filter?.mimeType) {
+      conditions.push(
+        Prisma.sql`EXISTS (
+          SELECT 1
+          FROM document_versions dv
+          WHERE dv.document_id = kd.id
+            AND dv.mime_type = ${filter.mimeType.trim()}
+        )`,
+      );
+    }
+
+    const whereSql = Prisma.join(conditions, ' AND ');
+
+    interface MetricsRow {
+      total_documents: number | bigint;
+      indexed_count: number | bigint;
+      processing_count: number | bigint;
+      failed_count: number | bigint;
+      cancelled_count: number | bigint;
+      untracked_count: number | bigint;
+    }
+
+    const rows = await this.prisma.$queryRaw<MetricsRow[]>(Prisma.sql`
+      SELECT
+        COUNT(*)::int AS total_documents,
+        COUNT(*) FILTER (WHERE latest_job.status = 'READY')::int AS indexed_count,
+        COUNT(*) FILTER (
+          WHERE latest_job.status IN ('UPLOADED', 'VALIDATING', 'PROCESSING', 'INDEXING')
+        )::int AS processing_count,
+        COUNT(*) FILTER (WHERE latest_job.status = 'FAILED')::int AS failed_count,
+        COUNT(*) FILTER (WHERE latest_job.status = 'CANCELLED')::int AS cancelled_count,
+        COUNT(*) FILTER (WHERE latest_job.status IS NULL)::int AS untracked_count
+      FROM knowledge_documents kd
+      LEFT JOIN LATERAL (
+        SELECT ij.status
+        FROM ingestion_jobs ij
+        WHERE ij.tenant_id = kd.tenant_id
+          AND ij.document_version_id = kd.current_version_id
+        ORDER BY ij.created_at DESC
+        LIMIT 1
+      ) latest_job ON kd.current_version_id IS NOT NULL
+      WHERE ${whereSql}
+    `);
+
+    const row = rows[0];
+    if (!row) {
+      return empty;
+    }
+
+    return {
+      totalDocuments: Number(row.total_documents ?? 0),
+      indexedCount: Number(row.indexed_count ?? 0),
+      processingCount: Number(row.processing_count ?? 0),
+      failedCount: Number(row.failed_count ?? 0),
+      cancelledCount: Number(row.cancelled_count ?? 0),
+      untrackedCount: Number(row.untracked_count ?? 0),
+    };
   }
 
   public async softDelete(

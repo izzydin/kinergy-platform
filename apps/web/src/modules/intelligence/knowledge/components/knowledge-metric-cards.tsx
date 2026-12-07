@@ -2,21 +2,21 @@ import React from 'react';
 import { FileText, CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
 import { Card, Skeleton } from '@kinergy-platform/ui';
 import type {
-  KnowledgeDocumentItem,
   KnowledgeCapabilitiesResponse,
+  KnowledgeDocumentMetrics,
 } from '../types/knowledge-contract.types';
 
 export interface KnowledgeMetricCardsProps {
-  readonly totalDocuments?: number;
-  readonly sampleDocuments?: readonly KnowledgeDocumentItem[];
+  readonly metrics?: KnowledgeDocumentMetrics | null;
   readonly capabilities?: KnowledgeCapabilitiesResponse | null;
   readonly isLoading?: boolean;
+  readonly isError?: boolean;
 }
 
 export const KnowledgeMetricCards: React.FC<KnowledgeMetricCardsProps> = ({
-  totalDocuments = 0,
-  sampleDocuments = [],
+  metrics,
   isLoading = false,
+  isError = false,
 }) => {
   if (isLoading) {
     return (
@@ -38,21 +38,21 @@ export const KnowledgeMetricCards: React.FC<KnowledgeMetricCardsProps> = ({
     );
   }
 
-  // Derive counts from verified documents
-  const isSampled = totalDocuments > sampleDocuments.length;
-  const sampleCount = sampleDocuments.length;
+  if (isError && !metrics) {
+    return (
+      <div
+        data-testid="knowledge-metric-cards-error"
+        className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 text-xs text-rose-600 dark:text-rose-400"
+      >
+        No se pudieron cargar las métricas del repositorio de conocimiento.
+      </div>
+    );
+  }
 
-  const indexedCount = sampleDocuments.filter((d) => d.ingestionStatus === 'READY').length;
-
-  const pendingOrProcessingCount = sampleDocuments.filter(
-    (d) =>
-      d.ingestionStatus === 'UPLOADED' ||
-      d.ingestionStatus === 'VALIDATING' ||
-      d.ingestionStatus === 'PROCESSING' ||
-      d.ingestionStatus === 'INDEXING',
-  ).length;
-
-  const failedCount = sampleDocuments.filter((d) => d.ingestionStatus === 'FAILED').length;
+  const totalDocuments = metrics?.totalDocuments ?? 0;
+  const indexedCount = metrics?.indexedCount ?? 0;
+  const pendingOrProcessingCount = metrics?.processingCount ?? 0;
+  const failedCount = metrics?.failedCount ?? 0;
 
   return (
     <div
@@ -96,9 +96,7 @@ export const KnowledgeMetricCards: React.FC<KnowledgeMetricCardsProps> = ({
             {indexedCount}
           </span>
           <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-            {isSampled
-              ? `En muestra de ${sampleCount} recientes`
-              : 'Disponibles para consultas asistidas'}
+            Disponibles para consultas asistidas
           </p>
         </div>
       </Card>

@@ -48,6 +48,9 @@ export const knowledgeQueryKeys = {
   capabilities: (scope?: KnowledgeQueryScope) =>
     [...knowledgeQueryKeys.userScope(scope), 'capabilities'] as const,
 
+  metrics: (scope?: KnowledgeQueryScope) =>
+    [...knowledgeQueryKeys.userScope(scope), 'documents', 'metrics'] as const,
+
   lists: (scope?: KnowledgeQueryScope) =>
     [...knowledgeQueryKeys.userScope(scope), 'documents', 'list'] as const,
 

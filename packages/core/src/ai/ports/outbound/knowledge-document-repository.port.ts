@@ -19,6 +19,15 @@ export interface FindDocumentsFilter {
   orderDirection?: 'asc' | 'desc';
 }
 
+export interface KnowledgeDocumentMetrics {
+  totalDocuments: number;
+  indexedCount: number;
+  processingCount: number;
+  failedCount: number;
+  cancelledCount: number;
+  untrackedCount: number;
+}
+
 /**
  * Port contract for KnowledgeDocument persistence.
  * Pure TypeScript interface decoupled from database technologies.
@@ -48,6 +57,12 @@ export interface IKnowledgeDocumentRepositoryPort {
    * Counts documents matching criteria for a tenant (for pagination).
    */
   count(tenantId: string, filter?: FindDocumentsFilter): Promise<number>;
+
+  /**
+   * Aggregates repository-wide document counts and latest active-version ingestion
+   * readiness metrics at the database level without loading document records into memory.
+   */
+  getMetrics?(tenantId: string, filter?: FindDocumentsFilter): Promise<KnowledgeDocumentMetrics>;
 
   /**
    * Soft-deletes a document within a tenant boundary.

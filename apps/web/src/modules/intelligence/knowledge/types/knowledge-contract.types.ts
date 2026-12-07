@@ -218,3 +218,12 @@ export interface DocumentPreviewMetadataResponse {
   readonly status?: 'ACTIVE' | 'ARCHIVED' | 'DELETED';
   readonly isArchived?: boolean;
 }
+
+export interface KnowledgeDocumentMetrics {
+  readonly totalDocuments: number;
+  readonly indexedCount: number;
+  readonly processingCount: number;
+  readonly failedCount: number;
+  readonly cancelledCount: number;
+  readonly untrackedCount: number;
+}

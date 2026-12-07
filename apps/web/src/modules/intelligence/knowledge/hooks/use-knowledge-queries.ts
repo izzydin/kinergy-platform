@@ -12,6 +12,7 @@ import {
 } from './ingestion-polling.policy';
 import type {
   KnowledgeCapabilitiesResponse,
+  KnowledgeDocumentMetrics,
   PaginatedDocumentsResponse,
   KnowledgeDocumentItem,
   ListDocumentsQueryParams,
@@ -39,6 +40,30 @@ export function useKnowledgeCapabilities(
     queryKey: knowledgeQueryKeys.capabilities(scope),
     queryFn: ({ signal }) => knowledgeApi.getCapabilities({ signal }),
     staleTime: 10 * 60 * 1000, // 10 minutes cache
+    ...options,
+  });
+}
+
+export function useKnowledgeMetrics(
+  options?: Omit<
+    UseQueryOptions<KnowledgeDocumentMetrics, Error, KnowledgeDocumentMetrics, readonly unknown[]>,
+    'queryKey' | 'queryFn'
+  >,
+) {
+  const auth = useOptionalAuth();
+  const scope = { tenantId: auth?.currentUser?.tenantId ?? undefined };
+
+  return useQuery({
+    queryKey: knowledgeQueryKeys.metrics(scope),
+    queryFn: ({ signal }) => knowledgeApi.getMetrics({ signal }),
+    staleTime: 15 * 1000,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (data && data.processingCount > 0) {
+        return DEFAULT_INGESTION_POLLING_CONFIG.activeIntervalMs;
+      }
+      return false;
+    },
     ...options,
   });
 }

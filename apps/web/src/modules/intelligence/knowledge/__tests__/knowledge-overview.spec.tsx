@@ -14,12 +14,14 @@ import type {
   KnowledgeDocumentItem,
   PaginatedDocumentsResponse,
   KnowledgeCapabilitiesResponse,
+  KnowledgeDocumentMetrics,
 } from '../types/knowledge-contract.types';
 
 // Mock knowledgeApi methods
 jest.mock('../api/knowledge.api', () => ({
   knowledgeApi: {
     getCapabilities: jest.fn(),
+    getMetrics: jest.fn(),
     listDocuments: jest.fn(),
     getDocument: jest.fn(),
     updateMetadata: jest.fn(),
@@ -168,6 +170,14 @@ describe('Knowledge Center Overview (KC.03)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedApi.getCapabilities.mockResolvedValue(mockCapabilities);
+    mockedApi.getMetrics.mockResolvedValue({
+      totalDocuments: 3,
+      indexedCount: 1,
+      processingCount: 1,
+      failedCount: 1,
+      cancelledCount: 0,
+      untrackedCount: 0,
+    });
     mockedApi.listDocuments.mockResolvedValue(mockPaginatedResponse);
   });
 
@@ -252,11 +262,18 @@ describe('Knowledge Center Overview (KC.03)', () => {
       expect(screen.getByTestId('knowledge-metric-cards-loading')).toBeInTheDocument();
     });
 
-    it('accurately renders counts from verified documents without fabricating statistics', () => {
+    it('accurately renders counts from authoritative repository metrics', () => {
+      const metrics: KnowledgeDocumentMetrics = {
+        totalDocuments: 3,
+        indexedCount: 1,
+        processingCount: 1,
+        failedCount: 1,
+        cancelledCount: 0,
+        untrackedCount: 0,
+      };
       render(
         <KnowledgeMetricCards
-          totalDocuments={3}
-          sampleDocuments={mockSampleDocuments}
+          metrics={metrics}
           capabilities={mockCapabilities}
           isLoading={false}
         />,
@@ -266,6 +283,48 @@ describe('Knowledge Center Overview (KC.03)', () => {
       expect(screen.getByTestId('metric-indexed-documents')).toHaveTextContent('1');
       expect(screen.getByTestId('metric-processing-documents')).toHaveTextContent('1');
       expect(screen.getByTestId('metric-failed-documents')).toHaveTextContent('1');
+    });
+
+    it('renders consistent 6/6 counts even when recent documents list is paginated to 5 items', async () => {
+      const sixReadyMetrics: KnowledgeDocumentMetrics = {
+        totalDocuments: 6,
+        indexedCount: 6,
+        processingCount: 0,
+        failedCount: 0,
+        cancelledCount: 0,
+        untrackedCount: 0,
+      };
+      mockedApi.getMetrics.mockResolvedValue(sixReadyMetrics);
+      mockedApi.listDocuments.mockResolvedValue({
+        items: Array.from({ length: 5 }, (_, i) => ({
+          ...mockSampleDocuments[0]!,
+          id: `doc_ready_${i + 1}`,
+          title: `Documento ${i + 1}`,
+          ingestionStatus: 'READY' as const,
+        })),
+        page: 1,
+        limit: 5,
+        total: 6,
+        totalPages: 2,
+        hasNextPage: true,
+        hasPreviousPage: false,
+      });
+
+      renderWithProviders(<KnowledgePage />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('metric-total-documents')).toHaveTextContent('6');
+      });
+      expect(screen.getByTestId('metric-indexed-documents')).toHaveTextContent('6');
+      expect(screen.getByTestId('metric-processing-documents')).toHaveTextContent('0');
+      expect(screen.getByTestId('metric-failed-documents')).toHaveTextContent('0');
+      expect(screen.queryByText(/En muestra de/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Disponibles para consultas asistidas')).toBeInTheDocument();
+    });
+
+    it('renders explicit error state when metrics query fails', () => {
+      render(<KnowledgeMetricCards isLoading={false} isError={true} />);
+      expect(screen.getByTestId('knowledge-metric-cards-error')).toBeInTheDocument();
     });
   });
 

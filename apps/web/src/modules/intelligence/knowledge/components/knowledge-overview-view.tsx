@@ -1,7 +1,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, Cpu, Database, Search, Sparkles } from 'lucide-react';
-import { useKnowledgeDocuments, useKnowledgeCapabilities } from '../hooks/use-knowledge-queries';
+import {
+  useKnowledgeDocuments,
+  useKnowledgeCapabilities,
+  useKnowledgeMetrics,
+} from '../hooks/use-knowledge-queries';
 import { KnowledgeOverviewHeader } from './knowledge-overview-header';
 import { KnowledgeMetricCards } from './knowledge-metric-cards';
 import { RecentDocumentsList } from './recent-documents-list';
@@ -28,6 +32,13 @@ export const KnowledgeOverviewView: React.FC<KnowledgeOverviewViewProps> = ({
     orderBy: 'createdAt',
     orderDirection: 'desc',
   });
+
+  // Fetch authoritative repository-wide metrics
+  const {
+    data: metrics,
+    isLoading: isMetricsLoading,
+    isError: isMetricsError,
+  } = useKnowledgeMetrics();
 
   // Fetch authoritative capabilities and constraints
   const { data: capabilities, isLoading: isCapsLoading } = useKnowledgeCapabilities();
@@ -63,10 +74,10 @@ export const KnowledgeOverviewView: React.FC<KnowledgeOverviewViewProps> = ({
 
       {/* 2. Metric & Status Cards */}
       <KnowledgeMetricCards
-        totalDocuments={paginatedData?.total ?? 0}
-        sampleDocuments={paginatedData?.items ?? []}
+        metrics={metrics}
         capabilities={capabilities}
-        isLoading={isDocsLoading || isCapsLoading}
+        isLoading={isMetricsLoading || isCapsLoading}
+        isError={isMetricsError}
       />
 
       {/* 3. Recent Documents List */}

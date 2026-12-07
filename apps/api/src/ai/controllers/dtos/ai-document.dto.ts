@@ -358,6 +358,45 @@ export class PaginatedDocumentsResponseDto {
   }
 }
 
+export class KnowledgeDocumentMetricsResponseDto {
+  @ApiProperty({
+    example: 6,
+    description: 'Total non-deleted documents in caller visibility scope',
+  })
+  totalDocuments!: number;
+
+  @ApiProperty({
+    example: 6,
+    description: 'Documents whose active version has latest ingestion status READY',
+  })
+  indexedCount!: number;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'Documents whose active version is queued or processing (UPLOADED, VALIDATING, PROCESSING, INDEXING)',
+  })
+  processingCount!: number;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Documents whose latest active-version ingestion job ended in FAILED',
+  })
+  failedCount!: number;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Documents whose latest active-version ingestion job ended in CANCELLED',
+  })
+  cancelledCount!: number;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Documents without an active version or without an ingestion job',
+  })
+  untrackedCount!: number;
+}
+
 import {
   IngestionFailureInfoDto,
   IngestionStageInfoDto,

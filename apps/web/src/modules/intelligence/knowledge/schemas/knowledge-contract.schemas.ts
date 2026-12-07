@@ -13,6 +13,7 @@ import type {
   KnowledgeDocumentItem,
   PaginatedDocumentsResponse,
   KnowledgeCapabilitiesResponse,
+  KnowledgeDocumentMetrics,
   IngestionJobItem,
   UploadDocumentResponse,
   DocumentPreviewMetadataResponse,
@@ -91,6 +92,15 @@ export const KnowledgeCapabilitiesResponseSchema: z.ZodType<KnowledgeCapabilitie
     allowedExtensions: z.array(z.string()),
     supportedVisibilityScopes: z.array(VisibilityScopeSchema),
   });
+
+export const KnowledgeDocumentMetricsSchema: z.ZodType<KnowledgeDocumentMetrics> = z.object({
+  totalDocuments: z.number().int().min(0),
+  indexedCount: z.number().int().min(0),
+  processingCount: z.number().int().min(0),
+  failedCount: z.number().int().min(0),
+  cancelledCount: z.number().int().min(0),
+  untrackedCount: z.number().int().min(0),
+});
 
 export const IngestionStageIdSchema: z.ZodType<IngestionStageId> = z.enum([
   'VALIDATING',
@@ -249,6 +259,10 @@ export function parseKnowledgeDocumentItem(data: unknown): KnowledgeDocumentItem
 
 export function parseKnowledgeCapabilitiesResponse(data: unknown): KnowledgeCapabilitiesResponse {
   return KnowledgeCapabilitiesResponseSchema.parse(data);
+}
+
+export function parseKnowledgeDocumentMetrics(data: unknown): KnowledgeDocumentMetrics {
+  return KnowledgeDocumentMetricsSchema.parse(data);
 }
 
 export function parseIngestionJobItems(data: unknown): IngestionJobItem[] {

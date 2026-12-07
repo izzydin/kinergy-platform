@@ -8,6 +8,7 @@ import type {
   KnowledgeDocumentItem,
   PaginatedDocumentsResponse,
   KnowledgeCapabilitiesResponse,
+  KnowledgeDocumentMetrics,
   ListDocumentsQueryParams,
   IngestionJobItem,
   IngestionRetrievalStatus,
@@ -20,6 +21,7 @@ import {
   parsePaginatedDocumentsResponse,
   parseKnowledgeDocumentItem,
   parseKnowledgeCapabilitiesResponse,
+  parseKnowledgeDocumentMetrics,
   parseIngestionJobItems,
   parseIngestionJobItem,
   parseIngestionRetrievalStatus,
@@ -41,6 +43,14 @@ export const knowledgeApi = {
   async getCapabilities(options?: RequestOptions): Promise<KnowledgeCapabilitiesResponse> {
     const raw = await httpClient.get<unknown>(`${BASE_PATH}/capabilities`, options);
     return parseKnowledgeCapabilitiesResponse(raw);
+  },
+
+  /**
+   * Retrieves authoritative repository-wide document and RAG readiness metrics.
+   */
+  async getMetrics(options?: RequestOptions): Promise<KnowledgeDocumentMetrics> {
+    const raw = await httpClient.get<unknown>(`${BASE_PATH}/metrics`, options);
+    return parseKnowledgeDocumentMetrics(raw);
   },
 
   /**
