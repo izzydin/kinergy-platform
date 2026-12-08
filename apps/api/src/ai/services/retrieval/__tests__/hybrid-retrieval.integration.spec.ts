@@ -181,6 +181,7 @@ describe('AI-07.2 — Hybrid Retrieval & Reciprocal Rank Fusion Integration', ()
       originalFileName: 'manual.pdf',
       uploadedBy: 'usr_staff_a',
     });
+    doc.activateVersion(doc.getCurrentVersion()!.id);
     await docRepo.save(doc);
 
     // Chunk 1: High semantic match (same vector) + exact keyword match
@@ -286,6 +287,7 @@ describe('AI-07.2 — Hybrid Retrieval & Reciprocal Rank Fusion Integration', ()
       originalFileName: 'doc_b.pdf',
       uploadedBy: 'usr_staff_b',
     });
+    docB.activateVersion(docB.getCurrentVersion()!.id);
     await docRepo.save(docB);
 
     const chunkB = DocumentChunk.create({
@@ -410,6 +412,7 @@ describe('AI-07.2 — Hybrid Retrieval & Reciprocal Rank Fusion Integration', ()
       originalFileName: 'nogen.pdf',
       uploadedBy: 'usr_admin',
     });
+    docNoGen.activateVersion(docNoGen.getCurrentVersion()!.id);
     await docRepo.save(docNoGen);
 
     const chunkNoGen = DocumentChunk.create({

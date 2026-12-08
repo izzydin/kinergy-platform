@@ -27,6 +27,7 @@ export interface DocumentResourceSummary {
   readonly tenantId: string;
   readonly uploadedBy?: string;
   readonly visibilityScope: VisibilityScope;
+  readonly lifecycleStatus?: string;
   readonly deletedAt?: Date | null;
   readonly status?: string;
 }
@@ -405,6 +406,7 @@ export class AiResourceAuthorizationPolicy {
     if (!doc || !actorTenantId) return false;
     if (doc.tenantId.trim() !== actorTenantId.trim()) return false;
     if (doc.deletedAt !== null && doc.deletedAt !== undefined) return false;
+    if (doc.lifecycleStatus && doc.lifecycleStatus !== 'ACTIVE') return false;
     if (doc.status === 'QUARANTINED' || doc.status === 'FAILED') return false;
     if (!allowedScopes.includes(doc.visibilityScope)) return false;
     return true;

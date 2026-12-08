@@ -384,7 +384,14 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     let chunks;
     let totalMatches;
     try {
-      chunks = await this.retrievalRepo.search(embeddingResult.vector.values, retrievalQuery);
+      const rawChunks = await this.retrievalRepo.search(
+        embeddingResult.vector.values,
+        retrievalQuery,
+      );
+      chunks =
+        typeof this.securityPolicy.filterEligibleChunks === 'function'
+          ? await this.securityPolicy.filterEligibleChunks(tenantId, rawChunks, allowedScopes)
+          : rawChunks;
       totalMatches = await this.retrievalRepo.countMatches(
         embeddingResult.vector.values,
         retrievalQuery,
@@ -504,7 +511,11 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     let chunks;
     let totalMatches;
     try {
-      chunks = await this.lexicalRepo.search(retrievalQuery);
+      const rawChunks = await this.lexicalRepo.search(retrievalQuery);
+      chunks =
+        typeof this.securityPolicy.filterEligibleChunks === 'function'
+          ? await this.securityPolicy.filterEligibleChunks(tenantId, rawChunks, allowedScopes)
+          : rawChunks;
       totalMatches = await this.lexicalRepo.countMatches(retrievalQuery);
     } catch (dbErr: unknown) {
       const sanitized = this.observability.sanitizeError(dbErr);
@@ -788,6 +799,14 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         });
         finalChunks = fusedChunks.slice(0, boundedTopK);
       }
+    }
+
+    if (typeof this.securityPolicy.filterEligibleChunks === 'function') {
+      finalChunks = await this.securityPolicy.filterEligibleChunks(
+        tenantId,
+        finalChunks,
+        allowedScopes,
+      );
     }
 
     const totalDurationMs = performance.now() - startTime;

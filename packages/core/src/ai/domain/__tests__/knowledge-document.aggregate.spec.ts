@@ -2,10 +2,13 @@ import { KnowledgeDocument } from '../models/knowledge-document.aggregate';
 import { DocumentId } from '../value-objects/document-id.vo';
 import { VisibilityScope } from '../enums/visibility-scope.enum';
 import { DocumentFormat } from '../enums/document-format.enum';
+import { DocumentLifecycleStatus } from '../enums/document-lifecycle-status.enum';
+import { DocumentVersionStatus } from '../enums/document-version-status.enum';
 import {
   DocumentAlreadyDeletedException,
   DocumentValidationException,
   DuplicateDocumentVersionException,
+  InvalidStateTransitionException,
   UnauthorizedDocumentAccessException,
 } from '../exceptions/knowledge-document.exceptions';
 import {
@@ -308,6 +311,130 @@ describe('KnowledgeDocument Aggregate Root', () => {
         UnauthorizedDocumentAccessException,
       );
       expect(() => doc.assertTenantOwnership('')).toThrow(UnauthorizedDocumentAccessException);
+    });
+  });
+
+  describe('AI-10.8-04: Document Lifecycle and Version Governance', () => {
+    it('should support valid lifecycle transitions (ACTIVE -> ARCHIVED -> ACTIVE -> DELETION_PENDING -> DELETION_IN_PROGRESS -> DELETION_FAILED -> DELETION_IN_PROGRESS -> DELETED)', () => {
+      const doc = KnowledgeDocument.create({
+        title: 'Lifecycle Doc',
+        tenantId: 't1',
+        uploadedBy: 'admin',
+      });
+
+      expect(doc.lifecycleStatus).toBe(DocumentLifecycleStatus.ACTIVE);
+      expect(doc.isEligibleForRetrieval()).toBe(true);
+
+      doc.archive('admin');
+      expect(doc.lifecycleStatus).toBe(DocumentLifecycleStatus.ARCHIVED);
+      expect(doc.isArchived()).toBe(true);
+      expect(doc.isEligibleForRetrieval()).toBe(false);
+
+      doc.unarchive('admin');
+      expect(doc.lifecycleStatus).toBe(DocumentLifecycleStatus.ACTIVE);
+      expect(doc.isEligibleForRetrieval()).toBe(true);
+
+      doc.softDelete('admin');
+      expect(doc.lifecycleStatus).toBe(DocumentLifecycleStatus.DELETION_PENDING);
+      expect(doc.isDeleted()).toBe(true);
+      expect(doc.isEligibleForRetrieval()).toBe(false);
+
+      doc.startDeletion();
+      expect(doc.lifecycleStatus).toBe(DocumentLifecycleStatus.DELETION_IN_PROGRESS);
+      expect(doc.isEligibleForRetrieval()).toBe(false);
+
+      doc.failDeletion();
+      expect(doc.lifecycleStatus).toBe(DocumentLifecycleStatus.DELETION_FAILED);
+      expect(doc.isEligibleForRetrieval()).toBe(false);
+
+      doc.startDeletion();
+      doc.completeDeletion();
+      expect(doc.lifecycleStatus).toBe(DocumentLifecycleStatus.DELETED);
+      expect(doc.isDeleted()).toBe(true);
+      expect(doc.isEligibleForRetrieval()).toBe(false);
+    });
+
+    it('should reject invalid lifecycle transitions and prevent reactivation of DELETED or DELETION_FAILED documents', () => {
+      const doc = KnowledgeDocument.create({
+        title: 'Terminal Doc',
+        tenantId: 't1',
+        uploadedBy: 'admin',
+      });
+
+      expect(() => doc.startDeletion()).toThrow(InvalidStateTransitionException);
+      expect(() => doc.unarchive('admin')).toThrow(InvalidStateTransitionException);
+
+      doc.softDelete('admin');
+      doc.startDeletion();
+      expect(() => doc.restore()).toThrow(InvalidStateTransitionException);
+
+      doc.failDeletion();
+      expect(() => doc.restore()).toThrow(InvalidStateTransitionException);
+
+      doc.startDeletion();
+      doc.completeDeletion();
+      expect(() => doc.restore()).toThrow(InvalidStateTransitionException);
+      expect(() => doc.archive('admin')).toThrow(DocumentAlreadyDeletedException);
+    });
+
+    it('should activate and deactivate versions atomically and prevent activation on deleted or archived documents', () => {
+      const doc = KnowledgeDocument.create({
+        title: 'Versioned Doc',
+        tenantId: 't1',
+        uploadedBy: 'admin',
+        initialVersion: {
+          originalFileName: 'v1.pdf',
+          mimeType: DocumentFormat.PDF,
+          fileSize: 100,
+          checksum: checksum1,
+          storageKey: 't1/v1.pdf',
+        },
+      });
+
+      const v1 = doc.getCurrentVersion()!;
+      expect(v1.status).toBe(DocumentVersionStatus.PENDING);
+      expect(doc.activeVersionId).toBeNull();
+
+      doc.activateVersion(v1.id);
+      expect(doc.activeVersionId).toBe(v1.id);
+      expect(doc.getActiveVersion()?.status).toBe(DocumentVersionStatus.ACTIVE);
+
+      const v2 = doc.addVersion({
+        originalFileName: 'v2.pdf',
+        mimeType: DocumentFormat.PDF,
+        fileSize: 200,
+        checksum: checksum2,
+        storageKey: 't1/v2.pdf',
+      });
+
+      // v2 is PENDING; v1 remains the active retrieval version until v2 finishes indexing
+      expect(v2.status).toBe(DocumentVersionStatus.PENDING);
+      expect(doc.activeVersionId).toBe(v1.id);
+
+      doc.activateVersion(v2.id);
+      expect(doc.activeVersionId).toBe(v2.id);
+      expect(doc.getVersionById(v1.id)?.status).toBe(DocumentVersionStatus.INACTIVE);
+      expect(doc.getVersionById(v2.id)?.status).toBe(DocumentVersionStatus.ACTIVE);
+
+      // Cannot delete active version directly
+      expect(() => doc.deleteVersion(v2.id)).toThrow(InvalidStateTransitionException);
+
+      // Can delete inactive version
+      doc.deleteVersion(v1.id);
+      expect(doc.getVersionById(v1.id)?.status).toBe(DocumentVersionStatus.DELETED);
+
+      // Deactivating active version clears activeVersionId
+      doc.deactivateVersion(v2.id);
+      expect(doc.activeVersionId).toBeNull();
+      expect(doc.getVersionById(v2.id)?.status).toBe(DocumentVersionStatus.INACTIVE);
+
+      // Archived document cannot activate a version
+      doc.archive('admin');
+      expect(() => doc.activateVersion(v2.id)).toThrow(InvalidStateTransitionException);
+
+      // Deleted document cannot activate a version
+      doc.softDelete('admin');
+      expect(() => doc.activateVersion(v2.id)).toThrow(InvalidStateTransitionException);
     });
   });
 });

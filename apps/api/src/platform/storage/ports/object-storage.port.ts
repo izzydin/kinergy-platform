@@ -61,4 +61,9 @@ export interface ObjectStoragePort {
     mimeType: string,
     expiresInSeconds?: number,
   ): Promise<PresignedUploadResult>;
+
+  /**
+   * Optional: Lists object keys within the tenant partition matching an optional prefix.
+   */
+  listKeys?(tenantId: string, prefix?: string): Promise<string[]>;
 }

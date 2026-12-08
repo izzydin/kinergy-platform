@@ -848,6 +848,22 @@ enum VisibilityScope {
   MANAGEMENT
 }
 
+enum DocumentLifecycleStatus {
+  ACTIVE
+  ARCHIVED
+  DELETION_PENDING
+  DELETION_IN_PROGRESS
+  DELETION_FAILED
+  DELETED
+}
+
+enum DocumentVersionStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+  DELETED
+}
+
 enum IngestionStatus {
   UPLOADED
   VALIDATING
@@ -859,17 +875,22 @@ enum IngestionStatus {
 }
 
 model KnowledgeDocument {
-  id               String          @id @default(uuid())
-  tenantId         String          @map("tenant_id")
-  title            String          @map("title") @db.VarChar(255)
-  description      String?         @map("description") @db.Text
-  uploadedBy       String          @map("uploaded_by")
-  visibilityScope  VisibilityScope @default(ALL_STAFF) @map("visibility_scope")
-  currentVersionId String?         @map("current_version_id")
-  version          Int             @default(1) @map("version")
-  createdAt        DateTime        @default(now()) @map("created_at")
-  updatedAt        DateTime        @updatedAt @map("updated_at")
-  deletedAt        DateTime?       @map("deleted_at")
+  id               String                  @id @default(uuid())
+  tenantId         String                  @map("tenant_id")
+  title            String                  @map("title") @db.VarChar(255)
+  description      String?                 @map("description") @db.Text
+  uploadedBy       String                  @map("uploaded_by")
+  visibilityScope  VisibilityScope         @default(ALL_STAFF) @map("visibility_scope")
+  lifecycleStatus  DocumentLifecycleStatus @default(ACTIVE) @map("lifecycle_status")
+  currentVersionId String?                 @map("current_version_id")
+  activeVersionId  String?                 @map("active_version_id")
+  legalHold        Boolean                 @default(false) @map("legal_hold")
+  holdReason       String?                 @map("hold_reason") @db.Text
+  version          Int                     @default(1) @map("version")
+  createdAt        DateTime                @default(now()) @map("created_at")
+  updatedAt        DateTime                @updatedAt @map("updated_at")
+  archivedAt       DateTime?               @map("archived_at")
+  deletedAt        DateTime?               @map("deleted_at")
 
   versions      DocumentVersion[]   @relation("DocumentToVersions")
   ingestionJobs IngestionJob[]      @relation("DocumentToIngestionJobs")
@@ -880,23 +901,25 @@ model KnowledgeDocument {
   @@unique([id, tenantId], name: "unique_document_tenant")
   @@index([tenantId])
   @@index([tenantId, visibilityScope])
+  @@index([tenantId, lifecycleStatus])
   @@index([tenantId, deletedAt])
   @@index([createdAt])
   @@map("knowledge_documents")
 }
 
 model DocumentVersion {
-  id               String   @id @default(uuid())
-  documentId       String   @map("document_id")
-  versionNumber    Int      @map("version_number")
-  originalFileName String   @map("original_file_name") @db.VarChar(255)
-  mimeType         String   @map("mime_type") @db.VarChar(100)
-  fileSize         Int      @map("file_size")
-  checksum         String   @map("checksum") @db.VarChar(64)
-  storageKey       String   @map("storage_key") @db.VarChar(512)
-  language         String   @default("es") @map("language") @db.VarChar(10)
-  uploadedBy       String   @map("uploaded_by")
-  createdAt        DateTime @default(now()) @map("created_at")
+  id               String                @id @default(uuid())
+  documentId       String                @map("document_id")
+  versionNumber    Int                   @map("version_number")
+  status           DocumentVersionStatus @default(ACTIVE) @map("status")
+  originalFileName String                @map("original_file_name") @db.VarChar(255)
+  mimeType         String                @map("mime_type") @db.VarChar(100)
+  fileSize         Int                   @map("file_size")
+  checksum         String                @map("checksum") @db.VarChar(64)
+  storageKey       String                @map("storage_key") @db.VarChar(512)
+  language         String                @default("es") @map("language") @db.VarChar(10)
+  uploadedBy       String                @map("uploaded_by")
+  createdAt        DateTime              @default(now()) @map("created_at")
 
   document      KnowledgeDocument   @relation("DocumentToVersions", fields: [documentId], references: [id], onDelete: Cascade)
   ingestionJobs IngestionJob[]      @relation("VersionToIngestionJobs")
@@ -907,6 +930,7 @@ model DocumentVersion {
   @@unique([documentId, versionNumber], name: "unique_document_version_number")
   @@unique([documentId, checksum], name: "unique_document_checksum")
   @@index([documentId])
+  @@index([documentId, status])
   @@index([checksum])
   @@index([createdAt])
   @@map("document_versions")
@@ -1130,6 +1154,46 @@ model VectorIndexingJob {
   @@index([status])
   @@index([generationId])
   @@map("vector_indexing_jobs")
+}
+
+enum DocumentDeletionJobStatus {
+  ACCEPTED
+  IN_PROGRESS
+  RETRY_PENDING
+  COMPLETED
+  FAILED
+  PARTIAL_FAILED
+  MANUAL_INTERVENTION_REQUIRED
+}
+
+model DocumentDeletionJob {
+  id                    String                    @id @default(uuid())
+  tenantId              String                    @map("tenant_id")
+  documentId            String                    @map("document_id")
+  requestedBy           String                    @map("requested_by")
+  correlationId         String                    @map("correlation_id") @db.VarChar(128)
+  status                DocumentDeletionJobStatus @default(ACCEPTED) @map("status")
+  deletionScope         String                    @default("FULL_DOCUMENT") @map("deletion_scope") @db.VarChar(64)
+  targetVersionIds      String[]                  @default([]) @map("target_version_ids")
+  attemptCount          Int                       @default(0) @map("attempt_count")
+  maxAttempts           Int                       @default(5) @map("max_attempts")
+  vectorsCleaned        Boolean                   @default(false) @map("vectors_cleaned")
+  chunksCleaned         Boolean                   @default(false) @map("chunks_cleaned")
+  storageCleaned        Boolean                   @default(false) @map("storage_cleaned")
+  citationsRedacted     Boolean                   @default(false) @map("citations_redacted")
+  failureClassification String?                   @map("failure_classification") @db.VarChar(32)
+  lastErrorCode         String?                   @map("last_error_code") @db.VarChar(100)
+  lastErrorMessage      String?                   @map("last_error_message") @db.Text
+  requestedAt           DateTime                  @default(now()) @map("requested_at")
+  lastAttemptAt         DateTime?                 @map("last_attempt_at")
+  nextRetryAt           DateTime?                 @map("next_retry_at")
+  startedAt             DateTime?                 @map("started_at")
+  completedAt           DateTime?                 @map("completed_at")
+  updatedAt             DateTime                  @updatedAt @map("updated_at")
+
+  @@index([tenantId, documentId])
+  @@index([status, nextRetryAt])
+  @@map("document_deletion_jobs")
 }
 
 // ============================================================================

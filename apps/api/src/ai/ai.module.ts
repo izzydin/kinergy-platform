@@ -52,8 +52,14 @@ import {
   AI_TURN_GENERATION_WORKER,
   INGESTION_OBSERVABILITY_SERVICE,
   DOCUMENT_STORAGE_RECONCILIATION_SERVICE,
+  DOCUMENT_DELETION_JOB_REPOSITORY,
+  DELETION_ORCHESTRATION_SERVICE,
+  DELETION_RECONCILIATION_SERVICE,
 } from './ai.tokens';
 import { IngestionObservabilityService } from './services/ingestion-observability.service';
+import { DeletionOrchestrationService } from './services/deletion-orchestration.service';
+import { DeletionReconciliationService } from './services/deletion-reconciliation.service';
+import { PrismaDocumentDeletionJobRepository } from '@kinergy-platform/core/server';
 import {
   INGESTION_JOB_REPOSITORY_PORT,
   DOCUMENT_INDEXING_PORT,
@@ -862,6 +868,24 @@ export class AiModule implements OnApplicationBootstrap {
       useClass: DocumentStorageReconciliationService,
     };
 
+    const deletionJobRepoProvider = {
+      provide: DOCUMENT_DELETION_JOB_REPOSITORY,
+      useFactory: (prisma: PrismaService) => {
+        return new PrismaDocumentDeletionJobRepository(prisma);
+      },
+      inject: [PrismaService],
+    };
+
+    const deletionOrchestrationProvider = {
+      provide: DELETION_ORCHESTRATION_SERVICE,
+      useClass: DeletionOrchestrationService,
+    };
+
+    const deletionReconciliationProvider = {
+      provide: DELETION_RECONCILIATION_SERVICE,
+      useClass: DeletionReconciliationService,
+    };
+
     return {
       module: AiModule,
       imports: [PrismaModule, StorageModule.register(), IdentityModule, AiConversationModule],
@@ -896,6 +920,11 @@ export class AiModule implements OnApplicationBootstrap {
         TempFileStorageService,
         reconciliationServiceProvider,
         DocumentStorageReconciliationService,
+        deletionJobRepoProvider,
+        deletionOrchestrationProvider,
+        DeletionOrchestrationService,
+        deletionReconciliationProvider,
+        DeletionReconciliationService,
         PdfParserAdapter,
         DocxParserAdapter,
         MarkdownParserAdapter,
@@ -1084,6 +1113,11 @@ export class AiModule implements OnApplicationBootstrap {
         TempFileStorageService,
         DOCUMENT_STORAGE_RECONCILIATION_SERVICE,
         DocumentStorageReconciliationService,
+        DOCUMENT_DELETION_JOB_REPOSITORY,
+        DELETION_ORCHESTRATION_SERVICE,
+        DeletionOrchestrationService,
+        DELETION_RECONCILIATION_SERVICE,
+        DeletionReconciliationService,
         AiConversationModule,
       ],
     };

@@ -1,11 +1,13 @@
 import { DocumentValidationException } from '../exceptions/knowledge-document.exceptions';
 import { DocumentChecksum } from '../value-objects/document-checksum.vo';
 import { isSupportedMimeType } from '../enums/document-format.enum';
+import { DocumentVersionStatus } from '../enums/document-version-status.enum';
 
 export interface CreateDocumentVersionProps {
   id?: string;
   documentId: string;
   versionNumber: number;
+  status?: DocumentVersionStatus;
   originalFileName: string;
   mimeType: string;
   fileSize: number;
@@ -24,6 +26,7 @@ export class DocumentVersion {
   public readonly id: string;
   public readonly documentId: string;
   public readonly versionNumber: number;
+  public readonly status: DocumentVersionStatus;
   public readonly originalFileName: string;
   public readonly mimeType: string;
   public readonly fileSize: number;
@@ -37,6 +40,7 @@ export class DocumentVersion {
     id: string;
     documentId: string;
     versionNumber: number;
+    status: DocumentVersionStatus;
     originalFileName: string;
     mimeType: string;
     fileSize: number;
@@ -49,6 +53,7 @@ export class DocumentVersion {
     this.id = props.id;
     this.documentId = props.documentId;
     this.versionNumber = props.versionNumber;
+    this.status = props.status;
     this.originalFileName = props.originalFileName;
     this.mimeType = props.mimeType;
     this.fileSize = props.fileSize;
@@ -58,6 +63,26 @@ export class DocumentVersion {
     this.uploadedBy = props.uploadedBy;
     this.createdAt = new Date(props.createdAt.getTime());
     Object.freeze(this);
+  }
+
+  public withStatus(status: DocumentVersionStatus): DocumentVersion {
+    if (this.status === status) {
+      return this;
+    }
+    return new DocumentVersion({
+      id: this.id,
+      documentId: this.documentId,
+      versionNumber: this.versionNumber,
+      status,
+      originalFileName: this.originalFileName,
+      mimeType: this.mimeType,
+      fileSize: this.fileSize,
+      checksum: this.checksum,
+      storageKey: this.storageKey,
+      language: this.language,
+      uploadedBy: this.uploadedBy,
+      createdAt: this.createdAt,
+    });
   }
 
   public static create(props: CreateDocumentVersionProps): DocumentVersion {
@@ -103,6 +128,7 @@ export class DocumentVersion {
       id,
       documentId: props.documentId.trim(),
       versionNumber: props.versionNumber,
+      status: props.status ?? DocumentVersionStatus.PENDING,
       originalFileName: props.originalFileName.trim(),
       mimeType: props.mimeType.toLowerCase().trim(),
       fileSize: props.fileSize,

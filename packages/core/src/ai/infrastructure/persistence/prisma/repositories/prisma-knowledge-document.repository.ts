@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { KnowledgeDocument } from '../../../../domain/models/knowledge-document.aggregate';
+import { DocumentLifecycleStatus } from '../../../../domain/enums/document-lifecycle-status.enum';
 import { DocumentId } from '../../../../domain/value-objects/document-id.vo';
 import {
   FindDocumentsFilter,
@@ -8,6 +9,7 @@ import {
 } from '../../../../ports/outbound/knowledge-document-repository.port';
 import { PrismaKnowledgeDocumentMapper } from '../mappers/prisma-knowledge-document.mapper';
 import {
+  DocumentAlreadyDeletedException,
   DocumentNotFoundException,
   DocumentVersionConflictException,
   DuplicateDocumentVersionException,
@@ -28,16 +30,46 @@ export class PrismaKnowledgeDocumentRepository implements IKnowledgeDocumentRepo
 
     try {
       await this.prisma.$transaction(async (tx) => {
-        // 1. Verify tenant consistency if document already exists
+        // 1. Verify tenant consistency and lifecycle concurrency invariants if document exists
         const existing = await tx.knowledgeDocument.findUnique({
           where: { id: docIdStr },
-          select: { tenantId: true },
+          select: { tenantId: true, lifecycleStatus: true, version: true, deletedAt: true },
         });
 
         if (existing && existing.tenantId !== tenantId) {
           throw new UnauthorizedDocumentAccessException(
             `Cross-tenant document mutation forbidden. Document '${docIdStr}' belongs to '${existing.tenantId}'.`,
           );
+        }
+
+        if (existing) {
+          if (existing.lifecycleStatus === 'DELETED') {
+            throw new DocumentAlreadyDeletedException(docIdStr);
+          }
+
+          const existingIsDeletion =
+            existing.deletedAt !== null ||
+            existing.lifecycleStatus === 'DELETION_PENDING' ||
+            existing.lifecycleStatus === 'DELETION_IN_PROGRESS' ||
+            existing.lifecycleStatus === 'DELETION_FAILED';
+
+          // Prevent concurrent background jobs / version activation from reactivating a deleted doc
+          if (
+            existingIsDeletion &&
+            document.lifecycleStatus === DocumentLifecycleStatus.ACTIVE &&
+            document.version <= existing.version
+          ) {
+            throw new DocumentAlreadyDeletedException(docIdStr);
+          }
+
+          // Prevent stale concurrent writes from overwriting newer lifecycle state
+          if (
+            existingIsDeletion &&
+            existing.lifecycleStatus !== 'DELETION_PENDING' &&
+            document.lifecycleStatus === DocumentLifecycleStatus.ACTIVE
+          ) {
+            throw new DocumentAlreadyDeletedException(docIdStr);
+          }
         }
 
         // 2. Upsert parent document aggregate root
@@ -50,24 +82,38 @@ export class PrismaKnowledgeDocumentRepository implements IKnowledgeDocumentRepo
             description: document.description,
             uploadedBy: document.uploadedBy,
             visibilityScope: document.visibilityScope,
+            lifecycleStatus: PrismaKnowledgeDocumentMapper.toPrismaLifecycleStatus(
+              document.lifecycleStatus,
+            ),
             currentVersionId: document.currentVersionId,
+            activeVersionId: document.activeVersionId,
+            legalHold: document.legalHold,
+            holdReason: document.holdReason,
             version: document.version,
             createdAt: document.createdAt,
             updatedAt: document.updatedAt,
+            archivedAt: document.archivedAt,
             deletedAt: document.deletedAt,
           },
           update: {
             title: document.title,
             description: document.description,
             visibilityScope: document.visibilityScope,
+            lifecycleStatus: PrismaKnowledgeDocumentMapper.toPrismaLifecycleStatus(
+              document.lifecycleStatus,
+            ),
             currentVersionId: document.currentVersionId,
+            activeVersionId: document.activeVersionId,
+            legalHold: document.legalHold,
+            holdReason: document.holdReason,
             version: document.version,
             updatedAt: document.updatedAt,
+            archivedAt: document.archivedAt,
             deletedAt: document.deletedAt,
           },
         });
 
-        // 3. Atomically persist all versions (versions are strictly immutable)
+        // 3. Atomically persist versions (binary metadata immutable; lifecycle status updatable)
         for (const v of document.getAllVersions()) {
           await tx.documentVersion.upsert({
             where: {
@@ -80,6 +126,7 @@ export class PrismaKnowledgeDocumentRepository implements IKnowledgeDocumentRepo
               id: v.id,
               documentId: docIdStr,
               versionNumber: v.versionNumber,
+              status: PrismaKnowledgeDocumentMapper.toPrismaVersionStatus(v.status),
               originalFileName: v.originalFileName,
               mimeType: v.mimeType,
               fileSize: v.fileSize,
@@ -89,7 +136,9 @@ export class PrismaKnowledgeDocumentRepository implements IKnowledgeDocumentRepo
               uploadedBy: v.uploadedBy,
               createdAt: v.createdAt,
             },
-            update: {}, // Invariant: historical version properties are permanently immutable
+            update: {
+              status: PrismaKnowledgeDocumentMapper.toPrismaVersionStatus(v.status),
+            },
           });
         }
       });

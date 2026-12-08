@@ -111,6 +111,7 @@ describe('AI-06.3 — Semantic Retrieval Persistence Adapter Integration (Prisma
       originalFileName: 'manual_a.pdf',
       uploadedBy: 'usr_admin_a',
     });
+    docA.activateVersion(verA.id);
     await docRepo.save(docA);
 
     const chunkIdA = ChunkId.createDeterministic(docA.id.value, verA.id, 0, 'Contenido Tenant A');
@@ -170,6 +171,7 @@ describe('AI-06.3 — Semantic Retrieval Persistence Adapter Integration (Prisma
       originalFileName: 'manual_b.pdf',
       uploadedBy: 'usr_admin_b',
     });
+    docB.activateVersion(verB.id);
     await docRepo.save(docB);
 
     const chunkIdB = ChunkId.createDeterministic(docB.id.value, verB.id, 0, 'Contenido Tenant B');
@@ -259,6 +261,7 @@ describe('AI-06.3 — Semantic Retrieval Persistence Adapter Integration (Prisma
       originalFileName: 'ranking.pdf',
       uploadedBy: 'usr_admin_a',
     });
+    doc.activateVersion(ver.id);
     await docRepo.save(doc);
 
     // Vector 1: close (seed 10.0 - identical -> distance ~ 0, similarity ~ 1.0)
@@ -424,6 +427,7 @@ describe('AI-06.3 — Semantic Retrieval Persistence Adapter Integration (Prisma
       originalFileName: 'clinical.pdf',
       uploadedBy: 'usr_clinical',
     });
+    clinicalDoc.activateVersion(clinicalDoc.getCurrentVersion()!.id);
     await docRepo.save(clinicalDoc);
 
     const chunkClinical = DocumentChunk.create({
@@ -510,6 +514,7 @@ describe('AI-06.3 — Semantic Retrieval Persistence Adapter Integration (Prisma
       originalFileName: 'to_delete.pdf',
       uploadedBy: 'usr_admin_a',
     });
+    docToDelete.activateVersion(docToDelete.getCurrentVersion()!.id);
     await docRepo.save(docToDelete);
 
     const chunk = DocumentChunk.create({
@@ -590,6 +595,7 @@ describe('AI-06.3 — Semantic Retrieval Persistence Adapter Integration (Prisma
       originalFileName: 'meta.pdf',
       uploadedBy: 'usr_admin_a',
     });
+    doc.activateVersion(ver.id);
     await docRepo.save(doc);
 
     const chunkRehab = DocumentChunk.create({

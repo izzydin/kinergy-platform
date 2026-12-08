@@ -1,5 +1,6 @@
 export * from './document-version.entity';
 export * from './knowledge-document.aggregate';
+export * from './document-deletion-job.aggregate';
 export * from './ingestion-job.aggregate';
 export * from './extracted-block.model';
 export * from './extracted-document.model';

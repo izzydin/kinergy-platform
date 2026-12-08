@@ -142,6 +142,7 @@ describe('AI-07.5 — Hybrid Retrieval with Cross-Encoder Reranking Integration'
         originalFileName: 'kine1.pdf',
         uploadedBy: 'usr_staff_a',
       });
+      doc1.activateVersion(doc1.getCurrentVersion()!.id);
       await docRepo.save(doc1);
 
       const chunk1 = DocumentChunk.create({
@@ -177,6 +178,7 @@ describe('AI-07.5 — Hybrid Retrieval with Cross-Encoder Reranking Integration'
         originalFileName: 'gym.pdf',
         uploadedBy: 'usr_staff_a',
       });
+      doc2.activateVersion(doc2.getCurrentVersion()!.id);
       await docRepo.save(doc2);
 
       const chunk2 = DocumentChunk.create({
@@ -249,6 +251,7 @@ describe('AI-07.5 — Hybrid Retrieval with Cross-Encoder Reranking Integration'
         originalFileName: 'b.pdf',
         uploadedBy: 'usr_staff_b',
       });
+      docB.activateVersion(docB.getCurrentVersion()!.id);
       await docRepo.save(docB);
 
       const chunkB = DocumentChunk.create({

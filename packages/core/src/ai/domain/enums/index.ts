@@ -1,4 +1,6 @@
 export * from './ingestion-status.enum';
+export * from './document-lifecycle-status.enum';
+export * from './document-version-status.enum';
 export * from './visibility-scope.enum';
 export * from './document-format.enum';
 export * from './extracted-block-type.enum';

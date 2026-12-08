@@ -1,4 +1,5 @@
 export * from './prisma-knowledge-document.repository';
+export * from './prisma-document-deletion-job.repository';
 export * from './prisma-ingestion-job.repository';
 export * from './prisma-knowledge-chunk.repository';
 export * from './prisma-vector-store.repository';

@@ -8,10 +8,11 @@ import {
   RetrievedChunk,
   ChatMessage,
   ITokenizerPort,
+  IKnowledgeDocumentRepositoryPort,
   SuspiciousContentDetector,
   SuspiciousContentSeverity,
 } from '@kinergy-platform/core';
-import { AI_CONFIG_TOKEN, TOKENIZER_TOKEN } from '../../ai.tokens';
+import { AI_CONFIG_TOKEN, KNOWLEDGE_DOCUMENT_REPOSITORY, TOKENIZER_TOKEN } from '../../ai.tokens';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
 
 /**
@@ -38,6 +39,9 @@ export class RAGContextBuilderService implements IRAGContextBuilderPort {
     @Optional()
     @Inject(AI_CONFIG_TOKEN)
     config?: AiConfiguration,
+    @Optional()
+    @Inject(KNOWLEDGE_DOCUMENT_REPOSITORY)
+    private readonly documentRepo?: IKnowledgeDocumentRepositoryPort,
   ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
   }
@@ -78,7 +82,16 @@ export class RAGContextBuilderService implements IRAGContextBuilderPort {
     );
 
     // 5. Deduplicate and normalize evidence chunks
-    const normalizedEvidence = this.normalizeAndDeduplicate(command.evidenceChunks, opts);
+    let normalizedEvidence = this.normalizeAndDeduplicate(command.evidenceChunks, opts);
+
+    // 5b. Authoritative pre-context verification (fail closed if deleted/archived/stale version)
+    if (this.documentRepo && opts.tenantId && normalizedEvidence.length > 0) {
+      normalizedEvidence = await this.verifyAuthoritativeEligibility(
+        opts.tenantId,
+        normalizedEvidence,
+        opts.allowedVisibilityScopes,
+      );
+    }
 
     if (normalizedEvidence.length === 0) {
       return RAGConstructedContext.empty(systemPromptTokens + queryTokens, maxTotalTokens);
@@ -294,6 +307,61 @@ export class RAGContextBuilderService implements IRAGContextBuilderPort {
     }
 
     return normalized;
+  }
+
+  private async verifyAuthoritativeEligibility(
+    tenantId: string,
+    chunks: readonly RAGEvidenceChunk[],
+    allowedScopes?: readonly string[],
+  ): Promise<RAGEvidenceChunk[]> {
+    if (!this.documentRepo) {
+      return [...chunks];
+    }
+
+    const docCache = new Map<
+      string,
+      Awaited<ReturnType<IKnowledgeDocumentRepositoryPort['findById']>>
+    >();
+    const verified: RAGEvidenceChunk[] = [];
+
+    for (const chunk of chunks) {
+      try {
+        let doc = docCache.get(chunk.documentId);
+        if (doc === undefined && !docCache.has(chunk.documentId)) {
+          doc = await this.documentRepo.findById(tenantId, chunk.documentId);
+          docCache.set(chunk.documentId, doc);
+        }
+
+        if (!doc || !doc.isEligibleForRetrieval()) {
+          continue;
+        }
+        if (doc.tenantId !== tenantId) {
+          continue;
+        }
+        if (
+          allowedScopes &&
+          allowedScopes.length > 0 &&
+          !allowedScopes.includes(doc.visibilityScope)
+        ) {
+          continue;
+        }
+        const activeVersion = doc.getActiveVersion();
+        if (
+          activeVersion &&
+          chunk.documentVersionNumber &&
+          chunk.documentVersionNumber !== activeVersion.versionNumber
+        ) {
+          continue;
+        }
+
+        verified.push(chunk);
+      } catch {
+        // Fail closed if deletion/authorization state cannot be verified
+        continue;
+      }
+    }
+
+    return verified;
   }
 
   /**

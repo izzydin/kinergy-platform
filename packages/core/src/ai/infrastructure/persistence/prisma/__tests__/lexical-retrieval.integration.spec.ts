@@ -79,6 +79,7 @@ describe('AI-07.1 — PostgreSQL Full-Text Search Integration (Prisma + GIN Inde
       originalFileName: 'doc_a.pdf',
       uploadedBy: 'usr_admin_a',
     });
+    docA.activateVersion(verA.id);
     await docRepo.save(docA);
 
     const chunkIdA = ChunkId.createDeterministic(docA.id.value, verA.id, 0, 'Contenido Tenant A');
@@ -116,6 +117,7 @@ describe('AI-07.1 — PostgreSQL Full-Text Search Integration (Prisma + GIN Inde
       originalFileName: 'doc_b.pdf',
       uploadedBy: 'usr_admin_b',
     });
+    docB.activateVersion(verB.id);
     await docRepo.save(docB);
 
     const chunkIdB = ChunkId.createDeterministic(docB.id.value, verB.id, 0, 'Contenido Tenant B');
@@ -176,6 +178,7 @@ describe('AI-07.1 — PostgreSQL Full-Text Search Integration (Prisma + GIN Inde
       originalFileName: 'lca.pdf',
       uploadedBy: 'usr_staff_a',
     });
+    doc.activateVersion(ver.id);
     await docRepo.save(doc);
 
     // Note: chunk has plural 'desgarros' and verb 'rehabilitar'
@@ -233,6 +236,7 @@ describe('AI-07.1 — PostgreSQL Full-Text Search Integration (Prisma + GIN Inde
       originalFileName: 'hombro.pdf',
       uploadedBy: 'usr_staff_a',
     });
+    doc.activateVersion(ver.id);
     await docRepo.save(doc);
 
     const chunk1 = DocumentChunk.create({
@@ -309,6 +313,7 @@ describe('AI-07.1 — PostgreSQL Full-Text Search Integration (Prisma + GIN Inde
       originalFileName: 'knee.pdf',
       uploadedBy: 'usr_staff_a',
     });
+    doc.activateVersion(ver.id);
     await docRepo.save(doc);
 
     const chunkEn = DocumentChunk.create({
@@ -362,6 +367,7 @@ describe('AI-07.1 — PostgreSQL Full-Text Search Integration (Prisma + GIN Inde
       originalFileName: 'title.pdf',
       uploadedBy: 'usr_staff_a',
     });
+    docTitle.activateVersion(verTitle.id);
     await docRepo.save(docTitle);
 
     const chunkTitle = DocumentChunk.create({
@@ -397,6 +403,7 @@ describe('AI-07.1 — PostgreSQL Full-Text Search Integration (Prisma + GIN Inde
       originalFileName: 'body.pdf',
       uploadedBy: 'usr_staff_a',
     });
+    docBody.activateVersion(verBody.id);
     await docRepo.save(docBody);
 
     const chunkBody = DocumentChunk.create({
@@ -450,6 +457,7 @@ describe('AI-07.1 — PostgreSQL Full-Text Search Integration (Prisma + GIN Inde
       originalFileName: 'fin.pdf',
       uploadedBy: 'usr_ceo',
     });
+    docManagement.activateVersion(verManagement.id);
     await docRepo.save(docManagement);
 
     const chunkManagement = DocumentChunk.create({
@@ -515,6 +523,7 @@ describe('AI-07.1 — PostgreSQL Full-Text Search Integration (Prisma + GIN Inde
       originalFileName: 'vac.pdf',
       uploadedBy: 'usr_hr',
     });
+    docDeleted.activateVersion(verDeleted.id);
     await docRepo.save(docDeleted);
 
     const chunk = DocumentChunk.create({

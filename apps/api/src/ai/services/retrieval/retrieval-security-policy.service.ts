@@ -85,6 +85,7 @@ export class RetrievalSecurityPolicyService {
             tenantId: doc.tenantId,
             uploadedBy: doc.uploadedBy,
             visibilityScope: doc.visibilityScope,
+            lifecycleStatus: doc.lifecycleStatus,
             deletedAt: doc.deletedAt,
           },
           tenantId,
@@ -109,5 +110,74 @@ export class RetrievalSecurityPolicyService {
     }
 
     return { authorizedDocumentIds: authorizedIds, isDenied: false };
+  }
+
+  /**
+   * Post-retrieval / pre-return authoritative eligibility check.
+   * Guards against race conditions where a document is deleted, archived, or updated
+   * while vector/lexical search, RRF fusion, or cross-encoder reranking was in flight.
+   * Fails closed if a document cannot be verified.
+   */
+  public async filterEligibleChunks<
+    T extends { readonly documentId: string; readonly documentVersionId?: string },
+  >(
+    tenantId: string,
+    chunks: readonly T[],
+    allowedScopes: readonly VisibilityScope[],
+  ): Promise<T[]> {
+    if (!chunks || chunks.length === 0) {
+      return [];
+    }
+
+    const docCache = new Map<
+      string,
+      Awaited<ReturnType<IKnowledgeDocumentRepositoryPort['findById']>>
+    >();
+    const eligible: T[] = [];
+
+    for (const chunk of chunks) {
+      try {
+        let doc = docCache.get(chunk.documentId);
+        if (doc === undefined && !docCache.has(chunk.documentId)) {
+          doc = await this.documentRepo.findById(tenantId, chunk.documentId);
+          docCache.set(chunk.documentId, doc);
+        }
+
+        if (!doc || !doc.isEligibleForRetrieval()) {
+          continue;
+        }
+
+        const isAuthorized = this.resourcePolicy.isDocumentEligibleAsKnowledgeSource(
+          {
+            id: doc.id.value,
+            tenantId: doc.tenantId,
+            uploadedBy: doc.uploadedBy,
+            visibilityScope: doc.visibilityScope,
+            lifecycleStatus: doc.lifecycleStatus,
+            deletedAt: doc.deletedAt,
+          },
+          tenantId,
+          allowedScopes,
+        );
+        if (!isAuthorized) {
+          continue;
+        }
+
+        if (
+          doc.activeVersionId &&
+          chunk.documentVersionId &&
+          chunk.documentVersionId !== doc.activeVersionId
+        ) {
+          continue;
+        }
+
+        eligible.push(chunk);
+      } catch {
+        // Fail closed if eligibility cannot be verified
+        continue;
+      }
+    }
+
+    return eligible;
   }
 }

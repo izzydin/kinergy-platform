@@ -120,6 +120,29 @@ export class LocalStorageAdapter implements ObjectStoragePort {
     }
   }
 
+  async listKeys(tenantId: string, prefix?: string): Promise<string[]> {
+    const tenantRoot = path.join(this.rootDir, 'tenants', tenantId);
+    const keys: string[] = [];
+
+    const walk = async (dir: string): Promise<void> => {
+      const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          await walk(full);
+        } else if (entry.isFile() && !entry.name.endsWith('.meta.json')) {
+          const rel = path.relative(this.rootDir, full).replace(/\\/g, '/');
+          if (!prefix || rel.startsWith(prefix)) {
+            keys.push(rel);
+          }
+        }
+      }
+    };
+
+    await walk(tenantRoot);
+    return keys;
+  }
+
   async getMetadata(tenantId: string, key: string): Promise<StoredObjectMetadata> {
     StorageKeyUtil.assertTenantOwnsKey(tenantId, key);
     const metaFilePath = this.getMetaFilePath(key);

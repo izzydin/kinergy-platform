@@ -176,6 +176,8 @@ export class PrismaSemanticRetrievalRepository implements ISemanticRetrievalPort
         AND kd."tenant_id" = $2
         AND kc."tenant_id" = $2
         AND kd."deleted_at" IS NULL
+        AND kd."lifecycle_status" = 'ACTIVE'
+        AND (dv."id" = kd."active_version_id" OR (kd."active_version_id" IS NULL AND dv."status" = 'ACTIVE'))
     `;
 
     const params: unknown[] = [vectorLiteral, cleanTenantId];

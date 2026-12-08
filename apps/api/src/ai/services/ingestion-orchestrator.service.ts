@@ -291,6 +291,7 @@ export class IngestionOrchestratorService {
       if (this.pipeline) {
         await this.checkCancellationOrRefresh(tId, jobId, job);
 
+        const docIdForCancellation = job.documentId;
         await this.pipeline.processDocument({
           tenantId: tId,
           documentId: job.documentId,
@@ -299,8 +300,16 @@ export class IngestionOrchestratorService {
           mimeType: version.mimeType,
           buffer,
           isCancelled: async () => {
-            const refreshed = await this.jobRepo.findById(tId, jobId);
-            return refreshed?.status === IngestionStatus.CANCELLED;
+            const [refreshed, latestDoc] = await Promise.all([
+              this.jobRepo.findById(tId, jobId),
+              this.documentRepo.findById(tId, docIdForCancellation),
+            ]);
+            return (
+              refreshed?.status === IngestionStatus.CANCELLED ||
+              !latestDoc ||
+              latestDoc.isDeleted() ||
+              !latestDoc.isEligibleForRetrieval()
+            );
           },
         });
       }
@@ -346,10 +355,18 @@ export class IngestionOrchestratorService {
       job = await this.checkCancellationOrRefresh(tId, jobId, job);
       if (job.status === IngestionStatus.CANCELLED) return job;
 
-      // Final state check: Ensure document was not deleted or modified during vector indexing
+      // Final state check: Ensure document was not deleted or archived during vector indexing
       const docReady = await this.documentRepo.findById(tId, job.documentId);
-      if (!docReady || docReady.isDeleted()) {
-        throw new Error(`Referenced document '${job.documentId}' was deleted before completion.`);
+      if (!docReady || docReady.isDeleted() || !docReady.isEligibleForRetrieval()) {
+        throw new Error(
+          `Referenced document '${job.documentId}' is no longer eligible for activation (deleted or archived).`,
+        );
+      }
+
+      // Atomically promote this fully indexed version to ACTIVE for retrieval
+      if (docReady.activeVersionId !== version.id) {
+        docReady.activateVersion(version.id);
+        await this.documentRepo.save(docReady);
       }
 
       if (job.status === IngestionStatus.INDEXING) {

@@ -3,11 +3,17 @@ import { DomainEvent } from '../shared/domain-event';
 import { DocumentId } from '../value-objects/document-id.vo';
 import { DocumentChecksum } from '../value-objects/document-checksum.vo';
 import { VisibilityScope } from '../enums/visibility-scope.enum';
+import {
+  DocumentLifecycleStatus,
+  DELETION_LIFECYCLE_STATUSES,
+} from '../enums/document-lifecycle-status.enum';
+import { DocumentVersionStatus } from '../enums/document-version-status.enum';
 import { DocumentVersion, CreateDocumentVersionProps } from './document-version.entity';
 import {
   DocumentAlreadyDeletedException,
   DocumentValidationException,
   DuplicateDocumentVersionException,
+  InvalidStateTransitionException,
   UnauthorizedDocumentAccessException,
 } from '../exceptions/knowledge-document.exceptions';
 import {
@@ -40,11 +46,16 @@ export interface ReconstituteKnowledgeDocumentProps {
   tenantId: string;
   uploadedBy: string;
   visibilityScope: VisibilityScope;
+  lifecycleStatus?: DocumentLifecycleStatus;
   currentVersionId: string | null;
+  activeVersionId?: string | null;
+  legalHold?: boolean;
+  holdReason?: string | null;
   version: number;
   versions: DocumentVersion[];
   createdAt: Date;
   updatedAt: Date;
+  archivedAt?: Date | null;
   deletedAt?: Date | null;
 }
 
@@ -70,11 +81,16 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
   private readonly _tenantId: string;
   private readonly _uploadedBy: string;
   private _visibilityScope: VisibilityScope;
+  private _lifecycleStatus: DocumentLifecycleStatus;
   private _currentVersionId: string | null;
+  private _activeVersionId: string | null;
+  private _legalHold: boolean;
+  private _holdReason: string | null;
   private _version: number;
   private readonly _versions: DocumentVersion[] = [];
   private readonly _createdAt: Date;
   private _updatedAt: Date;
+  private _archivedAt: Date | null;
   private _deletedAt: Date | null;
   private _uncommittedEvents: DomainEvent[] = [];
 
@@ -85,11 +101,16 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
     tenantId: string;
     uploadedBy: string;
     visibilityScope: VisibilityScope;
+    lifecycleStatus: DocumentLifecycleStatus;
     currentVersionId: string | null;
+    activeVersionId: string | null;
+    legalHold: boolean;
+    holdReason: string | null;
     version: number;
     versions: DocumentVersion[];
     createdAt: Date;
     updatedAt: Date;
+    archivedAt: Date | null;
     deletedAt: Date | null;
   }) {
     this._id = props.id;
@@ -98,11 +119,16 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
     this._tenantId = props.tenantId;
     this._uploadedBy = props.uploadedBy;
     this._visibilityScope = props.visibilityScope;
+    this._lifecycleStatus = props.lifecycleStatus;
     this._currentVersionId = props.currentVersionId;
+    this._activeVersionId = props.activeVersionId;
+    this._legalHold = props.legalHold;
+    this._holdReason = props.holdReason;
     this._version = props.version;
     this._versions = [...props.versions];
     this._createdAt = new Date(props.createdAt.getTime());
     this._updatedAt = new Date(props.updatedAt.getTime());
+    this._archivedAt = props.archivedAt ? new Date(props.archivedAt.getTime()) : null;
     this._deletedAt = props.deletedAt ? new Date(props.deletedAt.getTime()) : null;
   }
 
@@ -131,11 +157,16 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
       tenantId: props.tenantId.trim(),
       uploadedBy: props.uploadedBy.trim(),
       visibilityScope,
+      lifecycleStatus: DocumentLifecycleStatus.ACTIVE,
       currentVersionId: null,
+      activeVersionId: null,
+      legalHold: false,
+      holdReason: null,
       version: 1,
       versions: [],
       createdAt: now,
       updatedAt: now,
+      archivedAt: null,
       deletedAt: null,
     });
 
@@ -161,6 +192,15 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
 
   public static reconstitute(props: ReconstituteKnowledgeDocumentProps): KnowledgeDocument {
     const docId = props.id instanceof DocumentId ? props.id : DocumentId.create(props.id);
+    const deletedAt = props.deletedAt ?? null;
+    const archivedAt = props.archivedAt ?? null;
+    const lifecycleStatus =
+      props.lifecycleStatus ??
+      (deletedAt
+        ? DocumentLifecycleStatus.DELETION_PENDING
+        : archivedAt
+          ? DocumentLifecycleStatus.ARCHIVED
+          : DocumentLifecycleStatus.ACTIVE);
 
     return new KnowledgeDocument({
       id: docId,
@@ -169,12 +209,17 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
       tenantId: props.tenantId,
       uploadedBy: props.uploadedBy,
       visibilityScope: props.visibilityScope,
+      lifecycleStatus,
       currentVersionId: props.currentVersionId,
+      activeVersionId: props.activeVersionId ?? null,
+      legalHold: props.legalHold ?? false,
+      holdReason: props.holdReason ?? null,
       version: props.version,
       versions: props.versions,
       createdAt: props.createdAt,
       updatedAt: props.updatedAt,
-      deletedAt: props.deletedAt ?? null,
+      archivedAt,
+      deletedAt,
     });
   }
 
@@ -208,8 +253,24 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
     return this._visibilityScope;
   }
 
+  public get lifecycleStatus(): DocumentLifecycleStatus {
+    return this._lifecycleStatus;
+  }
+
   public get currentVersionId(): string | null {
     return this._currentVersionId;
+  }
+
+  public get activeVersionId(): string | null {
+    return this._activeVersionId;
+  }
+
+  public get legalHold(): boolean {
+    return this._legalHold;
+  }
+
+  public get holdReason(): string | null {
+    return this._holdReason;
   }
 
   public get createdAt(): Date {
@@ -220,12 +281,24 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
     return new Date(this._updatedAt.getTime());
   }
 
+  public get archivedAt(): Date | null {
+    return this._archivedAt ? new Date(this._archivedAt.getTime()) : null;
+  }
+
   public get deletedAt(): Date | null {
     return this._deletedAt ? new Date(this._deletedAt.getTime()) : null;
   }
 
   public isDeleted(): boolean {
-    return this._deletedAt !== null;
+    return this._deletedAt !== null || DELETION_LIFECYCLE_STATUSES.has(this._lifecycleStatus);
+  }
+
+  public isArchived(): boolean {
+    return this._lifecycleStatus === DocumentLifecycleStatus.ARCHIVED;
+  }
+
+  public isEligibleForRetrieval(): boolean {
+    return this._lifecycleStatus === DocumentLifecycleStatus.ACTIVE && this._deletedAt === null;
   }
 
   // --- Domain Behaviors ---
@@ -254,6 +327,7 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
       id: props.id,
       documentId: this._id.value,
       versionNumber: nextVersionNumber,
+      status: DocumentVersionStatus.PENDING,
       originalFileName: props.originalFileName,
       mimeType: props.mimeType,
       fileSize: props.fileSize,
@@ -319,7 +393,167 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
   }
 
   /**
-   * Soft-deletes the document aggregate, preserving immutable version history.
+   * Atomically promotes a fully processed and indexed version to ACTIVE for retrieval,
+   * deactivating any previously active version.
+   * Deletion and archival always take precedence: cannot activate a version on a non-ACTIVE document.
+   */
+  public activateVersion(versionId: string): DocumentVersion {
+    if (this.isDeleted()) {
+      throw new InvalidStateTransitionException(
+        this._lifecycleStatus,
+        'ACTIVE_VERSION',
+        'Cannot activate a version on a deleted or deletion-pending document.',
+      );
+    }
+    if (this._lifecycleStatus !== DocumentLifecycleStatus.ACTIVE) {
+      throw new InvalidStateTransitionException(
+        this._lifecycleStatus,
+        'ACTIVE_VERSION',
+        'Cannot activate a version on a non-ACTIVE (e.g. ARCHIVED) document.',
+      );
+    }
+
+    const targetIdx = this._versions.findIndex((v) => v.id === versionId);
+    if (targetIdx === -1) {
+      throw new DocumentValidationException(
+        `Document version '${versionId}' does not belong to document '${this._id.value}'.`,
+      );
+    }
+
+    const targetVersion = this._versions[targetIdx]!;
+    if (targetVersion.status === DocumentVersionStatus.DELETED) {
+      throw new InvalidStateTransitionException(
+        DocumentVersionStatus.DELETED,
+        DocumentVersionStatus.ACTIVE,
+        'Deleted versions cannot be activated.',
+      );
+    }
+
+    for (let i = 0; i < this._versions.length; i++) {
+      const ver = this._versions[i]!;
+      if (ver.id === versionId) {
+        this._versions[i] = ver.withStatus(DocumentVersionStatus.ACTIVE);
+      } else if (ver.status === DocumentVersionStatus.ACTIVE) {
+        this._versions[i] = ver.withStatus(DocumentVersionStatus.INACTIVE);
+      }
+    }
+
+    this._activeVersionId = versionId;
+    this._version += 1;
+    this._updatedAt = new Date();
+    return this._versions[targetIdx]!;
+  }
+
+  /**
+   * Deactivates a specific version so it is no longer eligible for retrieval.
+   */
+  public deactivateVersion(versionId: string): void {
+    const targetIdx = this._versions.findIndex((v) => v.id === versionId);
+    if (targetIdx === -1) {
+      throw new DocumentValidationException(
+        `Document version '${versionId}' does not belong to document '${this._id.value}'.`,
+      );
+    }
+
+    const target = this._versions[targetIdx]!;
+    if (target.status === DocumentVersionStatus.DELETED) {
+      return;
+    }
+
+    this._versions[targetIdx] = target.withStatus(DocumentVersionStatus.INACTIVE);
+    if (this._activeVersionId === versionId) {
+      this._activeVersionId = null;
+    }
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Marks a non-active version as DELETED.
+   */
+  public deleteVersion(versionId: string): void {
+    const targetIdx = this._versions.findIndex((v) => v.id === versionId);
+    if (targetIdx === -1) {
+      throw new DocumentValidationException(
+        `Document version '${versionId}' does not belong to document '${this._id.value}'.`,
+      );
+    }
+
+    const target = this._versions[targetIdx]!;
+    if (target.status === DocumentVersionStatus.ACTIVE || this._activeVersionId === versionId) {
+      throw new InvalidStateTransitionException(
+        DocumentVersionStatus.ACTIVE,
+        DocumentVersionStatus.DELETED,
+        'Cannot delete the active retrieval version directly; deactivate or delete the document instead.',
+      );
+    }
+
+    this._versions[targetIdx] = target.withStatus(DocumentVersionStatus.DELETED);
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Transitions an ACTIVE document to ARCHIVED (read-only, excluded from ordinary retrieval).
+   */
+  public archive(archivedBy: string): void {
+    this.assertNotDeleted();
+    if (this._lifecycleStatus === DocumentLifecycleStatus.ARCHIVED) {
+      throw new InvalidStateTransitionException(
+        DocumentLifecycleStatus.ARCHIVED,
+        DocumentLifecycleStatus.ARCHIVED,
+        'Document is already archived.',
+      );
+    }
+    if (!archivedBy || archivedBy.trim() === '') {
+      throw new DocumentValidationException('Actor identity is required to archive a document.');
+    }
+
+    this._lifecycleStatus = DocumentLifecycleStatus.ARCHIVED;
+    this._archivedAt = new Date();
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Transitions an ARCHIVED document back to ACTIVE.
+   */
+  public unarchive(actorId: string): void {
+    this.assertNotDeleted();
+    if (this._lifecycleStatus !== DocumentLifecycleStatus.ARCHIVED) {
+      throw new InvalidStateTransitionException(
+        this._lifecycleStatus,
+        DocumentLifecycleStatus.ACTIVE,
+        'Only ARCHIVED documents can be unarchived.',
+      );
+    }
+    if (!actorId || actorId.trim() === '') {
+      throw new DocumentValidationException('Actor identity is required to unarchive a document.');
+    }
+
+    this._lifecycleStatus = DocumentLifecycleStatus.ACTIVE;
+    this._archivedAt = null;
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Places or releases a legal/operational hold on this document.
+   * Placing a hold on a non-ACTIVE document never restores retrieval eligibility.
+   */
+  public setLegalHold(held: boolean, reason?: string | null): void {
+    if (this._lifecycleStatus === DocumentLifecycleStatus.DELETED) {
+      throw new DocumentAlreadyDeletedException(this._id.value);
+    }
+    this._legalHold = held;
+    this._holdReason = held ? reason?.trim() || 'Legal or operational hold active' : null;
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Soft-deletes the document aggregate (transitions to DELETION_PENDING),
+   * immediately disabling retrieval while preserving immutable version history for grace-window restore.
    */
   public softDelete(deletedBy: string): void {
     if (this.isDeleted()) {
@@ -331,6 +565,7 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
       );
     }
 
+    this._lifecycleStatus = DocumentLifecycleStatus.DELETION_PENDING;
     this._deletedAt = new Date();
     this._version += 1;
     this._updatedAt = new Date();
@@ -345,14 +580,23 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
   }
 
   /**
-   * Restores a previously soft-deleted document.
+   * Restores a DELETION_PENDING document back to ACTIVE.
+   * Documents in DELETION_IN_PROGRESS, DELETION_FAILED, or DELETED cannot be restored.
    */
   public restore(): void {
-    if (!this.isDeleted()) {
-      throw new DocumentValidationException(`Document '${this._id.value}' is not deleted.`);
+    if (this._lifecycleStatus !== DocumentLifecycleStatus.DELETION_PENDING) {
+      throw new InvalidStateTransitionException(
+        this._lifecycleStatus,
+        DocumentLifecycleStatus.ACTIVE,
+        this._lifecycleStatus === DocumentLifecycleStatus.DELETED
+          ? 'Permanently deleted documents cannot be reactivated.'
+          : 'Only DELETION_PENDING documents can be restored.',
+      );
     }
 
+    this._lifecycleStatus = DocumentLifecycleStatus.ACTIVE;
     this._deletedAt = null;
+    this._archivedAt = null;
     this._version += 1;
     this._updatedAt = new Date();
 
@@ -361,6 +605,64 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
         documentId: this._id.value,
       }),
     );
+  }
+
+  /**
+   * Transitions DELETION_PENDING or DELETION_FAILED to DELETION_IN_PROGRESS.
+   */
+  public startDeletion(): void {
+    if (
+      this._lifecycleStatus !== DocumentLifecycleStatus.DELETION_PENDING &&
+      this._lifecycleStatus !== DocumentLifecycleStatus.DELETION_FAILED
+    ) {
+      throw new InvalidStateTransitionException(
+        this._lifecycleStatus,
+        DocumentLifecycleStatus.DELETION_IN_PROGRESS,
+        'Physical deletion can only start from DELETION_PENDING or DELETION_FAILED.',
+      );
+    }
+
+    this._lifecycleStatus = DocumentLifecycleStatus.DELETION_IN_PROGRESS;
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Transitions DELETION_IN_PROGRESS to DELETION_FAILED without restoring retrieval eligibility.
+   */
+  public failDeletion(): void {
+    if (this._lifecycleStatus !== DocumentLifecycleStatus.DELETION_IN_PROGRESS) {
+      throw new InvalidStateTransitionException(
+        this._lifecycleStatus,
+        DocumentLifecycleStatus.DELETION_FAILED,
+        'Only DELETION_IN_PROGRESS can transition to DELETION_FAILED.',
+      );
+    }
+
+    this._lifecycleStatus = DocumentLifecycleStatus.DELETION_FAILED;
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Transitions DELETION_IN_PROGRESS to terminal DELETED state.
+   */
+  public completeDeletion(): void {
+    if (this._lifecycleStatus !== DocumentLifecycleStatus.DELETION_IN_PROGRESS) {
+      throw new InvalidStateTransitionException(
+        this._lifecycleStatus,
+        DocumentLifecycleStatus.DELETED,
+        'Only DELETION_IN_PROGRESS can transition to DELETED.',
+      );
+    }
+
+    this._lifecycleStatus = DocumentLifecycleStatus.DELETED;
+    this._activeVersionId = null;
+    for (let i = 0; i < this._versions.length; i++) {
+      this._versions[i] = this._versions[i]!.withStatus(DocumentVersionStatus.DELETED);
+    }
+    this._version += 1;
+    this._updatedAt = new Date();
   }
 
   // --- Version Queries ---
@@ -378,6 +680,13 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
       return this._versions.length > 0 ? this._versions[this._versions.length - 1] : undefined;
     }
     return this._versions.find((v) => v.id === this._currentVersionId);
+  }
+
+  public getActiveVersion(): DocumentVersion | undefined {
+    if (!this._activeVersionId) {
+      return this._versions.find((v) => v.status === DocumentVersionStatus.ACTIVE);
+    }
+    return this._versions.find((v) => v.id === this._activeVersionId);
   }
 
   public getAllVersions(): ReadonlyArray<DocumentVersion> {

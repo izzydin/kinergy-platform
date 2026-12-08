@@ -148,6 +148,8 @@ export class PrismaLexicalRetrievalRepository implements ILexicalRetrievalPort {
       WHERE kc."tenant_id" = $2
         AND kd."tenant_id" = $2
         AND kd."deleted_at" IS NULL
+        AND kd."lifecycle_status" = 'ACTIVE'
+        AND (dv."id" = kd."active_version_id" OR (kd."active_version_id" IS NULL AND dv."status" = 'ACTIVE'))
         AND (
           kc."tsv" @@ websearch_to_tsquery(CASE WHEN kc."language" = 'en' THEN 'english'::regconfig ELSE 'spanish'::regconfig END, $1)
           OR to_tsvector(CASE WHEN kc."language" = 'en' THEN 'english'::regconfig ELSE 'spanish'::regconfig END, kd."title") @@ websearch_to_tsquery(CASE WHEN kc."language" = 'en' THEN 'english'::regconfig ELSE 'spanish'::regconfig END, $1)

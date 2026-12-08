@@ -85,7 +85,11 @@ import {
   VECTOR_CLEANUP_SERVICE,
   RETRIEVAL_SECURITY_POLICY_SERVICE,
   INGESTION_OBSERVABILITY_SERVICE,
+  DELETION_ORCHESTRATION_SERVICE,
+  DELETION_RECONCILIATION_SERVICE,
 } from '../ai.tokens';
+import { DeletionOrchestrationService } from '../services/deletion-orchestration.service';
+import { DeletionReconciliationService } from '../services/deletion-reconciliation.service';
 import { VectorCleanupService } from '../services/indexing/vector-cleanup.service';
 import { SecureDocumentUploadService } from '../services/secure-document-upload.service';
 import { RetrievalSecurityPolicyService } from '../services/retrieval/retrieval-security-policy.service';
@@ -182,6 +186,12 @@ export class AiDocumentController {
     @Optional()
     @Inject(SECURITY_AUDIT_SERVICE)
     private readonly auditService?: SecurityAuditService,
+    @Optional()
+    @Inject(DELETION_ORCHESTRATION_SERVICE)
+    private readonly deletionOrchestrator?: DeletionOrchestrationService,
+    @Optional()
+    @Inject(DELETION_RECONCILIATION_SERVICE)
+    private readonly deletionReconciler?: DeletionReconciliationService,
   ) {}
 
   /**
@@ -509,6 +519,60 @@ export class AiDocumentController {
    * 3. GET /api/v1/ai/knowledge/documents/:id
    * Retrieve single document metadata with version summary.
    */
+  @Get('deletion-metrics')
+  @RequirePermissions(PERMISSIONS.AI.DOCUMENTS_MANAGE)
+  @ApiOperation({ summary: 'Get safe operational metrics for document deletion workflows' })
+  async getDeletionMetrics(@CurrentUser() user: AuthenticatedUserPayload | null) {
+    const { tenantId } = this.extractAuthContext(user);
+    if (!this.deletionReconciler) {
+      return {
+        tenantId,
+        pendingCount: 0,
+        retryPendingCount: 0,
+        failedCount: 0,
+        manualInterventionCount: 0,
+        completedCount: 0,
+        oldestPendingAt: null,
+        totalRetryAttempts: 0,
+      };
+    }
+    return this.deletionReconciler.getOperationalMetrics(tenantId);
+  }
+
+  @Post('deletions/:operationId/retry')
+  @RequirePermissions(PERMISSIONS.AI.DOCUMENTS_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Retry a failed or stalled document deletion operation' })
+  async retryDeletionOperation(
+    @Param('operationId') operationId: string,
+    @CurrentUser() user: AuthenticatedUserPayload | null,
+  ) {
+    if (!this.deletionReconciler) {
+      throw new NotFoundException('Deletion reconciliation service is not configured.');
+    }
+    const job = await this.deletionReconciler.adminRetryDeletion(operationId, user);
+    return {
+      operationId: job.id,
+      documentId: job.documentId,
+      status: job.status,
+      attemptCount: job.attemptCount,
+      completedSteps: job.getCompletedSteps(),
+      pendingSteps: job.getPendingSteps(),
+    };
+  }
+
+  @Post('deletions/reconcile')
+  @RequirePermissions(PERMISSIONS.AI.DOCUMENTS_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reconcile incomplete deletions and orphaned artifacts for tenant' })
+  async reconcileTenantDeletions(@CurrentUser() user: AuthenticatedUserPayload | null) {
+    const { tenantId } = this.extractAuthContext(user);
+    if (!this.deletionReconciler) {
+      throw new NotFoundException('Deletion reconciliation service is not configured.');
+    }
+    return this.deletionReconciler.reconcileTenantDeletions(tenantId);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get document details and version history' })
   @ApiParam({ name: 'id', description: 'Logical Knowledge Document ID' })
@@ -693,6 +757,11 @@ export class AiDocumentController {
     @Param('id') documentId: string,
     @CurrentUser() user: AuthenticatedUserPayload | null,
   ): Promise<void> {
+    if (this.deletionOrchestrator) {
+      await this.deletionOrchestrator.requestDeletion(documentId, user);
+      return;
+    }
+
     const { tenantId, userId } = this.extractAuthContext(user);
 
     const doc = await this.documentRepo.findById(tenantId, documentId);
@@ -714,6 +783,22 @@ export class AiDocumentController {
     try {
       doc.softDelete(userId);
       await this.documentRepo.save(doc);
+
+      // Cancel any active in-flight ingestion jobs so workers abort cooperatively
+      if (typeof this.ingestionJobRepo?.findByDocumentId === 'function') {
+        const docJobs = await this.ingestionJobRepo.findByDocumentId(tenantId, documentId);
+        for (const job of docJobs) {
+          if (
+            job.status === IngestionStatus.UPLOADED ||
+            job.status === IngestionStatus.VALIDATING ||
+            job.status === IngestionStatus.PROCESSING ||
+            job.status === IngestionStatus.INDEXING
+          ) {
+            job.cancel(`Document '${documentId}' was soft-deleted by '${userId}'.`);
+            await this.ingestionJobRepo.save(job);
+          }
+        }
+      }
 
       // AI-05.6: Purge vectors and cancel active indexing jobs for deleted document
       if (this.cleanupService) {
