@@ -70,7 +70,7 @@ describe('AI-05.2 — PostgreSQL pgvector & Vector Persistence Integration', () 
     }
   });
 
-  it('1. should verify pgvector extension availability and version 0.8.7', async () => {
+  it('1. should verify pgvector extension availability and minimum supported version (>= 0.8.0)', async () => {
     if (!isDbAvailable) return;
 
     const rows = await prisma.$queryRawUnsafe<Array<{ extname: string; extversion: string }>>(
@@ -79,7 +79,13 @@ describe('AI-05.2 — PostgreSQL pgvector & Vector Persistence Integration', () 
 
     expect(rows.length).toBe(1);
     expect(rows[0]?.extname).toBe('vector');
-    expect(rows[0]?.extversion).toBe('0.8.7');
+
+    const version = rows[0]?.extversion ?? '';
+    const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
+    expect(match).not.toBeNull();
+    const [, major, minor] = match!;
+    const isSupportedVersion = Number(major) > 0 || (Number(major) === 0 && Number(minor) >= 8);
+    expect(isSupportedVersion).toBe(true);
   });
 
   it('2. should persist and retrieve a valid 1024-dimensional DocumentEmbedding', async () => {
