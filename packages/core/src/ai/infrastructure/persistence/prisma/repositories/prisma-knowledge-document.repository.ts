@@ -82,6 +82,16 @@ export class PrismaKnowledgeDocumentRepository implements IKnowledgeDocumentRepo
             description: document.description,
             uploadedBy: document.uploadedBy,
             visibilityScope: document.visibilityScope,
+            category: PrismaKnowledgeDocumentMapper.toPrismaCategory(document.category),
+            dataClassification: PrismaKnowledgeDocumentMapper.toPrismaDataClassification(
+              document.dataClassification,
+            ),
+            approvalStatus: PrismaKnowledgeDocumentMapper.toPrismaApprovalStatus(
+              document.approvalStatus,
+            ),
+            quarantineReason: document.quarantineReason,
+            reviewedBy: document.reviewedBy,
+            reviewedAt: document.reviewedAt,
             lifecycleStatus: PrismaKnowledgeDocumentMapper.toPrismaLifecycleStatus(
               document.lifecycleStatus,
             ),
@@ -99,6 +109,16 @@ export class PrismaKnowledgeDocumentRepository implements IKnowledgeDocumentRepo
             title: document.title,
             description: document.description,
             visibilityScope: document.visibilityScope,
+            category: PrismaKnowledgeDocumentMapper.toPrismaCategory(document.category),
+            dataClassification: PrismaKnowledgeDocumentMapper.toPrismaDataClassification(
+              document.dataClassification,
+            ),
+            approvalStatus: PrismaKnowledgeDocumentMapper.toPrismaApprovalStatus(
+              document.approvalStatus,
+            ),
+            quarantineReason: document.quarantineReason,
+            reviewedBy: document.reviewedBy,
+            reviewedAt: document.reviewedAt,
             lifecycleStatus: PrismaKnowledgeDocumentMapper.toPrismaLifecycleStatus(
               document.lifecycleStatus,
             ),

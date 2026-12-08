@@ -3,6 +3,9 @@ import { DomainEvent } from '../shared/domain-event';
 import { DocumentId } from '../value-objects/document-id.vo';
 import { DocumentChecksum } from '../value-objects/document-checksum.vo';
 import { VisibilityScope } from '../enums/visibility-scope.enum';
+import { InitialKnowledgeCategory } from '../enums/initial-knowledge-category.enum';
+import { DataClassification } from '../enums/data-classification.enum';
+import { KnowledgeApprovalStatus } from '../enums/knowledge-approval-status.enum';
 import {
   DocumentLifecycleStatus,
   DELETION_LIFECYCLE_STATUSES,
@@ -31,6 +34,9 @@ export interface CreateKnowledgeDocumentProps {
   tenantId: string;
   uploadedBy: string;
   visibilityScope?: VisibilityScope;
+  category?: InitialKnowledgeCategory;
+  dataClassification?: DataClassification;
+  approvalStatus?: KnowledgeApprovalStatus;
   initialVersion?: Omit<
     CreateDocumentVersionProps,
     'documentId' | 'versionNumber' | 'uploadedBy'
@@ -46,6 +52,12 @@ export interface ReconstituteKnowledgeDocumentProps {
   tenantId: string;
   uploadedBy: string;
   visibilityScope: VisibilityScope;
+  category?: InitialKnowledgeCategory;
+  dataClassification?: DataClassification;
+  approvalStatus?: KnowledgeApprovalStatus;
+  quarantineReason?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: Date | null;
   lifecycleStatus?: DocumentLifecycleStatus;
   currentVersionId: string | null;
   activeVersionId?: string | null;
@@ -81,6 +93,12 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
   private readonly _tenantId: string;
   private readonly _uploadedBy: string;
   private _visibilityScope: VisibilityScope;
+  private _category: InitialKnowledgeCategory;
+  private _dataClassification: DataClassification;
+  private _approvalStatus: KnowledgeApprovalStatus;
+  private _quarantineReason: string | null;
+  private _reviewedBy: string | null;
+  private _reviewedAt: Date | null;
   private _lifecycleStatus: DocumentLifecycleStatus;
   private _currentVersionId: string | null;
   private _activeVersionId: string | null;
@@ -101,6 +119,12 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
     tenantId: string;
     uploadedBy: string;
     visibilityScope: VisibilityScope;
+    category: InitialKnowledgeCategory;
+    dataClassification: DataClassification;
+    approvalStatus: KnowledgeApprovalStatus;
+    quarantineReason: string | null;
+    reviewedBy: string | null;
+    reviewedAt: Date | null;
     lifecycleStatus: DocumentLifecycleStatus;
     currentVersionId: string | null;
     activeVersionId: string | null;
@@ -119,6 +143,12 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
     this._tenantId = props.tenantId;
     this._uploadedBy = props.uploadedBy;
     this._visibilityScope = props.visibilityScope;
+    this._category = props.category;
+    this._dataClassification = props.dataClassification;
+    this._approvalStatus = props.approvalStatus;
+    this._quarantineReason = props.quarantineReason;
+    this._reviewedBy = props.reviewedBy;
+    this._reviewedAt = props.reviewedAt ? new Date(props.reviewedAt.getTime()) : null;
     this._lifecycleStatus = props.lifecycleStatus;
     this._currentVersionId = props.currentVersionId;
     this._activeVersionId = props.activeVersionId;
@@ -149,6 +179,9 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
 
     const now = new Date();
     const visibilityScope = props.visibilityScope ?? VisibilityScope.ALL_STAFF;
+    const category = props.category ?? InitialKnowledgeCategory.BUSINESS_PROCEDURES;
+    const dataClassification = props.dataClassification ?? DataClassification.INTERNAL;
+    const approvalStatus = props.approvalStatus ?? KnowledgeApprovalStatus.APPROVED_FOR_RAG;
 
     const doc = new KnowledgeDocument({
       id: docId,
@@ -157,6 +190,12 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
       tenantId: props.tenantId.trim(),
       uploadedBy: props.uploadedBy.trim(),
       visibilityScope,
+      category,
+      dataClassification,
+      approvalStatus,
+      quarantineReason: null,
+      reviewedBy: null,
+      reviewedAt: null,
       lifecycleStatus: DocumentLifecycleStatus.ACTIVE,
       currentVersionId: null,
       activeVersionId: null,
@@ -209,6 +248,12 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
       tenantId: props.tenantId,
       uploadedBy: props.uploadedBy,
       visibilityScope: props.visibilityScope,
+      category: props.category ?? InitialKnowledgeCategory.BUSINESS_PROCEDURES,
+      dataClassification: props.dataClassification ?? DataClassification.INTERNAL,
+      approvalStatus: props.approvalStatus ?? KnowledgeApprovalStatus.APPROVED_FOR_RAG,
+      quarantineReason: props.quarantineReason ?? null,
+      reviewedBy: props.reviewedBy ?? null,
+      reviewedAt: props.reviewedAt ?? null,
       lifecycleStatus,
       currentVersionId: props.currentVersionId,
       activeVersionId: props.activeVersionId ?? null,
@@ -251,6 +296,30 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
 
   public get visibilityScope(): VisibilityScope {
     return this._visibilityScope;
+  }
+
+  public get category(): InitialKnowledgeCategory {
+    return this._category;
+  }
+
+  public get dataClassification(): DataClassification {
+    return this._dataClassification;
+  }
+
+  public get approvalStatus(): KnowledgeApprovalStatus {
+    return this._approvalStatus;
+  }
+
+  public get quarantineReason(): string | null {
+    return this._quarantineReason;
+  }
+
+  public get reviewedBy(): string | null {
+    return this._reviewedBy;
+  }
+
+  public get reviewedAt(): Date | null {
+    return this._reviewedAt ? new Date(this._reviewedAt.getTime()) : null;
   }
 
   public get lifecycleStatus(): DocumentLifecycleStatus {
@@ -298,7 +367,71 @@ export class KnowledgeDocument implements AggregateRoot<DocumentId> {
   }
 
   public isEligibleForRetrieval(): boolean {
-    return this._lifecycleStatus === DocumentLifecycleStatus.ACTIVE && this._deletedAt === null;
+    return (
+      this._lifecycleStatus === DocumentLifecycleStatus.ACTIVE &&
+      this._deletedAt === null &&
+      this._approvalStatus === KnowledgeApprovalStatus.APPROVED_FOR_RAG
+    );
+  }
+
+  public isQuarantined(): boolean {
+    return this._approvalStatus === KnowledgeApprovalStatus.QUARANTINED;
+  }
+
+  public quarantine(reason: string): void {
+    this.assertNotDeleted();
+    this._approvalStatus = KnowledgeApprovalStatus.QUARANTINED;
+    this._quarantineReason = reason.slice(0, 255);
+    this._activeVersionId = null;
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  public markPendingReview(reason?: string | null): void {
+    this.assertNotDeleted();
+    this._approvalStatus = KnowledgeApprovalStatus.PENDING_REVIEW;
+    this._quarantineReason = reason ? reason.slice(0, 255) : null;
+    this._activeVersionId = null;
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  public approveForRag(reviewerId?: string | null): void {
+    this.assertNotDeleted();
+    this._approvalStatus = KnowledgeApprovalStatus.APPROVED_FOR_RAG;
+    this._quarantineReason = null;
+    if (reviewerId) {
+      this._reviewedBy = reviewerId;
+      this._reviewedAt = new Date();
+    }
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  public rejectForRag(reviewerId: string, reason: string): void {
+    this.assertNotDeleted();
+    this._approvalStatus = KnowledgeApprovalStatus.REJECTED;
+    this._quarantineReason = reason.slice(0, 255);
+    this._reviewedBy = reviewerId;
+    this._reviewedAt = new Date();
+    this._activeVersionId = null;
+    this._version += 1;
+    this._updatedAt = new Date();
+  }
+
+  public updateScopeMetadata(
+    category?: InitialKnowledgeCategory,
+    dataClassification?: DataClassification,
+  ): void {
+    this.assertNotDeleted();
+    if (category !== undefined) {
+      this._category = category;
+    }
+    if (dataClassification !== undefined) {
+      this._dataClassification = dataClassification;
+    }
+    this._version += 1;
+    this._updatedAt = new Date();
   }
 
   // --- Domain Behaviors ---

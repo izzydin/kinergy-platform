@@ -848,6 +848,30 @@ enum VisibilityScope {
   MANAGEMENT
 }
 
+enum InitialKnowledgeCategory {
+  BUSINESS_PROCEDURES
+  INTERNAL_PLATFORM_DOCUMENTATION
+  OPERATIONAL_GUIDES
+  ADMINISTRATIVE_PROCEDURES
+  GENERAL_SERVICE_DESCRIPTIONS
+  ORGANIZATIONAL_DOCUMENTATION
+}
+
+enum DataClassification {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  RESTRICTED
+}
+
+enum KnowledgeApprovalStatus {
+  PENDING_CLASSIFICATION
+  PENDING_REVIEW
+  APPROVED_FOR_RAG
+  REJECTED
+  QUARANTINED
+}
+
 enum DocumentLifecycleStatus {
   ACTIVE
   ARCHIVED
@@ -880,8 +904,14 @@ model KnowledgeDocument {
   title            String                  @map("title") @db.VarChar(255)
   description      String?                 @map("description") @db.Text
   uploadedBy       String                  @map("uploaded_by")
-  visibilityScope  VisibilityScope         @default(ALL_STAFF) @map("visibility_scope")
-  lifecycleStatus  DocumentLifecycleStatus @default(ACTIVE) @map("lifecycle_status")
+  visibilityScope    VisibilityScope          @default(ALL_STAFF) @map("visibility_scope")
+  category           InitialKnowledgeCategory @default(BUSINESS_PROCEDURES) @map("category")
+  dataClassification DataClassification       @default(INTERNAL) @map("data_classification")
+  approvalStatus     KnowledgeApprovalStatus  @default(APPROVED_FOR_RAG) @map("approval_status")
+  quarantineReason   String?                  @map("quarantine_reason") @db.VarChar(255)
+  reviewedBy         String?                  @map("reviewed_by")
+  reviewedAt         DateTime?                @map("reviewed_at")
+  lifecycleStatus    DocumentLifecycleStatus  @default(ACTIVE) @map("lifecycle_status")
   currentVersionId String?                 @map("current_version_id")
   activeVersionId  String?                 @map("active_version_id")
   legalHold        Boolean                 @default(false) @map("legal_hold")
@@ -902,6 +932,7 @@ model KnowledgeDocument {
   @@index([tenantId])
   @@index([tenantId, visibilityScope])
   @@index([tenantId, lifecycleStatus])
+  @@index([tenantId, approvalStatus])
   @@index([tenantId, deletedAt])
   @@index([createdAt])
   @@map("knowledge_documents")

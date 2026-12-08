@@ -11,7 +11,12 @@ import {
   IsDateString,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
-import { VisibilityScope, IngestionStatus } from '@kinergy-platform/core';
+import {
+  VisibilityScope,
+  IngestionStatus,
+  InitialKnowledgeCategory,
+  DataClassification,
+} from '@kinergy-platform/core';
 
 export class UploadDocumentRequestDto {
   @ApiPropertyOptional({
@@ -50,6 +55,24 @@ export class UploadDocumentRequestDto {
   @IsString()
   @MaxLength(10)
   language?: string;
+
+  @ApiPropertyOptional({
+    description: 'Approved initial-release knowledge category',
+    enum: InitialKnowledgeCategory,
+    default: InitialKnowledgeCategory.BUSINESS_PROCEDURES,
+  })
+  @IsOptional()
+  @IsEnum(InitialKnowledgeCategory)
+  category?: InitialKnowledgeCategory;
+
+  @ApiPropertyOptional({
+    description: 'Data classification level (only PUBLIC or INTERNAL permitted in initial release)',
+    enum: DataClassification,
+    default: DataClassification.INTERNAL,
+  })
+  @IsOptional()
+  @IsEnum(DataClassification)
+  dataClassification?: DataClassification;
 }
 
 export class UpdateDocumentMetadataRequestDto {
@@ -78,6 +101,39 @@ export class UpdateDocumentMetadataRequestDto {
   @IsOptional()
   @IsEnum(VisibilityScope)
   visibilityScope?: VisibilityScope;
+
+  @ApiPropertyOptional({
+    enum: InitialKnowledgeCategory,
+    description: 'Updated knowledge category (must be an approved initial category)',
+  })
+  @IsOptional()
+  @IsEnum(InitialKnowledgeCategory)
+  category?: InitialKnowledgeCategory;
+
+  @ApiPropertyOptional({
+    enum: DataClassification,
+    description: 'Updated data classification level',
+  })
+  @IsOptional()
+  @IsEnum(DataClassification)
+  dataClassification?: DataClassification;
+}
+
+export class ScopeReviewRequestDto {
+  @ApiProperty({
+    description: 'Reviewer decision for quarantined or pending-review document',
+    enum: ['APPROVE', 'REJECT'],
+  })
+  @IsEnum(['APPROVE', 'REJECT'])
+  decision!: 'APPROVE' | 'REJECT';
+
+  @ApiPropertyOptional({
+    description: 'Optional justification note (must not contain sensitive document contents)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  reason?: string;
 }
 
 export class ListDocumentsQueryDto {

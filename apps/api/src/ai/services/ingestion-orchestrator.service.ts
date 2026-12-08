@@ -10,6 +10,8 @@ import {
   IIngestionJobRepositoryPort,
   IngestionJob,
   IngestionStatus,
+  DocumentLifecycleStatus,
+  KnowledgeApprovalStatus,
   IDocumentIndexingPort,
   DOCUMENT_INDEXING_PORT,
   UnauthorizedDocumentAccessException,
@@ -27,6 +29,7 @@ import {
 import { IngestionRetryPolicy, IngestionErrorCode } from './ingestion-retry.policy';
 import { DocumentProcessingPipelineService } from './document-processing-pipeline.service';
 import { DocumentContentValidatorService } from './document-content-validator.service';
+import { SensitiveContentDetectorService } from './sensitive-content-detector.service';
 import {
   IMalwareScannerPort,
   MALWARE_SCANNER_PORT,
@@ -65,6 +68,8 @@ export class IngestionOrchestratorService {
     @Optional()
     @Inject(SECURITY_AUDIT_SERVICE)
     private readonly auditService?: SecurityAuditService,
+    @Optional()
+    private readonly sensitiveContentDetector?: SensitiveContentDetectorService,
   ) {}
 
   /**
@@ -308,10 +313,38 @@ export class IngestionOrchestratorService {
               refreshed?.status === IngestionStatus.CANCELLED ||
               !latestDoc ||
               latestDoc.isDeleted() ||
-              !latestDoc.isEligibleForRetrieval()
+              latestDoc.lifecycleStatus !== DocumentLifecycleStatus.ACTIVE ||
+              latestDoc.approvalStatus === KnowledgeApprovalStatus.QUARANTINED ||
+              latestDoc.approvalStatus === KnowledgeApprovalStatus.REJECTED
+            );
+          },
+          screenExtractedContent: async (extractedText: string) => {
+            await this.screenAndPersistApproval(
+              tId,
+              docIdForCancellation,
+              version.originalFileName,
+              extractedText,
+              CorrelationContext.current()?.correlationId ?? randomUUID(),
             );
           },
         });
+      } else if (refreshedDoc.approvalStatus === KnowledgeApprovalStatus.PENDING_CLASSIFICATION) {
+        // When DocumentProcessingPipelineService is omitted (e.g. isolated orchestrator test harnesses),
+        // still enforce category/classification & metadata screening before allowing retrieval readiness.
+        const detector = this.sensitiveContentDetector ?? new SensitiveContentDetectorService();
+        const scopeCheck = detector.validateCategoryAndClassification(
+          refreshedDoc.category,
+          refreshedDoc.dataClassification,
+        );
+        if (!scopeCheck.valid) {
+          refreshedDoc.quarantine(scopeCheck.reasonCode!);
+          await this.documentRepo.save(refreshedDoc);
+          throw new DocumentSecurityRiskException(
+            `Document quarantined by scope policy: ${scopeCheck.reasonCode}`,
+          );
+        }
+        refreshedDoc.approveForRag(null);
+        await this.documentRepo.save(refreshedDoc);
       }
 
       // =========================================================================
@@ -585,5 +618,116 @@ export class IngestionOrchestratorService {
 
     job.cancel(reason);
     return await this.jobRepo.save(job);
+  }
+
+  /**
+   * Screens extracted text before chunking/embedding persistence (AI-10.9-04).
+   * Fails closed on prohibited content, mixed operational+clinical content, ambiguity, or errors.
+   */
+  private async screenAndPersistApproval(
+    tenantId: string,
+    documentId: string,
+    originalFileName: string,
+    extractedText: string,
+    correlationId: string,
+  ): Promise<void> {
+    const doc = await this.documentRepo.findById(tenantId, documentId);
+    if (!doc || doc.isDeleted()) {
+      throw new Error(`Referenced document '${documentId}' does not exist or was deleted.`);
+    }
+
+    const detector = this.sensitiveContentDetector ?? new SensitiveContentDetectorService();
+    const result = await detector.screenContent({
+      tenantId,
+      documentId,
+      title: doc.title,
+      description: doc.description,
+      originalFileName,
+      category: doc.category,
+      dataClassification: doc.dataClassification,
+      extractedText,
+    });
+
+    if (result.outcome === 'APPROVED') {
+      if (doc.approvalStatus !== KnowledgeApprovalStatus.APPROVED_FOR_RAG) {
+        doc.approveForRag(null);
+        await this.documentRepo.save(doc);
+      }
+
+      if (this.auditService) {
+        await this.auditService.recordIndependent({
+          eventType: 'DOCUMENT_SCOPE_APPROVED',
+          category: 'DOCUMENT_LIFECYCLE',
+          tenantId,
+          resourceType: 'KnowledgeDocument',
+          resourceId: documentId,
+          outcome: 'SUCCESS',
+          reasonCode: result.reasonCode,
+          correlationId,
+          sourceChannel: 'WORKER',
+          metadata: {
+            category: doc.category,
+            dataClassification: doc.dataClassification,
+            durationMs: result.durationMs,
+          },
+        });
+      }
+      return;
+    }
+
+    if (result.outcome === 'REVIEW_REQUIRED') {
+      doc.markPendingReview(result.reasonCode);
+      await this.documentRepo.save(doc);
+
+      if (this.auditService) {
+        await this.auditService.recordIndependent({
+          eventType: 'DOCUMENT_QUARANTINED',
+          category: 'DOCUMENT_LIFECYCLE',
+          tenantId,
+          resourceType: 'KnowledgeDocument',
+          resourceId: documentId,
+          outcome: 'REJECTED',
+          reasonCode: result.reasonCode,
+          correlationId,
+          sourceChannel: 'WORKER',
+          metadata: {
+            approvalStatus: KnowledgeApprovalStatus.PENDING_REVIEW,
+            signalCount: result.detectedSignals.length,
+            durationMs: result.durationMs,
+          },
+        });
+      }
+
+      throw new DocumentSecurityRiskException(
+        `Document flagged for human privacy scope review before indexing: ${result.reasonCode}`,
+      );
+    }
+
+    // QUARANTINED | REJECTED | SCREENING_FAILED -> fail closed
+    doc.quarantine(result.reasonCode);
+    await this.documentRepo.save(doc);
+
+    if (this.auditService) {
+      await this.auditService.recordIndependent({
+        eventType: 'DOCUMENT_SENSITIVE_CONTENT_REJECTED',
+        category: 'DOCUMENT_LIFECYCLE',
+        tenantId,
+        resourceType: 'KnowledgeDocument',
+        resourceId: documentId,
+        outcome: 'REJECTED',
+        reasonCode: result.reasonCode,
+        correlationId,
+        sourceChannel: 'WORKER',
+        metadata: {
+          approvalStatus: KnowledgeApprovalStatus.QUARANTINED,
+          signalCount: result.detectedSignals.length,
+          durationMs: result.durationMs,
+        },
+      });
+    }
+
+    throw new DocumentSecurityRiskException(
+      `Document quarantined by sensitive content screening: ${result.reasonCode}`,
+    );
   }
 }

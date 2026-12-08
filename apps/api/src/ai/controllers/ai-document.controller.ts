@@ -64,6 +64,9 @@ import {
   IngestionJob,
   VisibilityScope,
   IngestionStatus,
+  KnowledgeApprovalStatus,
+  PERMITTED_INITIAL_CATEGORIES,
+  PERMITTED_INITIAL_CLASSIFICATIONS,
   AiResourceAuthorizationPolicy,
 } from '@kinergy-platform/core';
 import { AuthenticationGuard } from '../../platform/identity/guards/authentication.guard';
@@ -90,6 +93,10 @@ import {
 } from '../ai.tokens';
 import { DeletionOrchestrationService } from '../services/deletion-orchestration.service';
 import { DeletionReconciliationService } from '../services/deletion-reconciliation.service';
+import {
+  SensitiveContentContainmentService,
+  IncidentContainmentResult,
+} from '../services/sensitive-content-containment.service';
 import { VectorCleanupService } from '../services/indexing/vector-cleanup.service';
 import { SecureDocumentUploadService } from '../services/secure-document-upload.service';
 import { RetrievalSecurityPolicyService } from '../services/retrieval/retrieval-security-policy.service';
@@ -100,6 +107,7 @@ import {
   UploadDocumentRequestDto,
   UploadDocumentResponseDto,
   UpdateDocumentMetadataRequestDto,
+  ScopeReviewRequestDto,
   ListDocumentsQueryDto,
   DocumentDetailResponseDto,
   DocumentVersionResponseDto,
@@ -192,6 +200,8 @@ export class AiDocumentController {
     @Optional()
     @Inject(DELETION_RECONCILIATION_SERVICE)
     private readonly deletionReconciler?: DeletionReconciliationService,
+    @Optional()
+    private readonly containmentService?: SensitiveContentContainmentService,
   ) {}
 
   /**
@@ -261,6 +271,8 @@ export class AiDocumentController {
         title: dto?.title,
         description: dto?.description,
         visibilityScope: dto?.visibilityScope,
+        category: dto?.category,
+        dataClassification: dto?.dataClassification,
         language: dto?.language,
       });
 
@@ -675,9 +687,50 @@ export class AiDocumentController {
     this.assertCanManageDocument(user, doc);
     const previousVisibilityScope = doc.visibilityScope;
 
+    const isQuarantinedOrPendingReview =
+      doc.approvalStatus === KnowledgeApprovalStatus.QUARANTINED ||
+      doc.approvalStatus === KnowledgeApprovalStatus.PENDING_REVIEW ||
+      doc.approvalStatus === KnowledgeApprovalStatus.REJECTED;
+
+    if (isQuarantinedOrPendingReview && !this.hasScopeReviewerPermission(user)) {
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_ACCESS_DENIED',
+        category: 'DOCUMENT_ACCESS',
+        resourceId: documentId,
+        outcome: 'DENIED',
+        reasonCode: 'QUARANTINE_BYPASS_FORBIDDEN',
+        metadata: {
+          approvalStatus: doc.approvalStatus,
+          endpoint: 'PATCH /api/v1/ai/knowledge/documents/:id',
+        },
+      });
+      throw new ForbiddenException(
+        'Only authorized privacy/knowledge reviewers can modify quarantined or pending-review documents.',
+      );
+    }
+
     try {
       if (dto.title !== undefined || dto.description !== undefined) {
         doc.updateMetadata(dto.title ?? doc.title, dto.description);
+      }
+
+      if (dto.category !== undefined || dto.dataClassification !== undefined) {
+        if (dto.category !== undefined && !PERMITTED_INITIAL_CATEGORIES.has(String(dto.category))) {
+          throw new BadRequestException(
+            `Category '${String(dto.category)}' is not permitted in the initial release.`,
+          );
+        }
+        if (
+          dto.dataClassification !== undefined &&
+          !PERMITTED_INITIAL_CLASSIFICATIONS.has(dto.dataClassification)
+        ) {
+          throw new ForbiddenException(
+            `Data classification '${String(dto.dataClassification)}' is prohibited in the initial release.`,
+          );
+        }
+        doc.updateScopeMetadata(dto.category, dto.dataClassification);
       }
 
       if (dto.visibilityScope !== undefined) {
@@ -854,6 +907,15 @@ export class AiDocumentController {
 
     if (!doc.isDeleted()) {
       throw new BadRequestException(`Knowledge document '${documentId}' is not deleted.`);
+    }
+
+    if (
+      doc.approvalStatus === KnowledgeApprovalStatus.QUARANTINED ||
+      doc.approvalStatus === KnowledgeApprovalStatus.REJECTED
+    ) {
+      throw new ForbiddenException(
+        'Documents quarantined or rejected for sensitive content containment cannot be restored to retrieval.',
+      );
     }
 
     this.assertCanManageDocument(user, doc);
@@ -1053,6 +1115,8 @@ export class AiDocumentController {
         title: dto?.title,
         description: dto?.description,
         visibilityScope: dto?.visibilityScope,
+        category: dto?.category,
+        dataClassification: dto?.dataClassification,
         language: dto?.language,
       });
 
@@ -1145,6 +1209,30 @@ export class AiDocumentController {
           'You do not have the required role clearance to access or download this document.',
         );
       }
+    }
+
+    if (
+      (doc.approvalStatus === KnowledgeApprovalStatus.QUARANTINED ||
+        doc.approvalStatus === KnowledgeApprovalStatus.REJECTED ||
+        doc.approvalStatus === KnowledgeApprovalStatus.PENDING_REVIEW) &&
+      !this.hasScopeReviewerPermission(user)
+    ) {
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_ACCESS_DENIED',
+        category: 'DOCUMENT_ACCESS',
+        resourceId: documentId,
+        outcome: 'DENIED',
+        reasonCode: 'DOCUMENT_QUARANTINED',
+        metadata: {
+          approvalStatus: doc.approvalStatus,
+          endpoint: 'GET /api/v1/ai/knowledge/documents/:id/content',
+        },
+      });
+      throw new ForbiddenException(
+        'Access denied: document is quarantined or pending privacy scope review.',
+      );
     }
 
     let targetVersion: DocumentVersion | undefined;
@@ -1247,6 +1335,41 @@ export class AiDocumentController {
     if (!isAuthorized) {
       throw new ForbiddenException(
         'You do not have the required role clearance to access or preview this document.',
+      );
+    }
+
+    if (
+      (doc.approvalStatus === KnowledgeApprovalStatus.QUARANTINED ||
+        doc.approvalStatus === KnowledgeApprovalStatus.REJECTED ||
+        doc.approvalStatus === KnowledgeApprovalStatus.PENDING_REVIEW) &&
+      !this.hasScopeReviewerPermission(user)
+    ) {
+      throw new ForbiddenException(
+        'Preview denied: document is quarantined or pending privacy scope review.',
+      );
+    }
+
+    if (
+      (doc.approvalStatus === KnowledgeApprovalStatus.QUARANTINED ||
+        doc.approvalStatus === KnowledgeApprovalStatus.REJECTED ||
+        doc.approvalStatus === KnowledgeApprovalStatus.PENDING_REVIEW) &&
+      !this.hasScopeReviewerPermission(user)
+    ) {
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_ACCESS_DENIED',
+        category: 'DOCUMENT_ACCESS',
+        resourceId: documentId,
+        outcome: 'DENIED',
+        reasonCode: 'DOCUMENT_QUARANTINED',
+        metadata: {
+          approvalStatus: doc.approvalStatus,
+          endpoint: 'GET /api/v1/ai/knowledge/documents/:id/content',
+        },
+      });
+      throw new ForbiddenException(
+        'Access denied: document is quarantined or pending privacy scope review.',
       );
     }
 
@@ -2015,6 +2138,151 @@ export class AiDocumentController {
       reasonCode: params.reasonCode,
       metadata: params.metadata,
     });
+  }
+
+  private hasScopeReviewerPermission(user: AuthenticatedUserPayload | null): boolean {
+    if (!user) return false;
+    if (user.permissions?.includes(PERMISSIONS.AI.DOCUMENTS_MANAGE)) {
+      return true;
+    }
+    const reviewerRoles = new Set(['owner', 'superadmin', 'admin', 'administrator']);
+    return (user.roles ?? []).some((role) => reviewerRoles.has(role.toLowerCase()));
+  }
+
+  /**
+   * 11b. POST /api/v1/ai/knowledge/documents/:id/scope-review
+   * Allows authorized reviewers to approve or reject a quarantined / pending-review document.
+   */
+  @Post(':id/scope-review')
+  @RequirePermissions(PERMISSIONS.AI.DOCUMENTS_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Review a quarantined or pending-review knowledge document',
+    description:
+      'Permits authorized knowledge reviewers to approve or reject documents flagged by sensitive content screening.',
+  })
+  @ApiParam({ name: 'id', description: 'Logical Knowledge Document ID' })
+  @ApiResponse({ status: 200, type: DocumentDetailResponseDto })
+  @ApiResponse({ status: 403, description: 'Insufficient reviewer permissions' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
+  async reviewDocumentScope(
+    @Param('id') documentId: string,
+    @CurrentUser() user: AuthenticatedUserPayload | null,
+    @Body() dto: ScopeReviewRequestDto,
+  ): Promise<DocumentDetailResponseDto> {
+    const { tenantId, userId } = this.extractAuthContext(user);
+
+    const doc = await this.documentRepo.findById(tenantId, documentId);
+    if (!doc || doc.isDeleted()) {
+      throw new NotFoundException(`Knowledge document '${documentId}' was not found.`);
+    }
+
+    if (!this.hasScopeReviewerPermission(user)) {
+      throw new ForbiddenException(
+        'You do not have reviewer permissions to approve or reject quarantined documents.',
+      );
+    }
+
+    if (dto.decision === 'APPROVE') {
+      if (
+        !PERMITTED_INITIAL_CATEGORIES.has(doc.category) ||
+        !PERMITTED_INITIAL_CLASSIFICATIONS.has(doc.dataClassification)
+      ) {
+        throw new BadRequestException(
+          'Document category or data classification is prohibited in the initial release.',
+        );
+      }
+      doc.approveForRag(userId);
+      const saved = await this.documentRepo.save(doc);
+
+      await this.safeRecordDocumentAudit({
+        user,
+        tenantId,
+        eventType: 'DOCUMENT_SCOPE_APPROVED',
+        category: 'DOCUMENT_LIFECYCLE',
+        resourceId: documentId,
+        outcome: 'SUCCESS',
+        reasonCode: 'REVIEWER_APPROVED',
+        metadata: {
+          category: saved.category,
+          dataClassification: saved.dataClassification,
+          endpoint: 'POST /api/v1/ai/knowledge/documents/:id/scope-review',
+        },
+      });
+
+      return this.toDocumentDetailDto(saved);
+    }
+
+    const rejectReason = dto.reason?.trim() || 'REJECTED_BY_PRIVACY_REVIEWER';
+    doc.rejectForRag(userId, rejectReason);
+    const saved = await this.documentRepo.save(doc);
+
+    await this.safeRecordDocumentAudit({
+      user,
+      tenantId,
+      eventType: 'DOCUMENT_SCOPE_REJECTED',
+      category: 'DOCUMENT_LIFECYCLE',
+      resourceId: documentId,
+      outcome: 'REJECTED',
+      reasonCode: 'REVIEWER_REJECTED',
+      metadata: {
+        category: saved.category,
+        dataClassification: saved.dataClassification,
+        endpoint: 'POST /api/v1/ai/knowledge/documents/:id/scope-review',
+      },
+    });
+
+    return this.toDocumentDetailDto(saved);
+  }
+
+  /**
+   * 11c. POST /api/v1/ai/knowledge/documents/:id/contain
+   * Executes immediate sensitive-content incident containment: quarantines, cancels in-flight jobs,
+   * cleans active vectors, emits AI-10.7 safe audit evidence, and initiates AI-10.8 deletion.
+   */
+  @Post(':id/contain')
+  @RequirePermissions(PERMISSIONS.AI.DOCUMENTS_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Contain an accidentally disclosed sensitive document',
+    description:
+      'Immediately marks the document retrieval-ineligible, cancels active ingestion jobs, records AI-10.7 safe incident evidence, and initiates AI-10.8 deletion propagation.',
+  })
+  @ApiParam({ name: 'id', description: 'Logical Knowledge Document ID' })
+  @ApiResponse({ status: 200, description: 'Containment executed successfully' })
+  @ApiResponse({ status: 403, description: 'Insufficient incident handler permissions' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
+  async containDocument(
+    @Param('id') documentId: string,
+    @CurrentUser() user: AuthenticatedUserPayload | null,
+    @Body() body?: { reasonCode?: string; initiateDeletion?: boolean },
+  ): Promise<IncidentContainmentResult> {
+    if (!this.containmentService) {
+      const fallback = new SensitiveContentContainmentService(
+        this.documentRepo,
+        this.ingestionJobRepo,
+        this.deletionOrchestrator,
+        this.cleanupService,
+        this.auditService,
+      );
+      return fallback.containDocument(
+        {
+          documentId,
+          reasonCode: body?.reasonCode,
+          initiateDeletion: body?.initiateDeletion,
+        },
+        user,
+      );
+    }
+
+    return this.containmentService.containDocument(
+      {
+        documentId,
+        reasonCode: body?.reasonCode,
+        initiateDeletion: body?.initiateDeletion,
+      },
+      user,
+    );
   }
 
   private assertCanManageDocument(

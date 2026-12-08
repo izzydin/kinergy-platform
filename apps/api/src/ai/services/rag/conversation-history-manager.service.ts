@@ -15,6 +15,7 @@ import {
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
 import { AI_CONFIG_TOKEN } from '../../ai.tokens';
 import { InMemoryConversationRepositoryAdapter } from '../../adapters/conversation/in-memory-conversation-repository.adapter';
+import { ConversationPrivacyGuardService } from './conversation-privacy-guard.service';
 
 /**
  * Production implementation of IConversationHistoryManagerPort.
@@ -99,19 +100,24 @@ export class ConversationHistoryManagerService implements IConversationHistoryMa
       rawMessages = this.sanitizeAndBoundClientHistory(clientHistory, maxTurns, maxTokens);
     }
 
-    const historyTokens = rawMessages.reduce(
+    // 3. Sanitize any previously persisted sensitive messages before entering model context (AI-10.9-05)
+    const sanitizedMessages = new ConversationPrivacyGuardService().sanitizeHistoryMessages(
+      rawMessages,
+    );
+
+    const historyTokens = sanitizedMessages.reduce(
       (acc, msg) => acc + this.countTokens(`${msg.role}: ${msg.content}\n`),
       0,
     );
 
-    // 3. Follow-up query detection (for telemetry & prompting; retrieval query remains unmodified)
-    const isFollowUp = rawMessages.length > 0 && this.detectFollowUp(query);
+    // 4. Follow-up query detection (for telemetry & prompting; retrieval query remains unmodified)
+    const isFollowUp = sanitizedMessages.length > 0 && this.detectFollowUp(query);
 
     return {
       session,
-      boundedHistory: rawMessages,
+      boundedHistory: sanitizedMessages,
       historyTokens,
-      turnCount: Math.ceil(rawMessages.length / 2),
+      turnCount: Math.ceil(sanitizedMessages.length / 2),
       isFollowUp,
     };
   }

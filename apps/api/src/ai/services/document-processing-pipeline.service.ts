@@ -31,6 +31,7 @@ export interface ProcessDocumentOptions {
   readonly buffer: Uint8Array;
   readonly config?: ChunkingConfig;
   readonly isCancelled?: () => Promise<boolean>;
+  readonly screenExtractedContent?: (extractedText: string) => Promise<void>;
 }
 
 export interface DocumentProcessingResult {
@@ -123,6 +124,14 @@ export class DocumentProcessingPipelineService {
 
     // Step 3: Normalization & Language Detection
     const normalizedDoc = await this.normalizer.normalize(extractedDoc);
+
+    await this.assertNotCancelled(options.isCancelled);
+
+    // Step 3b: Pre-Chunking Sensitive Content Screening Gate (AI-10.9-04)
+    if (options.screenExtractedContent) {
+      const normalizedText = normalizedDoc.blocks.map((b) => b.text).join('\n');
+      await options.screenExtractedContent(normalizedText);
+    }
 
     await this.assertNotCancelled(options.isCancelled);
 

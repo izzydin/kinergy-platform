@@ -177,6 +177,7 @@ export class PrismaSemanticRetrievalRepository implements ISemanticRetrievalPort
         AND kc."tenant_id" = $2
         AND kd."deleted_at" IS NULL
         AND kd."lifecycle_status" = 'ACTIVE'
+        AND kd."approval_status" = 'APPROVED_FOR_RAG'
         AND (dv."id" = kd."active_version_id" OR (kd."active_version_id" IS NULL AND dv."status" = 'ACTIVE'))
     `;
 

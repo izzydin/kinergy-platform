@@ -28,6 +28,7 @@ import {
   GenerationObservabilityService,
   GenerationOutcome,
 } from './generation-observability.service';
+import { ConversationPrivacyGuardService } from './conversation-privacy-guard.service';
 
 /**
  * Production implementation of IGenerateGroundedAnswerUseCase.
@@ -50,6 +51,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
   private readonly citationValidator: ICitationValidatorPort;
   private readonly historyManager: IConversationHistoryManagerPort;
   private readonly observability: GenerationObservabilityService;
+  private readonly privacyGuard: ConversationPrivacyGuardService;
 
   constructor(
     @Inject(SEMANTIC_SEARCH_USE_CASE_PORT)
@@ -70,6 +72,8 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     @Optional()
     @Inject(AI_CONFIG_TOKEN)
     config?: AiConfiguration,
+    @Optional()
+    privacyGuard?: ConversationPrivacyGuardService,
   ) {
     const isCitationValidator = (val: unknown): val is ICitationValidatorPort =>
       typeof val === 'object' &&
@@ -121,6 +125,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
         : undefined);
 
     this.config = { ...DEFAULT_AI_CONFIG, ...passedConfig };
+    this.privacyGuard = privacyGuard ?? new ConversationPrivacyGuardService();
   }
 
   public async execute(command: GenerateGroundedAnswerCommand): Promise<RAGAnswer> {
@@ -143,6 +148,42 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
 
     const tenantId = command.authContext.tenantId.trim();
     const query = command.query.trim();
+
+    // 1.1 Pre-retrieval Prompt Privacy Boundary Gate (AI-10.9-05)
+    // Prevents prohibited clinical/patient-record/PHI prompts from reaching retrieval embeddings or LLM providers.
+    const promptPrivacy = this.privacyGuard.evaluatePrompt(query);
+    if (promptPrivacy.classification === 'PROHIBITED_CLINICAL_OR_PHI') {
+      const totalDurationMs = Math.round(performance.now() - startTime);
+      this.observability.recordGeneration({
+        requestId,
+        correlationId,
+        tenantId,
+        userId: command.authContext.userId,
+        query,
+        modelIdentifier: this.config.chatModel,
+        promptVersion: 'none',
+        retrievalCount: 0,
+        contextChunkCount: 0,
+        inputTokenEstimate: 0,
+        outputTokenCount: 0,
+        retrievalDurationMs: 0,
+        contextDurationMs: 0,
+        generationDurationMs: 0,
+        validationDurationMs: 0,
+        totalDurationMs,
+        retryCount: 0,
+        outcome: 'ABSTAINED',
+        citationCount: 0,
+        isGrounded: false,
+        abstentionReason: promptPrivacy.reasonCode,
+      });
+      return RAGAnswer.abstain(
+        promptPrivacy.userFacingMessage ??
+          ConversationPrivacyGuardService.PROHIBITED_BOUNDARY_MESSAGE,
+        'none',
+        totalDurationMs,
+      );
+    }
 
     // 1a. Pipeline-wide timeout controller
     const overallTimeoutMs = this.config.requestTimeoutMs ?? 30000;
@@ -172,7 +213,9 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
         conversationId: command.conversationId,
         clientHistory: command.conversationHistory,
       });
-      const activeHistory = historyResolution.boundedHistory;
+      const activeHistory = this.privacyGuard.sanitizeHistoryMessages(
+        historyResolution.boundedHistory,
+      );
 
       // 2. Delegate to authorized retrieval pipeline
       // Symmetrically enforces tenant isolation, RBAC scopes, and soft-delete filters in SQL
@@ -403,6 +446,17 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
       });
       validationDurationMs = performance.now() - validationStartTime;
 
+      // 6b. Response Privacy Validation & PII/PHI Redaction (AI-10.9-05)
+      const responsePrivacy = this.privacyGuard.validateAndSanitizeResponse(
+        validation.adjustedAnswer,
+      );
+      const finalAnswer = responsePrivacy.sanitizedAnswer;
+      const finalGrounded = responsePrivacy.safe ? validation.isGrounded : false;
+      const finalCitations = responsePrivacy.safe ? validation.verifiedCitations : [];
+      const finalAbstentionReason = responsePrivacy.safe
+        ? validation.abstentionReason
+        : (responsePrivacy.reasonCode ?? 'RESPONSE_PRIVACY_BLOCKED');
+
       // 7. Record turn in persistent/in-memory session if conversation tracking is enabled
       if (command.conversationId) {
         await this.historyManager.recordTurn({
@@ -410,7 +464,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
           userId: command.authContext.userId,
           conversationId: command.conversationId,
           query,
-          answer: validation.adjustedAnswer,
+          answer: finalAnswer,
         });
       }
 
@@ -435,22 +489,22 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
         validationDurationMs,
         totalDurationMs,
         retryCount: 0,
-        outcome: validation.isGrounded ? 'SUCCESS' : 'UNGROUNDED',
-        citationCount: validation.verifiedCitations.length,
-        isGrounded: validation.isGrounded,
-        abstentionReason: validation.abstentionReason ?? undefined,
+        outcome: finalGrounded ? 'SUCCESS' : 'UNGROUNDED',
+        citationCount: finalCitations.length,
+        isGrounded: finalGrounded,
+        abstentionReason: finalAbstentionReason ?? undefined,
       });
 
       // 9. Enforce final grounded response contract
       return RAGAnswer.create({
-        answer: validation.adjustedAnswer,
-        grounded: validation.isGrounded,
-        sources: validation.verifiedCitations,
+        answer: finalAnswer,
+        grounded: finalGrounded,
+        sources: finalCitations,
         metadata: {
           model: generationResult.modelIdentifier,
           retrievalCount: retrievalResult.chunks.length,
           latencyMs: totalDurationMs,
-          finishReason: validation.abstentionReason ?? generationResult.finishReason,
+          finishReason: finalAbstentionReason ?? generationResult.finishReason,
         },
       });
     } catch (error: unknown) {

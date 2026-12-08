@@ -7,9 +7,15 @@ import {
   IngestionJob,
   VisibilityScope,
   IngestionStatus,
+  InitialKnowledgeCategory,
+  DataClassification,
+  KnowledgeApprovalStatus,
+  PERMITTED_INITIAL_CATEGORIES,
+  PERMITTED_INITIAL_CLASSIFICATIONS,
   IKnowledgeDocumentRepositoryPort,
   IIngestionJobRepositoryPort,
   DocumentNotFoundException,
+  DocumentValidationException,
   UnauthorizedDocumentAccessException,
   DuplicateDocumentVersionException,
   DuplicateDocumentContentException,
@@ -44,6 +50,8 @@ export interface UploadDocumentDto {
   title?: string;
   description?: string;
   visibilityScope?: VisibilityScope;
+  category?: InitialKnowledgeCategory | string;
+  dataClassification?: DataClassification | string;
   documentId?: string;
   language?: string;
 }
@@ -102,6 +110,20 @@ export class SecureDocumentUploadService {
     if (!uploadedBy || uploadedBy.trim().length === 0) {
       throw new UnauthorizedDocumentAccessException(
         'UploadedBy identity is required for document upload.',
+      );
+    }
+
+    const resolvedCategory = input.category ?? InitialKnowledgeCategory.BUSINESS_PROCEDURES;
+    if (!PERMITTED_INITIAL_CATEGORIES.has(String(resolvedCategory))) {
+      throw new DocumentValidationException(
+        `Category '${String(resolvedCategory)}' is not permitted in the initial Kynergy Intelligence release.`,
+      );
+    }
+
+    const resolvedClassification = input.dataClassification ?? DataClassification.INTERNAL;
+    if (!PERMITTED_INITIAL_CLASSIFICATIONS.has(resolvedClassification as DataClassification)) {
+      throw new DocumentSecurityRiskException(
+        `Data classification '${String(resolvedClassification)}' is prohibited in the initial Kynergy Intelligence release.`,
       );
     }
 
@@ -212,6 +234,9 @@ export class SecureDocumentUploadService {
           title,
           description: input.description?.trim(),
           visibilityScope: input.visibilityScope ?? VisibilityScope.ALL_STAFF,
+          category: resolvedCategory as InitialKnowledgeCategory,
+          dataClassification: resolvedClassification as DataClassification,
+          approvalStatus: KnowledgeApprovalStatus.PENDING_CLASSIFICATION,
           uploadedBy,
           initialVersion: {
             originalFileName: file.originalFileName,

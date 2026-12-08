@@ -1,4 +1,4 @@
-import { Injectable, Inject, Logger } from '@nestjs/common';
+import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
 import {
   IDocumentIndexingPort,
   DocumentIndexingRequest,
@@ -10,6 +10,9 @@ import {
   IVectorIndexingJobRepositoryPort,
   VECTOR_INDEXING_JOB_REPOSITORY_PORT,
   IKnowledgeChunkRepositoryPort,
+  IKnowledgeDocumentRepositoryPort,
+  KnowledgeEligibilityPolicy,
+  DocumentSecurityRiskException,
   IndexGeneration,
   IndexGenerationStatus,
   VectorIndexingJob,
@@ -23,6 +26,7 @@ import {
 } from '@kinergy-platform/core';
 import {
   KNOWLEDGE_CHUNK_REPOSITORY,
+  KNOWLEDGE_DOCUMENT_REPOSITORY,
   EMBEDDING_GENERATION_PIPELINE_SERVICE,
   AI_CONFIG_TOKEN,
 } from '../../ai.tokens';
@@ -48,6 +52,7 @@ export interface IndexDocumentVersionOptions {
 @Injectable()
 export class VectorIndexingOrchestratorService implements IDocumentIndexingPort {
   private readonly logger = new Logger(VectorIndexingOrchestratorService.name);
+  private readonly eligibilityPolicy = new KnowledgeEligibilityPolicy();
 
   constructor(
     @Inject(INDEX_GENERATION_REPOSITORY_PORT)
@@ -63,6 +68,9 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
     @Inject(AI_CONFIG_TOKEN)
     private readonly config: AiConfiguration,
     private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(KNOWLEDGE_DOCUMENT_REPOSITORY)
+    private readonly documentRepo?: IKnowledgeDocumentRepositoryPort,
   ) {}
 
   /**
@@ -84,8 +92,9 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
   ): Promise<DocumentIndexingResult> {
     const { tenantId, documentId, versionId } = options;
 
-    // 1. Cooperative cancellation check
+    // 1. Cooperative cancellation & authoritative eligibility check
     await this.checkCancellation(options);
+    await this.assertDocumentEligibleForIndexing(tenantId, documentId, versionId);
 
     // 2. Resolve or create eligible IndexGeneration
     const generation = await this.resolveOrProvisionGeneration(tenantId, options.generationId);
@@ -176,7 +185,8 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
         isCancelled: options.isCancelled,
       });
 
-      // 7. Persist batch transactionally (atomic write + progress recording)
+      // 7. Re-verify authoritative eligibility before committing vectors, then persist atomically
+      await this.assertDocumentEligibleForIndexing(tenantId, documentId, versionId);
       await this.persistBatchTransactionally(pipelineResult, generation, job, allChunks.length);
 
       const hasFailures = pipelineResult.failedChunks.length > 0;
@@ -195,6 +205,23 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
   }
 
   // --- Private Helpers & Workflow Implementation ---
+
+  private async assertDocumentEligibleForIndexing(
+    tenantId: string,
+    documentId: string,
+    versionId: string,
+  ): Promise<void> {
+    if (!this.documentRepo) return;
+    const doc = await this.documentRepo.findById(tenantId, documentId);
+    const decision = this.eligibilityPolicy.evaluateIndexingAndRetrievalEligibility(doc, tenantId, {
+      versionId,
+    });
+    if (!decision.eligible) {
+      throw new DocumentSecurityRiskException(
+        `Vector indexing blocked by knowledge eligibility policy: ${decision.reasonCode}`,
+      );
+    }
+  }
 
   private async resolveOrProvisionGeneration(
     tenantId: string,

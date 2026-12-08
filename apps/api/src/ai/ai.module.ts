@@ -126,6 +126,7 @@ import { GroundedGenerationService } from './services/rag/grounded-generation.se
 import { CitationValidatorService } from './services/rag/citation-validator.service';
 import { ConversationHistoryManagerService } from './services/rag/conversation-history-manager.service';
 import { GenerationObservabilityService } from './services/rag/generation-observability.service';
+import { ConversationPrivacyGuardService } from './services/rag/conversation-privacy-guard.service';
 import { InMemoryConversationRepositoryAdapter } from './adapters/conversation/in-memory-conversation-repository.adapter';
 import { RAGOrchestratorService } from './services/rag/rag-orchestrator.service';
 import { RAGTurnPipelineAdapter } from './adapters/rag/rag-turn-pipeline.adapter';
@@ -141,6 +142,8 @@ import { MockEmbeddingAdapter } from './adapters/mocks/mock-embedding.adapter';
 import { AiHealthService } from './services/ai-health.service';
 import { AiHealthController } from './controllers/ai-health.controller';
 import { DocumentContentValidatorService } from './services/document-content-validator.service';
+import { SensitiveContentDetectorService } from './services/sensitive-content-detector.service';
+import { SensitiveContentContainmentService } from './services/sensitive-content-containment.service';
 import { SecureDocumentUploadService } from './services/secure-document-upload.service';
 import { ParserSandboxService } from './services/parser-sandbox.service';
 import { TempFileStorageService } from './services/temp-file-storage.service';
@@ -906,6 +909,8 @@ export class AiModule implements OnApplicationBootstrap {
         ingestionJobRepoAlias,
         contentValidatorProvider,
         DocumentContentValidatorService,
+        SensitiveContentDetectorService,
+        SensitiveContentContainmentService,
         uploadServiceProvider,
         SecureDocumentUploadService,
         indexingPortProvider,
@@ -994,6 +999,7 @@ export class AiModule implements OnApplicationBootstrap {
         ConversationHistoryManagerService,
         generationObservabilityProvider,
         GenerationObservabilityService,
+        ConversationPrivacyGuardService,
         ragOrchestratorProvider,
         ragOrchestratorAlias,
         RAGOrchestratorService,
@@ -1023,6 +1029,8 @@ export class AiModule implements OnApplicationBootstrap {
         SECURE_DOCUMENT_UPLOAD_SERVICE,
         SecureDocumentUploadService,
         DocumentContentValidatorService,
+        SensitiveContentDetectorService,
+        SensitiveContentContainmentService,
         DOCUMENT_INDEXING_PORT,
         PendingDocumentIndexingAdapter,
         INGESTION_ORCHESTRATOR_SERVICE,
@@ -1097,6 +1105,7 @@ export class AiModule implements OnApplicationBootstrap {
         ConversationHistoryManagerService,
         GENERATION_OBSERVABILITY_SERVICE,
         GenerationObservabilityService,
+        ConversationPrivacyGuardService,
         GENERATE_GROUNDED_ANSWER_USE_CASE_PORT,
         GENERATE_GROUNDED_ANSWER_USE_CASE,
         RAGOrchestratorService,
