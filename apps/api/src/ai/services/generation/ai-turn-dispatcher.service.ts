@@ -1,4 +1,10 @@
-import { Injectable, Logger, Inject } from '@nestjs/common';
+import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
+import { CorrelationContext } from '../../../platform/audit/correlation-context';
+import {
+  classifyAiException,
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../../observability';
 import {
   IAiTurnDispatcherPort,
   TurnDispatchCommand,
@@ -34,11 +40,18 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
   private readonly logger = new Logger(AiTurnDispatcherService.name);
   private readonly activeExecutions = new Map<string, ActiveExecutionRecord>();
 
+  private readonly structuredLogger: StructuredAiLoggerService;
+
   constructor(
     @Inject(AI_CONVERSATION_TURN_REPOSITORY_PORT)
     private readonly turnRepo: IAiConversationTurnRepositoryPort,
     private readonly executeTurnUseCase: ExecuteConversationTurnUseCase,
-  ) {}
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+  ) {
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+  }
 
   public async dispatchTurn(command: TurnDispatchCommand): Promise<TurnDispatchResult> {
     const { tenantId, userId, conversationId, turnId } = command;
@@ -107,27 +120,123 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
       executionPromise,
     });
 
+    const activeCtx = CorrelationContext.current();
+    const resolvedCorrelationId = command.correlationId ?? activeCtx?.correlationId;
+    const resolvedRequestId = command.requestId ?? activeCtx?.requestId ?? resolvedCorrelationId;
+
+    this.structuredLogger.info({
+      event: 'ai.request.accepted',
+      component: 'AiTurnDispatcherService',
+      operation: 'conversation.turn.dispatch',
+      correlationId: resolvedCorrelationId,
+      requestId: resolvedRequestId,
+      status: 'SUCCESS',
+    });
+
     // 4. Detach Asynchronous Generation Execution
     setImmediate(async () => {
-      try {
-        await this.executeTurnUseCase.execute({
-          tenantId,
-          userId,
-          conversationId,
-          turnId,
-          signal: abortController.signal,
-          actorContext: command.actorContext,
-          requestId: command.requestId,
-          correlationId: command.correlationId,
+      const startTime = performance.now();
+      let terminalEmitted = false;
+      const runTurn = async (): Promise<void> => {
+        this.structuredLogger.info({
+          event: 'ai.request.started',
+          component: 'AiTurnDispatcherService',
+          operation: 'conversation.turn.execute',
+          correlationId: resolvedCorrelationId,
+          requestId: resolvedRequestId,
         });
-      } catch (err: unknown) {
-        const classified = AiTurnErrorClassifier.classify(err);
-        this.logger.error(
-          `Background turn execution failed for turn '${turnId}' [${classified.category}/${classified.errorCode}]: ${classified.sanitizedErrorMessage}`,
+        try {
+          await this.executeTurnUseCase.execute({
+            tenantId,
+            userId,
+            conversationId,
+            turnId,
+            signal: abortController.signal,
+            actorContext: command.actorContext,
+            requestId: resolvedRequestId,
+            correlationId: resolvedCorrelationId,
+          });
+          if (!terminalEmitted) {
+            terminalEmitted = true;
+            if (abortController.signal.aborted) {
+              this.structuredLogger.warn({
+                event: 'ai.request.cancelled',
+                component: 'AiTurnDispatcherService',
+                operation: 'conversation.turn.execute',
+                correlationId: resolvedCorrelationId,
+                requestId: resolvedRequestId,
+                status: 'CANCELLED',
+                durationMs: performance.now() - startTime,
+                errorCategory: 'CANCELLED',
+                errorCode: 'GENERATION_CANCELLED',
+              });
+            } else {
+              this.structuredLogger.info({
+                event: 'ai.request.completed',
+                component: 'AiTurnDispatcherService',
+                operation: 'conversation.turn.execute',
+                correlationId: resolvedCorrelationId,
+                requestId: resolvedRequestId,
+                status: 'SUCCESS',
+                durationMs: performance.now() - startTime,
+              });
+            }
+          }
+        } catch (err: unknown) {
+          const classified = AiTurnErrorClassifier.classify(err);
+          const obsClassified = classifyAiException(err);
+          this.logger.error(
+            `Background turn execution failed for turn '${turnId}' [${classified.category}/${classified.errorCode}]: ${classified.sanitizedErrorMessage}`,
+          );
+          if (!terminalEmitted) {
+            terminalEmitted = true;
+            if (abortController.signal.aborted || obsClassified.errorCategory === 'CANCELLED') {
+              this.structuredLogger.warn({
+                event: 'ai.request.cancelled',
+                component: 'AiTurnDispatcherService',
+                operation: 'conversation.turn.execute',
+                correlationId: resolvedCorrelationId,
+                requestId: resolvedRequestId,
+                status: 'CANCELLED',
+                durationMs: performance.now() - startTime,
+                errorCategory: 'CANCELLED',
+                errorCode: obsClassified.errorCode,
+              });
+            } else {
+              this.structuredLogger.emit({
+                level: obsClassified.isExpected ? 'WARN' : 'ERROR',
+                event: 'ai.request.failed',
+                component: 'AiTurnDispatcherService',
+                operation: 'conversation.turn.execute',
+                correlationId: resolvedCorrelationId,
+                requestId: resolvedRequestId,
+                status: 'FAILED',
+                durationMs: performance.now() - startTime,
+                errorCategory: obsClassified.errorCategory,
+                errorCode: obsClassified.errorCode,
+                message: obsClassified.safeMessage,
+              });
+            }
+          }
+        } finally {
+          this.activeExecutions.delete(executionKey);
+          executionResolve();
+        }
+      };
+
+      if (resolvedCorrelationId) {
+        await CorrelationContext.run(
+          {
+            correlationId: resolvedCorrelationId,
+            requestId: resolvedRequestId ?? resolvedCorrelationId,
+            ipAddress: null,
+            userAgent: null,
+            sourceChannel: 'WORKER',
+          },
+          runTurn,
         );
-      } finally {
-        this.activeExecutions.delete(executionKey);
-        executionResolve();
+      } else {
+        await runTurn();
       }
     });
 

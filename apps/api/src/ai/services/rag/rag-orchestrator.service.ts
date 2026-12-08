@@ -1,4 +1,10 @@
 import { Injectable, Inject, Optional, Logger } from '@nestjs/common';
+import { CorrelationContext } from '../../../platform/audit/correlation-context';
+import {
+  classifyAiException,
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../../observability';
 import {
   IGenerateGroundedAnswerUseCase,
   GenerateGroundedAnswerCommand,
@@ -52,6 +58,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
   private readonly historyManager: IConversationHistoryManagerPort;
   private readonly observability: GenerationObservabilityService;
   private readonly privacyGuard: ConversationPrivacyGuardService;
+  private readonly structuredLogger: StructuredAiLoggerService;
 
   constructor(
     @Inject(SEMANTIC_SEARCH_USE_CASE_PORT)
@@ -74,6 +81,9 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     config?: AiConfiguration,
     @Optional()
     privacyGuard?: ConversationPrivacyGuardService,
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
   ) {
     const isCitationValidator = (val: unknown): val is ICitationValidatorPort =>
       typeof val === 'object' &&
@@ -126,13 +136,104 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
 
     this.config = { ...DEFAULT_AI_CONFIG, ...passedConfig };
     this.privacyGuard = privacyGuard ?? new ConversationPrivacyGuardService();
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
   }
 
   public async execute(command: GenerateGroundedAnswerCommand): Promise<RAGAnswer> {
-    const startTime = performance.now();
-    const requestId = command.requestId ?? `req-${Date.now()}`;
-    const correlationId = command.correlationId ?? requestId;
+    const activeCtx = CorrelationContext.current();
+    const requestId = command.requestId ?? activeCtx?.requestId ?? `req-${Date.now()}`;
+    const correlationId = command.correlationId ?? activeCtx?.correlationId ?? requestId;
 
+    if (activeCtx?.correlationId === correlationId) {
+      return this.executeWithContext(command, requestId, correlationId);
+    }
+
+    return CorrelationContext.run(
+      {
+        correlationId,
+        requestId,
+        ipAddress: activeCtx?.ipAddress ?? null,
+        userAgent: activeCtx?.userAgent ?? null,
+        sourceChannel: activeCtx?.sourceChannel ?? 'API',
+      },
+      () => this.executeWithContext(command, requestId, correlationId),
+    );
+  }
+
+  private async executeWithContext(
+    command: GenerateGroundedAnswerCommand,
+    requestId: string,
+    correlationId: string,
+  ): Promise<RAGAnswer> {
+    const startTime = performance.now();
+    this.structuredLogger.info({
+      event: 'ai.request.started',
+      component: 'RAGOrchestratorService',
+      operation: 'rag.query',
+      correlationId,
+      requestId,
+      provider: this.config.llmProvider,
+      model: this.config.chatModel,
+    });
+
+    try {
+      const answer = await this.runPipeline(command, requestId, correlationId, startTime);
+      this.structuredLogger.info({
+        event: 'ai.request.completed',
+        component: 'RAGOrchestratorService',
+        operation: 'rag.query',
+        correlationId,
+        requestId,
+        provider: this.config.llmProvider,
+        model: answer.metadata.model,
+        status: answer.grounded ? 'SUCCESS' : 'ABSTAINED',
+        durationMs: performance.now() - startTime,
+      });
+      return answer;
+    } catch (err: unknown) {
+      const durationMs = performance.now() - startTime;
+      const classified = classifyAiException(err);
+      if (classified.errorCategory === 'CANCELLED') {
+        this.structuredLogger.warn({
+          event: 'ai.request.cancelled',
+          component: 'RAGOrchestratorService',
+          operation: 'rag.query',
+          correlationId,
+          requestId,
+          provider: this.config.llmProvider,
+          model: this.config.chatModel,
+          status: 'CANCELLED',
+          durationMs,
+          errorCategory: classified.errorCategory,
+          errorCode: classified.errorCode,
+        });
+      } else {
+        this.structuredLogger.emit({
+          level: classified.isExpected ? 'WARN' : 'ERROR',
+          event: 'ai.request.failed',
+          component: 'RAGOrchestratorService',
+          operation: 'rag.query',
+          correlationId,
+          requestId,
+          provider: this.config.llmProvider,
+          model: this.config.chatModel,
+          status: 'FAILED',
+          durationMs,
+          errorCategory: classified.errorCategory,
+          errorCode: classified.errorCode,
+          message: classified.safeMessage,
+        });
+      }
+      throw err;
+    }
+  }
+
+  private async runPipeline(
+    command: GenerateGroundedAnswerCommand,
+    requestId: string,
+    correlationId: string,
+    startTime: number,
+  ): Promise<RAGAnswer> {
     // 1. Mandatory server-side authorization and query validation
     if (
       !command.authContext ||

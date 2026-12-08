@@ -1,7 +1,11 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ILLMProviderPort, IEmbeddingProviderPort } from '@kinergy-platform/core';
 import { AI_LLM_PROVIDER_TOKEN, AI_EMBEDDING_PROVIDER_TOKEN, AI_CONFIG_TOKEN } from '../ai.tokens';
 import { AiConfiguration } from '../config/ai.config';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../observability/structured-ai-logger.service';
 
 export interface ModelReadinessReport {
   name: string;
@@ -47,17 +51,33 @@ interface OllamaPsModel {
 @Injectable()
 export class AiHealthService {
   private readonly logger = new Logger(AiHealthService.name);
+  private readonly structuredLogger: StructuredAiLoggerService;
 
   constructor(
     @Inject(AI_CONFIG_TOKEN) private readonly config: AiConfiguration,
     @Inject(AI_LLM_PROVIDER_TOKEN) private readonly llmProvider: ILLMProviderPort,
     @Inject(AI_EMBEDDING_PROVIDER_TOKEN) private readonly embeddingProvider: IEmbeddingProviderPort,
-  ) {}
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+  ) {
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+  }
 
   public async getHealthReport(): Promise<AiSubsystemHealth> {
     const timestamp = new Date().toISOString();
 
     if (!this.config.enabled || !this.config.healthCheckEnabled) {
+      this.structuredLogger.info({
+        event: 'ai.provider.availability_check.completed',
+        component: AiHealthService.name,
+        operation: 'health.check',
+        provider: this.config.llmProvider,
+        model: this.config.chatModel,
+        status: 'EMPTY',
+        durationMs: 0,
+      });
+
       return {
         enabled: this.config.enabled && this.config.healthCheckEnabled,
         overallStatus: 'DISABLED',
@@ -106,6 +126,18 @@ export class AiHealthService {
       } else {
         overallStatus = 'OFFLINE';
       }
+
+      this.structuredLogger.emit({
+        level: overallStatus === 'OPERATIONAL' ? 'INFO' : 'WARN',
+        event: 'ai.provider.availability_check.completed',
+        component: AiHealthService.name,
+        operation: 'health.check',
+        provider: 'mock',
+        model: llmHealth.model,
+        status: overallStatus === 'OPERATIONAL' ? 'SUCCESS' : 'FAILED',
+        durationMs: llmHealth.latencyMs,
+        degraded: overallStatus === 'DEGRADED' ? true : undefined,
+      });
 
       return {
         enabled: true,
@@ -210,6 +242,44 @@ export class AiHealthService {
       model: this.config.embeddingModel,
       latencyMs,
     };
+
+    if (!runtimeReachable) {
+      this.structuredLogger.error({
+        event: 'ai.provider.unavailable',
+        component: AiHealthService.name,
+        operation: 'health.check',
+        provider: 'ollama',
+        model: this.config.chatModel,
+        status: 'FAILED',
+        durationMs: latencyMs,
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'PROVIDER_ENDPOINT_UNREACHABLE',
+      });
+    } else if (!chatInstalled || !embedInstalled) {
+      this.structuredLogger.warn({
+        event: 'ai.provider.model_unavailable',
+        component: AiHealthService.name,
+        operation: 'health.check',
+        provider: 'ollama',
+        model: !chatInstalled ? this.config.chatModel : this.config.embeddingModel,
+        status: 'FAILED',
+        durationMs: latencyMs,
+        errorCategory: 'MODEL_UNAVAILABLE',
+        errorCode: 'MODEL_NOT_FOUND',
+      });
+    }
+
+    this.structuredLogger.emit({
+      level: overallStatus === 'OPERATIONAL' ? 'INFO' : 'WARN',
+      event: 'ai.provider.availability_check.completed',
+      component: AiHealthService.name,
+      operation: 'health.check',
+      provider: 'ollama',
+      model: this.config.chatModel,
+      status: overallStatus === 'OPERATIONAL' ? 'SUCCESS' : 'FAILED',
+      durationMs: latencyMs,
+      degraded: overallStatus === 'DEGRADED' ? true : undefined,
+    });
 
     return {
       enabled: true,

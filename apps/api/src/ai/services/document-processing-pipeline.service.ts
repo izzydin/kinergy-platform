@@ -1,5 +1,10 @@
-import { Injectable, Inject, Logger } from '@nestjs/common';
+import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
+import { classifyAiException } from '../observability/ai-exception-classifier';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../observability/structured-ai-logger.service';
 import {
   IDocumentParserPort,
   IDocumentNormalizerPort,
@@ -66,6 +71,7 @@ export class PipelineCancelledException extends Error {
 @Injectable()
 export class DocumentProcessingPipelineService {
   private readonly logger = new Logger(DocumentProcessingPipelineService.name);
+  private readonly structuredLogger: StructuredAiLoggerService;
 
   constructor(
     @Inject(DOCUMENT_PARSER_TOKEN)
@@ -78,137 +84,202 @@ export class DocumentProcessingPipelineService {
     private readonly chunkRepo: IKnowledgeChunkRepositoryPort,
     @Inject(OBJECT_STORAGE_PORT)
     private readonly storagePort: ObjectStoragePort,
-  ) {}
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+  ) {
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+  }
 
   /**
    * Executes the full document transformation and chunking pipeline.
    */
   public async processDocument(options: ProcessDocumentOptions): Promise<DocumentProcessingResult> {
     const startTime = Date.now();
+    const startPerf = performance.now();
     const { tenantId, documentId, versionId, versionNumber, mimeType, buffer } = options;
+    let currentStage:
+      | 'VALIDATION'
+      | 'PARSING'
+      | 'NORMALIZATION'
+      | 'SCREENING'
+      | 'CHUNKING'
+      | 'PERSISTENCE'
+      | 'ARCHIVING' = 'VALIDATION';
 
-    // Guard: Non-empty buffer
-    if (!buffer || buffer.length === 0) {
-      throw new EmptyExtractedDocumentException(documentId, versionId, {
-        reason: 'Source document file buffer is empty (0 bytes).',
-      });
-    }
-
-    // Step 1: Format Mapping & Compatibility Check
-    const format = this.resolveFormat(mimeType);
-    const compatibility = await this.parser.validateCompatibility(buffer, format);
-    if (!compatibility.isCompatible) {
-      throw new InvalidFormatExtractionException(
-        compatibility.rejectionReason ?? `MIME type '${mimeType}' is incompatible with parser.`,
-      );
-    }
-
-    await this.assertNotCancelled(options.isCancelled);
-
-    // Step 2: Structured Document Extraction
-    const extractedDoc = await this.parser.parse({
-      tenantId,
-      documentId,
-      documentVersionId: versionId,
-      buffer,
-      format,
+    this.structuredLogger.info({
+      event: 'ai.document.processing.started',
+      component: DocumentProcessingPipelineService.name,
+      operation: 'document.process',
+      stage: currentStage,
     });
 
-    if (!extractedDoc || extractedDoc.blocks.length === 0) {
-      throw new EmptyExtractedDocumentException(documentId, versionId, {
-        reason: 'Parser yielded zero structural blocks from document source.',
-      });
-    }
+    try {
+      // Guard: Non-empty buffer
+      if (!buffer || buffer.length === 0) {
+        throw new EmptyExtractedDocumentException(documentId, versionId, {
+          reason: 'Source document file buffer is empty (0 bytes).',
+        });
+      }
 
-    await this.assertNotCancelled(options.isCancelled);
-
-    // Step 3: Normalization & Language Detection
-    const normalizedDoc = await this.normalizer.normalize(extractedDoc);
-
-    await this.assertNotCancelled(options.isCancelled);
-
-    // Step 3b: Pre-Chunking Sensitive Content Screening Gate (AI-10.9-04)
-    if (options.screenExtractedContent) {
-      const normalizedText = normalizedDoc.blocks.map((b) => b.text).join('\n');
-      await options.screenExtractedContent(normalizedText);
-    }
-
-    await this.assertNotCancelled(options.isCancelled);
-
-    // Step 4: Tokenization & Structure-Aware Chunking
-    const chunkingConfig = options.config ?? ChunkingConfig.default();
-    const chunks = this.chunker.chunk(normalizedDoc, chunkingConfig);
-
-    if (chunks.length === 0) {
-      throw new EmptyExtractedDocumentException(documentId, versionId, {
-        reason: 'Chunking engine produced zero chunks from normalized document.',
-      });
-    }
-
-    // Security invariant: Validate chunk provenance matches authoritative document and version IDs
-    for (const chunk of chunks) {
-      if (chunk.documentId !== documentId || chunk.documentVersionId !== versionId) {
-        throw new Error(
-          `Chunk provenance violation detected: chunk documentId '${chunk.documentId}' does not match authoritative documentId '${documentId}'.`,
+      // Step 1: Format Mapping & Compatibility Check
+      const format = this.resolveFormat(mimeType);
+      const compatibility = await this.parser.validateCompatibility(buffer, format);
+      if (!compatibility.isCompatible) {
+        throw new InvalidFormatExtractionException(
+          compatibility.rejectionReason ?? `MIME type '${mimeType}' is incompatible with parser.`,
         );
       }
+
+      await this.assertNotCancelled(options.isCancelled);
+
+      // Step 2: Structured Document Extraction
+      currentStage = 'PARSING';
+      const extractedDoc = await this.parser.parse({
+        tenantId,
+        documentId,
+        documentVersionId: versionId,
+        buffer,
+        format,
+      });
+
+      if (!extractedDoc || extractedDoc.blocks.length === 0) {
+        throw new EmptyExtractedDocumentException(documentId, versionId, {
+          reason: 'Parser yielded zero structural blocks from document source.',
+        });
+      }
+
+      await this.assertNotCancelled(options.isCancelled);
+
+      // Step 3: Normalization & Language Detection
+      currentStage = 'NORMALIZATION';
+      const normalizedDoc = await this.normalizer.normalize(extractedDoc);
+
+      await this.assertNotCancelled(options.isCancelled);
+
+      // Step 3b: Pre-Chunking Sensitive Content Screening Gate (AI-10.9-04)
+      if (options.screenExtractedContent) {
+        currentStage = 'SCREENING';
+        const normalizedText = normalizedDoc.blocks.map((b) => b.text).join('\n');
+        await options.screenExtractedContent(normalizedText);
+      }
+
+      await this.assertNotCancelled(options.isCancelled);
+
+      // Step 4: Tokenization & Structure-Aware Chunking
+      currentStage = 'CHUNKING';
+      const chunkingConfig = options.config ?? ChunkingConfig.default();
+      const chunks = this.chunker.chunk(normalizedDoc, chunkingConfig);
+
+      if (chunks.length === 0) {
+        throw new EmptyExtractedDocumentException(documentId, versionId, {
+          reason: 'Chunking engine produced zero chunks from normalized document.',
+        });
+      }
+
+      // Security invariant: Validate chunk provenance matches authoritative document and version IDs
+      for (const chunk of chunks) {
+        if (chunk.documentId !== documentId || chunk.documentVersionId !== versionId) {
+          throw new Error(
+            `Chunk provenance violation detected: chunk documentId '${chunk.documentId}' does not match authoritative documentId '${documentId}'.`,
+          );
+        }
+      }
+
+      await this.assertNotCancelled(options.isCancelled);
+
+      // Step 5: Compute Deterministic Processing Fingerprint
+      const processingFingerprint = this.computeFingerprint({
+        versionId,
+        parserName: this.parser.parserName,
+        normalizerVersion: normalizedDoc.normalizationConfig.version,
+        chunkingStrategy: chunkingConfig.strategy,
+        chunkingConfigVersion: chunkingConfig.version,
+        chunks,
+      });
+
+      // Step 6: Atomic Persistence to Relational Database
+      currentStage = 'PERSISTENCE';
+      await this.chunkRepo.saveChunks(tenantId, documentId, versionId, chunks);
+
+      // Step 7: Archival Summary to Object Storage (asynchronous offline provenance)
+      currentStage = 'ARCHIVING';
+      await this.archiveProcessingArtifact(tenantId, documentId, versionId, {
+        documentId,
+        versionId,
+        versionNumber,
+        format,
+        processingFingerprint,
+        chunkCount: chunks.length,
+        processedAt: new Date().toISOString(),
+      });
+
+      // Step 8: Calculate Observability Metrics
+      const durationMs = Date.now() - startTime;
+      const totalTokens = chunks.reduce((sum, c) => sum + c.tokenCount, 0);
+      const avgChunkTokens = Math.round(totalTokens / chunks.length);
+      const maxChunkTokens = Math.max(...chunks.map((c) => c.tokenCount));
+      const totalChars = chunks.reduce((sum, c) => sum + c.content.length, 0);
+      const detectedLanguage = normalizedDoc.documentLanguage.language;
+
+      // Safe operational logging: zero document content or sensitive text exposed
+      this.logger.log(
+        `Document '${documentId}' v${versionNumber} processed in ${durationMs}ms [Format: ${format}, Chunks: ${chunks.length}, TotalTokens: ${totalTokens}, AvgTokens: ${avgChunkTokens}, MaxTokens: ${maxChunkTokens}, Lang: ${detectedLanguage}, Fingerprint: ${processingFingerprint.slice(0, 12)}...]`,
+      );
+
+      this.structuredLogger.info({
+        event: 'ai.document.processing.completed',
+        component: DocumentProcessingPipelineService.name,
+        operation: 'document.process',
+        stage: currentStage,
+        status: 'SUCCESS',
+        itemCount: chunks.length,
+        durationMs: performance.now() - startPerf,
+      });
+
+      return {
+        documentId,
+        versionId,
+        sourceFormat: format,
+        characterCount: totalChars,
+        blockCount: normalizedDoc.blocks.length,
+        chunkCount: chunks.length,
+        totalTokens,
+        averageChunkTokens: avgChunkTokens,
+        maxChunkTokens,
+        pageCount: extractedDoc.metadata.pageCount ?? null,
+        detectedLanguage,
+        processingFingerprint,
+        durationMs,
+        chunks,
+      };
+    } catch (err: unknown) {
+      const classified = classifyAiException(err);
+      const isCancelled =
+        classified.errorCategory === 'CANCELLED' || err instanceof PipelineCancelledException;
+      const stageCategory = isCancelled
+        ? 'CANCELLED'
+        : currentStage === 'VALIDATION'
+          ? 'VALIDATION'
+          : currentStage === 'PERSISTENCE' || currentStage === 'ARCHIVING'
+            ? 'PERSISTENCE_FAILED'
+            : 'DOCUMENT_PROCESSING_FAILED';
+      const errorCategory =
+        classified.errorCategory !== 'INTERNAL' ? classified.errorCategory : stageCategory;
+
+      this.structuredLogger.emit({
+        level: isCancelled ? 'WARN' : 'ERROR',
+        event: 'ai.document.processing.failed',
+        component: DocumentProcessingPipelineService.name,
+        operation: 'document.process',
+        stage: currentStage,
+        status: isCancelled ? 'CANCELLED' : 'FAILED',
+        durationMs: performance.now() - startPerf,
+        errorCategory,
+        errorCode: isCancelled ? 'PROCESSING_CANCELLED' : classified.errorCode,
+      });
+      throw err;
     }
-
-    await this.assertNotCancelled(options.isCancelled);
-
-    // Step 5: Compute Deterministic Processing Fingerprint
-    const processingFingerprint = this.computeFingerprint({
-      versionId,
-      parserName: this.parser.parserName,
-      normalizerVersion: normalizedDoc.normalizationConfig.version,
-      chunkingStrategy: chunkingConfig.strategy,
-      chunkingConfigVersion: chunkingConfig.version,
-      chunks,
-    });
-
-    // Step 6: Atomic Persistence to Relational Database
-    await this.chunkRepo.saveChunks(tenantId, documentId, versionId, chunks);
-
-    // Step 7: Archival Summary to Object Storage (asynchronous offline provenance)
-    await this.archiveProcessingArtifact(tenantId, documentId, versionId, {
-      documentId,
-      versionId,
-      versionNumber,
-      format,
-      processingFingerprint,
-      chunkCount: chunks.length,
-      processedAt: new Date().toISOString(),
-    });
-
-    // Step 8: Calculate Observability Metrics
-    const durationMs = Date.now() - startTime;
-    const totalTokens = chunks.reduce((sum, c) => sum + c.tokenCount, 0);
-    const avgChunkTokens = Math.round(totalTokens / chunks.length);
-    const maxChunkTokens = Math.max(...chunks.map((c) => c.tokenCount));
-    const totalChars = chunks.reduce((sum, c) => sum + c.content.length, 0);
-    const detectedLanguage = normalizedDoc.documentLanguage.language;
-
-    // Safe operational logging: zero document content or sensitive text exposed
-    this.logger.log(
-      `Document '${documentId}' v${versionNumber} processed in ${durationMs}ms [Format: ${format}, Chunks: ${chunks.length}, TotalTokens: ${totalTokens}, AvgTokens: ${avgChunkTokens}, MaxTokens: ${maxChunkTokens}, Lang: ${detectedLanguage}, Fingerprint: ${processingFingerprint.slice(0, 12)}...]`,
-    );
-
-    return {
-      documentId,
-      versionId,
-      sourceFormat: format,
-      characterCount: totalChars,
-      blockCount: normalizedDoc.blocks.length,
-      chunkCount: chunks.length,
-      totalTokens,
-      averageChunkTokens: avgChunkTokens,
-      maxChunkTokens,
-      pageCount: extractedDoc.metadata.pageCount ?? null,
-      detectedLanguage,
-      processingFingerprint,
-      durationMs,
-      chunks,
-    };
   }
 
   /**

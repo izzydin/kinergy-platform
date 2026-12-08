@@ -605,6 +605,19 @@ export class AiDocumentController {
     if (this.securityPolicy && user?.roles && user.roles.length > 0) {
       const allowedScopes = this.securityPolicy.resolveAllowedVisibilityScopes(user.roles);
       if (!allowedScopes.includes(doc.visibilityScope)) {
+        await this.safeRecordDocumentAudit({
+          user,
+          tenantId,
+          eventType: 'DOCUMENT_ACCESS_DENIED',
+          category: 'DOCUMENT_ACCESS',
+          resourceId: documentId,
+          outcome: 'DENIED',
+          reasonCode: 'VISIBILITY_SCOPE_FORBIDDEN',
+          metadata: {
+            visibilityScope: doc.visibilityScope,
+            endpoint: 'GET /api/v1/ai/knowledge/documents/:id',
+          },
+        });
         throw new ForbiddenException(
           'You do not have the required role clearance to access or download this document.',
         );

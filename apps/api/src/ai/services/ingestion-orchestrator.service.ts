@@ -27,6 +27,11 @@ import {
   DOCUMENT_CONTENT_VALIDATOR,
 } from '../ai.tokens';
 import { IngestionRetryPolicy, IngestionErrorCode } from './ingestion-retry.policy';
+import { classifyAiException } from '../observability/ai-exception-classifier';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../observability/structured-ai-logger.service';
 import { DocumentProcessingPipelineService } from './document-processing-pipeline.service';
 import { DocumentContentValidatorService } from './document-content-validator.service';
 import { SensitiveContentDetectorService } from './sensitive-content-detector.service';
@@ -46,6 +51,7 @@ import {
 export class IngestionOrchestratorService {
   private readonly logger = new Logger(IngestionOrchestratorService.name);
   private readonly inFlightJobs = new Set<string>();
+  private readonly structuredLogger: StructuredAiLoggerService;
 
   constructor(
     @Inject(KNOWLEDGE_DOCUMENT_REPOSITORY)
@@ -70,7 +76,12 @@ export class IngestionOrchestratorService {
     private readonly auditService?: SecurityAuditService,
     @Optional()
     private readonly sensitiveContentDetector?: SensitiveContentDetectorService,
-  ) {}
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+  ) {
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+  }
 
   /**
    * Orchestrates the complete processing pipeline for an ingestion job asynchronously.
@@ -159,6 +170,16 @@ export class IngestionOrchestratorService {
       );
       return job;
     }
+
+    const jobStartPerf = performance.now();
+    let stageStartPerf = jobStartPerf;
+    this.structuredLogger.info({
+      event: 'ai.ingestion.started',
+      component: IngestionOrchestratorService.name,
+      operation: 'ingestion.job',
+      stage: job.status,
+      attempt: job.attemptCount,
+    });
 
     try {
       // =========================================================================
@@ -287,6 +308,16 @@ export class IngestionOrchestratorService {
       }
 
       if (job.status === IngestionStatus.VALIDATING) {
+        this.structuredLogger.info({
+          event: 'ai.ingestion.stage_completed',
+          component: IngestionOrchestratorService.name,
+          operation: 'ingestion.validate',
+          stage: 'VALIDATING',
+          status: 'SUCCESS',
+          attempt: job.attemptCount,
+          durationMs: performance.now() - stageStartPerf,
+        });
+        stageStartPerf = performance.now();
         job.startProcessing();
         job = await this.jobRepo.save(job);
         this.logger.log(`Job '${jobId}' transitioned to PROCESSING.`);
@@ -365,6 +396,16 @@ export class IngestionOrchestratorService {
       }
 
       if (job.status === IngestionStatus.PROCESSING) {
+        this.structuredLogger.info({
+          event: 'ai.ingestion.stage_completed',
+          component: IngestionOrchestratorService.name,
+          operation: 'ingestion.process',
+          stage: 'PROCESSING',
+          status: 'SUCCESS',
+          attempt: job.attemptCount,
+          durationMs: performance.now() - stageStartPerf,
+        });
+        stageStartPerf = performance.now();
         job.startIndexing();
         job = await this.jobRepo.save(job);
         this.logger.log(`Job '${jobId}' transitioned to INDEXING.`);
@@ -403,9 +444,28 @@ export class IngestionOrchestratorService {
       }
 
       if (job.status === IngestionStatus.INDEXING) {
+        this.structuredLogger.info({
+          event: 'ai.ingestion.stage_completed',
+          component: IngestionOrchestratorService.name,
+          operation: 'ingestion.index',
+          stage: 'INDEXING',
+          status: 'SUCCESS',
+          attempt: job.attemptCount,
+          durationMs: performance.now() - stageStartPerf,
+        });
         job.markReady();
         job = await this.jobRepo.save(job);
         this.logger.log(`Job '${jobId}' successfully completed: READY.`);
+
+        this.structuredLogger.info({
+          event: 'ai.ingestion.completed',
+          component: IngestionOrchestratorService.name,
+          operation: 'ingestion.job',
+          stage: 'READY',
+          status: 'SUCCESS',
+          attempt: job.attemptCount,
+          durationMs: performance.now() - jobStartPerf,
+        });
 
         await this.safeRecordWorkerAudit({
           tenantId: authoritativeTenantId,
@@ -420,7 +480,7 @@ export class IngestionOrchestratorService {
 
       return job;
     } catch (error: unknown) {
-      return await this.handlePipelineFailure(tId, jobId, job, error);
+      return await this.handlePipelineFailure(tId, jobId, job, error, jobStartPerf);
     }
   }
 
@@ -458,17 +518,32 @@ export class IngestionOrchestratorService {
     jobId: string,
     currentJob: IngestionJob,
     error: unknown,
+    jobStartPerf = performance.now(),
   ): Promise<IngestionJob> {
+    const durationMs = performance.now() - jobStartPerf;
     // 1. Check if job was cancelled in the database during processing
     const refreshed = await this.jobRepo.findById(tenantId, jobId);
     if (refreshed && refreshed.status === IngestionStatus.CANCELLED) {
       this.logger.log(
         `Job '${jobId}' was cancelled during step execution. Preserving CANCELLED state.`,
       );
+      this.structuredLogger.warn({
+        event: 'ai.ingestion.failed',
+        component: IngestionOrchestratorService.name,
+        operation: 'ingestion.job',
+        stage: currentJob.status,
+        status: 'CANCELLED',
+        attempt: currentJob.attemptCount,
+        isTerminal: true,
+        durationMs,
+        errorCategory: 'CANCELLED',
+        errorCode: IngestionErrorCode.CANCELLED_BY_USER,
+      });
       return refreshed;
     }
 
     const classification = IngestionRetryPolicy.classifyError(error);
+    const classified = classifyAiException(error);
 
     // 2. Retryable failure handling
     if (classification.isRetryable && currentJob.attemptCount < currentJob.maxAttempts) {
@@ -483,6 +558,18 @@ export class IngestionOrchestratorService {
       this.logger.warn(
         `Job '${jobId}' transient failure (${classification.code}). Scheduled retry ${saved.attemptCount}/${saved.maxAttempts} for ${nextRetryAt.toISOString()}.`,
       );
+      this.structuredLogger.warn({
+        event: 'ai.ingestion.retry_scheduled',
+        component: IngestionOrchestratorService.name,
+        operation: 'ingestion.job',
+        stage: currentJob.status,
+        status: 'RETRY_SCHEDULED',
+        attempt: saved.attemptCount,
+        isTerminal: false,
+        durationMs,
+        errorCategory: classified.errorCategory,
+        errorCode: classification.code,
+      });
       return saved;
     }
 
@@ -499,6 +586,19 @@ export class IngestionOrchestratorService {
 
     currentJob.fail(finalCode, finalMessage);
     const failedJob = await this.jobRepo.save(currentJob);
+
+    this.structuredLogger.error({
+      event: 'ai.ingestion.failed',
+      component: IngestionOrchestratorService.name,
+      operation: 'ingestion.job',
+      stage: currentJob.status,
+      status: 'FAILED',
+      attempt: currentJob.attemptCount,
+      isTerminal: true,
+      durationMs,
+      errorCategory: classified.errorCategory,
+      errorCode: finalCode,
+    });
 
     await this.safeRecordWorkerAudit({
       tenantId,
@@ -570,8 +670,9 @@ export class IngestionOrchestratorService {
     const saved = await this.jobRepo.save(job);
 
     // Asynchronously trigger execution
+    const propagatedCorrelationId = CorrelationContext.current()?.correlationId;
     setImmediate(() => {
-      this.processJob(saved.id, tenantId).catch((err) => {
+      this.processJob(saved.id, tenantId, propagatedCorrelationId).catch((err) => {
         this.logger.error(`Background retry execution failed for job '${saved.id}': ${err}`);
       });
     });

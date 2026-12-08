@@ -7,6 +7,8 @@ import {
   Inject,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { LoggingModule } from '../platform/logging/logging.module';
+import { STRUCTURED_AI_LOGGER, StructuredAiLoggerService } from './observability';
 import {
   AI_LLM_PROVIDER_TOKEN,
   AI_EMBEDDING_PROVIDER_TOKEN,
@@ -891,7 +893,13 @@ export class AiModule implements OnApplicationBootstrap {
 
     return {
       module: AiModule,
-      imports: [PrismaModule, StorageModule.register(), IdentityModule, AiConversationModule],
+      imports: [
+        PrismaModule,
+        StorageModule.register(),
+        IdentityModule,
+        LoggingModule,
+        AiConversationModule,
+      ],
       controllers: [
         AiHealthController,
         AiDocumentController,
@@ -1015,12 +1023,19 @@ export class AiModule implements OnApplicationBootstrap {
         turnGenerationWorkerAlias,
         AiTurnGenerationWorker,
         RetrievalObservabilityService,
+        StructuredAiLoggerService,
+        {
+          provide: STRUCTURED_AI_LOGGER,
+          useExisting: StructuredAiLoggerService,
+        },
       ],
       exports: [
         AI_CONFIG_TOKEN,
         AI_LLM_PROVIDER_TOKEN,
         AI_EMBEDDING_PROVIDER_TOKEN,
         AiHealthService,
+        StructuredAiLoggerService,
+        STRUCTURED_AI_LOGGER,
         KNOWLEDGE_DOCUMENT_REPOSITORY,
         KNOWLEDGE_DOCUMENT_REPOSITORY_PORT,
         INGESTION_JOB_REPOSITORY,

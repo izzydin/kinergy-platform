@@ -17,6 +17,11 @@ import {
 } from '@kinergy-platform/core';
 import { AI_CONFIG_TOKEN, AI_LLM_PROVIDER_TOKEN } from '../../ai.tokens';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../../observability/structured-ai-logger.service';
 
 /**
  * Production implementation of IGroundedGenerationPort.
@@ -33,6 +38,7 @@ import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
 export class GroundedGenerationService implements IGroundedGenerationPort {
   private readonly logger = new Logger(GroundedGenerationService.name);
   private readonly config: AiConfiguration;
+  private readonly structuredLogger: StructuredAiLoggerService;
 
   constructor(
     @Inject(AI_LLM_PROVIDER_TOKEN)
@@ -40,18 +46,43 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
     @Optional()
     @Inject(AI_CONFIG_TOKEN)
     config?: AiConfiguration,
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
   ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
   }
 
   public async generateGroundedAnswer(
     command: GenerateGroundedPromptCommand,
   ): Promise<StructuredGenerationResult> {
+    const startPerf = performance.now();
     const promptVersion = KINERGY_RAG_PROMPT_VERSION;
     const modelIdentifier = this.llmProvider.getModelIdentifier();
+    const provider = this.config.llmProvider;
+
+    this.structuredLogger.info({
+      event: 'ai.generation.started',
+      component: GroundedGenerationService.name,
+      operation: 'rag.grounded_generation',
+      provider,
+      model: modelIdentifier,
+    });
 
     // 0. Prompt-construction validation: fail closed on missing/malformed context
     if (!command.query || typeof command.query !== 'string' || command.query.trim().length === 0) {
+      this.structuredLogger.warn({
+        event: 'ai.generation.failed',
+        component: GroundedGenerationService.name,
+        operation: 'rag.grounded_generation',
+        provider,
+        model: modelIdentifier,
+        status: 'FAILED',
+        durationMs: performance.now() - startPerf,
+        errorCategory: 'VALIDATION',
+        errorCode: 'INVALID_PROMPT_INPUT',
+      });
       throw new Error('Query cannot be empty for grounded generation.');
     }
 
@@ -59,6 +90,17 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
       !command.constructedContext ||
       typeof command.constructedContext.formattedContext !== 'string'
     ) {
+      this.structuredLogger.warn({
+        event: 'ai.generation.failed',
+        component: GroundedGenerationService.name,
+        operation: 'rag.grounded_generation',
+        provider,
+        model: modelIdentifier,
+        status: 'FAILED',
+        durationMs: performance.now() - startPerf,
+        errorCategory: 'VALIDATION',
+        errorCode: 'INVALID_PROMPT_CONTEXT',
+      });
       throw new Error('Constructed context is invalid or missing.');
     }
 
@@ -132,6 +174,19 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
           this.logger.warn(
             `Model output failed runtime schema validation after ${attempt + 1} attempt(s) (${validation.error}): ${validation.issues.join('; ')}`,
           );
+          this.structuredLogger.warn({
+            event: 'ai.generation.abstained',
+            component: GroundedGenerationService.name,
+            operation: 'rag.grounded_generation',
+            provider,
+            model: modelIdentifier,
+            status: 'ABSTAINED',
+            durationMs: performance.now() - startPerf,
+            outputTokenCount:
+              typeof result.completionTokens === 'number' && result.completionTokens > 0
+                ? result.completionTokens
+                : undefined,
+          });
           return StructuredGenerationResult.malformed(
             result.text,
             modelIdentifier,
@@ -180,6 +235,20 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
           finalAbstentionReason = 'UNVERIFIED_EVIDENCE';
         }
 
+        this.structuredLogger.info({
+          event: finalGrounded ? 'ai.generation.completed' : 'ai.generation.abstained',
+          component: GroundedGenerationService.name,
+          operation: 'rag.grounded_generation',
+          provider,
+          model: modelIdentifier,
+          status: finalGrounded ? 'SUCCESS' : 'ABSTAINED',
+          durationMs: performance.now() - startPerf,
+          outputTokenCount:
+            typeof result.completionTokens === 'number' && result.completionTokens > 0
+              ? result.completionTokens
+              : undefined,
+        });
+
         return StructuredGenerationResult.create({
           rawText: result.text,
           answer,
@@ -197,6 +266,17 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
       } catch (error: unknown) {
         lastError = error;
         if (command.signal?.aborted || error instanceof GenerationCancelledException) {
+          this.structuredLogger.warn({
+            event: 'ai.generation.cancelled',
+            component: GroundedGenerationService.name,
+            operation: 'rag.grounded_generation',
+            provider,
+            model: modelIdentifier,
+            status: 'CANCELLED',
+            durationMs: performance.now() - startPerf,
+            errorCategory: 'CANCELLED',
+            errorCode: 'GENERATION_CANCELLED',
+          });
           throw new GenerationCancelledException();
         }
 
@@ -205,6 +285,18 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
           error instanceof AiConfigurationInvalidException ||
           error instanceof InputTooLargeException
         ) {
+          const classified = classifyAiException(error);
+          this.structuredLogger.error({
+            event: 'ai.generation.failed',
+            component: GroundedGenerationService.name,
+            operation: 'rag.grounded_generation',
+            provider,
+            model: modelIdentifier,
+            status: 'FAILED',
+            durationMs: performance.now() - startPerf,
+            errorCategory: classified.errorCategory,
+            errorCode: classified.errorCode,
+          });
           throw error;
         }
 
@@ -224,6 +316,18 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
         this.logger.error(
           `Grounded generation error after ${attempt + 1} attempt(s): ${error instanceof Error ? error.message : 'Unknown error'}`,
         );
+        const classified = classifyAiException(error);
+        this.structuredLogger.error({
+          event: 'ai.generation.failed',
+          component: GroundedGenerationService.name,
+          operation: 'rag.grounded_generation',
+          provider,
+          model: modelIdentifier,
+          status: classified.errorCategory === 'PROVIDER_TIMEOUT' ? 'TIMEOUT' : 'FAILED',
+          durationMs: performance.now() - startPerf,
+          errorCategory: classified.errorCategory,
+          errorCode: classified.errorCode,
+        });
         throw error;
       }
     }

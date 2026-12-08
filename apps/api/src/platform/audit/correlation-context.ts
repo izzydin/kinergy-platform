@@ -26,6 +26,27 @@ export class CorrelationContext {
   }
 }
 
+const SAFE_CORRELATION_ID_REGEX = /^[A-Za-z0-9._:-]{1,128}$/;
+
+export function normalizeExternalCorrelationId(
+  value: string | string[] | undefined,
+): string | null {
+  const raw =
+    typeof value === 'string'
+      ? value
+      : Array.isArray(value) && typeof value[0] === 'string'
+        ? value[0]
+        : null;
+  if (!raw) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!SAFE_CORRELATION_ID_REGEX.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
 function readHeaderValue(value: string | string[] | undefined): string | null {
   if (typeof value === 'string' && value.trim().length > 0) {
     return value.trim().slice(0, 128);
@@ -39,8 +60,8 @@ function readHeaderValue(value: string | string[] | undefined): string | null {
 @Injectable()
 export class CorrelationContextMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction): void {
-    const incomingCorrelationId = readHeaderValue(req.headers?.['x-correlation-id']);
-    const incomingRequestId = readHeaderValue(req.headers?.['x-request-id']);
+    const incomingCorrelationId = normalizeExternalCorrelationId(req.headers?.['x-correlation-id']);
+    const incomingRequestId = normalizeExternalCorrelationId(req.headers?.['x-request-id']);
     const correlationId = incomingCorrelationId || incomingRequestId || randomUUID();
     const requestId = incomingRequestId || correlationId;
 

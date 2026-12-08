@@ -125,6 +125,17 @@ const ALLOWED_METADATA_KEYS = new Set<string>([
   'attemptNumber',
   'endpoint',
   'schemaVersionCompatibility',
+  'incidentId',
+  'safeClassification',
+  'approvalStatus',
+  'cancelledIngestionJobCount',
+  'deletionOperationId',
+  'deletionSkippedReason',
+  'containmentTimestamp',
+  'category',
+  'dataClassification',
+  'signalCount',
+  'durationMs',
 ]);
 
 const VALID_ACTOR_TYPES = new Set<SecurityAuditActorType>([

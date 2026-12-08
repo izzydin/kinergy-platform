@@ -33,6 +33,11 @@ import {
 import { EmbeddingGenerationPipelineService } from '../embedding-generation-pipeline.service';
 import { AiConfiguration } from '../../config/ai.config';
 import { PrismaService } from '../../../platform/persistence/prisma/prisma.service';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../../observability/structured-ai-logger.service';
 
 export interface IndexDocumentVersionOptions {
   readonly tenantId: string;
@@ -53,6 +58,7 @@ export interface IndexDocumentVersionOptions {
 export class VectorIndexingOrchestratorService implements IDocumentIndexingPort {
   private readonly logger = new Logger(VectorIndexingOrchestratorService.name);
   private readonly eligibilityPolicy = new KnowledgeEligibilityPolicy();
+  private readonly structuredLogger: StructuredAiLoggerService;
 
   constructor(
     @Inject(INDEX_GENERATION_REPOSITORY_PORT)
@@ -71,7 +77,12 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
     @Optional()
     @Inject(KNOWLEDGE_DOCUMENT_REPOSITORY)
     private readonly documentRepo?: IKnowledgeDocumentRepositoryPort,
-  ) {}
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+  ) {
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+  }
 
   /**
    * Primary entry point fulfilling IDocumentIndexingPort from document ingestion pipeline.
@@ -118,6 +129,7 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
       };
     }
 
+    const startPerf = performance.now();
     try {
       // 4. Select eligible chunks from knowledge chunk store
       const allChunks = await this.chunkRepo.findByVersionId(tenantId, versionId);
@@ -190,6 +202,19 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
       await this.persistBatchTransactionally(pipelineResult, generation, job, allChunks.length);
 
       const hasFailures = pipelineResult.failedChunks.length > 0;
+      this.structuredLogger.emit({
+        level: hasFailures ? 'WARN' : 'INFO',
+        event: 'ai.ingestion.stage_completed',
+        component: VectorIndexingOrchestratorService.name,
+        operation: 'indexing.vector_persist',
+        stage: 'INDEXING',
+        provider: this.config.embeddingProvider,
+        model: generation.profile.modelName,
+        status: hasFailures ? 'FAILED' : 'SUCCESS',
+        itemCount: pipelineResult.successfulEmbeddings.length,
+        durationMs: performance.now() - startPerf,
+      });
+
       return {
         indexed: !hasFailures,
         chunkCount: pipelineResult.successfulEmbeddings.length,
@@ -199,6 +224,19 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
           : `Successfully indexed ${pipelineResult.successfulEmbeddings.length} chunks.`,
       };
     } catch (error: unknown) {
+      const classified = classifyAiException(error);
+      this.structuredLogger.error({
+        event: 'ai.ingestion.failed',
+        component: VectorIndexingOrchestratorService.name,
+        operation: 'indexing.vector_persist',
+        stage: 'INDEXING',
+        provider: this.config.embeddingProvider,
+        model: generation.profile.modelName,
+        status: classified.errorCategory === 'CANCELLED' ? 'CANCELLED' : 'FAILED',
+        durationMs: performance.now() - startPerf,
+        errorCategory: classified.errorCategory,
+        errorCode: classified.errorCode,
+      });
       await this.handleJobFailure(job, error);
       throw error;
     }

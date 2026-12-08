@@ -1,5 +1,10 @@
 import * as path from 'path';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { CorrelationContext } from '../../platform/audit/correlation-context';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../observability/structured-ai-logger.service';
 import {
   KnowledgeDocument,
   DocumentVersion,
@@ -74,6 +79,7 @@ export interface UploadDocumentResult {
 @Injectable()
 export class SecureDocumentUploadService {
   private readonly logger = new Logger(SecureDocumentUploadService.name);
+  private readonly structuredLogger: StructuredAiLoggerService;
 
   constructor(
     @Inject(OBJECT_STORAGE_PORT)
@@ -89,7 +95,12 @@ export class SecureDocumentUploadService {
     @Optional()
     @Inject(MALWARE_SCANNER_PORT)
     private readonly malwareScanner?: IMalwareScannerPort,
-  ) {}
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+  ) {
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+  }
 
   /**
    * Orchestrates a secure, two-phase document upload workflow:
@@ -267,14 +278,28 @@ export class SecureDocumentUploadService {
 
       await this.ingestionJobRepo.save(ingestionJob);
 
+      const correlationSnapshot = CorrelationContext.current();
+      this.structuredLogger.info({
+        event: 'ai.ingestion.accepted',
+        component: SecureDocumentUploadService.name,
+        operation: 'ingestion.accept',
+        correlationId: correlationSnapshot?.correlationId,
+        requestId: correlationSnapshot?.requestId,
+        stage: ingestionJob.status,
+        status: 'SUCCESS',
+      });
+
       // Trigger asynchronous background ingestion lifecycle orchestration without blocking the HTTP response
       if (this.orchestrator) {
+        const propagatedCorrelationId = correlationSnapshot?.correlationId;
         setImmediate(() => {
-          this.orchestrator!.processJob(ingestionJob.id, tenantId).catch((err) => {
-            this.logger.error(
-              `Background ingestion job execution failed for job '${ingestionJob.id}': ${err}`,
-            );
-          });
+          this.orchestrator!.processJob(ingestionJob.id, tenantId, propagatedCorrelationId).catch(
+            (err) => {
+              this.logger.error(
+                `Background ingestion job execution failed for job '${ingestionJob.id}': ${err}`,
+              );
+            },
+          );
         });
       }
 

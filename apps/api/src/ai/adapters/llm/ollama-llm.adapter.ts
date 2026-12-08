@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   ILLMProviderPort,
   LLMGenerationOptions,
@@ -11,6 +11,10 @@ import {
   AiConfigurationInvalidException,
 } from '@kinergy-platform/core';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../../observability/structured-ai-logger.service';
 
 interface CircuitBreakerState {
   isOpen: boolean;
@@ -52,10 +56,17 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
   };
   private readonly failureThreshold: number;
   private readonly cooldownPeriodMs: number;
+  private readonly structuredLogger: StructuredAiLoggerService;
   private activeGenerations = 0;
 
-  constructor(config?: Partial<AiConfiguration>) {
+  constructor(
+    config?: Partial<AiConfiguration>,
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+  ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.failureThreshold = this.config.failureThreshold ?? 3;
     this.cooldownPeriodMs = this.config.retrievalRerankerRecoveryIntervalMs ?? 15000;
     this.validateConfiguration();
@@ -73,11 +84,30 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
       (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') ||
       Boolean(parsedUrl.username || parsedUrl.password)
     ) {
+      this.structuredLogger.error({
+        event: 'ai.provider.request_failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.validate_config',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        errorCategory: 'VALIDATION',
+        errorCode: 'AI_CONFIGURATION_INVALID',
+      });
       throw new AiConfigurationInvalidException(
         'Invalid Ollama base URL configuration (must be HTTP/HTTPS without embedded credentials).',
       );
     }
     if (!this.config.llmModel || !this.config.llmModel.trim()) {
+      this.structuredLogger.error({
+        event: 'ai.provider.request_failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.validate_config',
+        provider: 'ollama',
+        status: 'FAILED',
+        errorCategory: 'VALIDATION',
+        errorCode: 'AI_CONFIGURATION_INVALID',
+      });
       throw new AiConfigurationInvalidException('LLM model identifier must not be empty.');
     }
   }
@@ -123,9 +153,68 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
     prompt: string,
     options?: LLMGenerationOptions,
   ): Promise<LLMGenerationResult> {
-    this.assertCircuitClosed();
+    const startPerf = performance.now();
+    this.structuredLogger.info({
+      event: 'ai.generation.started',
+      component: OllamaLLMAdapter.name,
+      operation: 'llm.generate',
+      provider: 'ollama',
+      model: this.config.llmModel,
+    });
+
+    try {
+      this.assertCircuitClosed();
+    } catch (err: unknown) {
+      const durationMs = performance.now() - startPerf;
+      this.structuredLogger.error({
+        event: 'ai.provider.unavailable',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_PROVIDER_UNAVAILABLE',
+      });
+      this.structuredLogger.error({
+        event: 'ai.generation.failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_PROVIDER_UNAVAILABLE',
+      });
+      throw err;
+    }
 
     if (this.activeGenerations >= this.config.chatMaxConcurrent) {
+      const durationMs = performance.now() - startPerf;
+      this.structuredLogger.warn({
+        event: 'ai.provider.unavailable',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_CAPACITY_SATURATED',
+      });
+      this.structuredLogger.warn({
+        event: 'ai.generation.failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_CAPACITY_SATURATED',
+      });
       throw new LLMProviderUnavailableException(
         'AI generation capacity saturated. Maximum concurrent requests reached.',
       );
@@ -170,11 +259,60 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
 
       if (response.status === 404) {
         this.recordFailure();
+        const durationMs = performance.now() - startPerf;
+        this.structuredLogger.error({
+          event: 'ai.provider.model_unavailable',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'FAILED',
+          durationMs,
+          errorCategory: 'MODEL_UNAVAILABLE',
+          errorCode: 'MODEL_NOT_FOUND',
+        });
+        this.structuredLogger.error({
+          event: 'ai.generation.failed',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'FAILED',
+          durationMs,
+          errorCategory: 'MODEL_UNAVAILABLE',
+          errorCode: 'MODEL_NOT_FOUND',
+        });
         throw new ModelNotFoundException(this.config.llmModel);
       }
 
       if (!response.ok) {
         this.recordFailure();
+        const durationMs = performance.now() - startPerf;
+        const isAuthFailure = response.status === 401 || response.status === 403;
+        const errorCategory = isAuthFailure ? 'AUTHENTICATION' : 'GENERATION_FAILED';
+        const errorCode = isAuthFailure ? 'PROVIDER_AUTH_FAILED' : 'GENERATION_FAILED';
+        this.structuredLogger.error({
+          event: 'ai.provider.request_failed',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'FAILED',
+          durationMs,
+          errorCategory,
+          errorCode,
+        });
+        this.structuredLogger.error({
+          event: 'ai.generation.failed',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'FAILED',
+          durationMs,
+          errorCategory,
+          errorCode,
+        });
         throw new GenerationFailedException(
           `Ollama generation request failed with status HTTP ${response.status}`,
         );
@@ -189,6 +327,21 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
       }
 
       const text = typeof data.response === 'string' ? data.response : '';
+      const outputTokenCount =
+        typeof data.eval_count === 'number' && Number.isFinite(data.eval_count)
+          ? data.eval_count
+          : undefined;
+
+      this.structuredLogger.info({
+        event: 'ai.generation.completed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'SUCCESS',
+        durationMs: performance.now() - startPerf,
+        outputTokenCount,
+      });
 
       return {
         text,
@@ -199,8 +352,20 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
       };
     } catch (error: unknown) {
       clearTimeout(timeoutId);
+      const durationMs = performance.now() - startPerf;
 
       if (options?.signal?.aborted) {
+        this.structuredLogger.warn({
+          event: 'ai.generation.cancelled',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'CANCELLED',
+          durationMs,
+          errorCategory: 'CANCELLED',
+          errorCode: 'GENERATION_CANCELLED',
+        });
         throw new GenerationCancelledException();
       }
 
@@ -211,11 +376,55 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
       this.recordFailure();
 
       if (error instanceof Error && error.name === 'AbortError') {
+        this.structuredLogger.error({
+          event: 'ai.provider.request_failed',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'TIMEOUT',
+          durationMs,
+          errorCategory: 'PROVIDER_TIMEOUT',
+          errorCode: 'PROVIDER_TIMEOUT',
+        });
+        this.structuredLogger.error({
+          event: 'ai.generation.failed',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'TIMEOUT',
+          durationMs,
+          errorCategory: 'PROVIDER_TIMEOUT',
+          errorCode: 'PROVIDER_TIMEOUT',
+        });
         throw new ProviderTimeoutException(`Ollama generation timed out after ${timeoutMs}ms.`);
       }
 
       const message = error instanceof Error ? error.message : 'Unknown inference error';
       this.logger.error(`Ollama inference failure: ${message}`);
+      this.structuredLogger.error({
+        event: 'ai.provider.unavailable',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_PROVIDER_UNAVAILABLE',
+      });
+      this.structuredLogger.error({
+        event: 'ai.generation.failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_PROVIDER_UNAVAILABLE',
+      });
       throw new LLMProviderUnavailableException(`Ollama service unreachable: ${message}`);
     } finally {
       this.activeGenerations--;
@@ -226,7 +435,45 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
     prompt: string,
     options?: LLMGenerationOptions,
   ): AsyncIterable<string> {
-    this.assertCircuitClosed();
+    const streamStart = performance.now();
+    this.structuredLogger.info({
+      event: 'ai.generation.started',
+      component: OllamaLLMAdapter.name,
+      operation: 'llm.generate_stream',
+      provider: 'ollama',
+      model: this.config.llmModel,
+    });
+
+    try {
+      this.assertCircuitClosed();
+    } catch (err: unknown) {
+      const durationMs = performance.now() - streamStart;
+      this.structuredLogger.error({
+        event: 'ai.provider.unavailable',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate_stream',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        streamingOutcome: 'FAILED',
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_PROVIDER_UNAVAILABLE',
+      });
+      this.structuredLogger.error({
+        event: 'ai.generation.failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate_stream',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        streamingOutcome: 'FAILED',
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_PROVIDER_UNAVAILABLE',
+      });
+      throw err;
+    }
 
     const controller = new AbortController();
     if (options?.signal) {
@@ -255,15 +502,104 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
       });
     } catch (err: unknown) {
       this.recordFailure();
+      const durationMs = performance.now() - streamStart;
       if (options?.signal?.aborted) {
+        this.structuredLogger.warn({
+          event: 'ai.generation.cancelled',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate_stream',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'CANCELLED',
+          durationMs,
+          streamingOutcome: 'CANCELLED',
+          errorCategory: 'CANCELLED',
+          errorCode: 'GENERATION_CANCELLED',
+        });
         throw new GenerationCancelledException();
       }
+      this.structuredLogger.error({
+        event: 'ai.provider.unavailable',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate_stream',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        streamingOutcome: 'FAILED',
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_PROVIDER_UNAVAILABLE',
+      });
+      this.structuredLogger.error({
+        event: 'ai.generation.failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate_stream',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        streamingOutcome: 'FAILED',
+        errorCategory: 'PROVIDER_UNAVAILABLE',
+        errorCode: 'LLM_PROVIDER_UNAVAILABLE',
+      });
       const message = err instanceof Error ? err.message : 'Unknown connection error';
       throw new LLMProviderUnavailableException(`Ollama stream unreachable: ${message}`);
     }
 
     if (!response.ok || !response.body) {
       this.recordFailure();
+      const durationMs = performance.now() - streamStart;
+      if (response.status === 404) {
+        this.structuredLogger.error({
+          event: 'ai.provider.model_unavailable',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate_stream',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'FAILED',
+          durationMs,
+          streamingOutcome: 'FAILED',
+          errorCategory: 'MODEL_UNAVAILABLE',
+          errorCode: 'MODEL_NOT_FOUND',
+        });
+        this.structuredLogger.error({
+          event: 'ai.generation.failed',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate_stream',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'FAILED',
+          durationMs,
+          streamingOutcome: 'FAILED',
+          errorCategory: 'MODEL_UNAVAILABLE',
+          errorCode: 'MODEL_NOT_FOUND',
+        });
+        throw new ModelNotFoundException(this.config.llmModel);
+      }
+      this.structuredLogger.error({
+        event: 'ai.provider.request_failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate_stream',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        streamingOutcome: 'FAILED',
+        errorCategory: 'GENERATION_FAILED',
+        errorCode: 'GENERATION_FAILED',
+      });
+      this.structuredLogger.error({
+        event: 'ai.generation.failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate_stream',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        streamingOutcome: 'FAILED',
+        errorCategory: 'GENERATION_FAILED',
+        errorCode: 'GENERATION_FAILED',
+      });
       throw new GenerationFailedException(
         `Ollama streaming failed with status HTTP ${response.status}`,
       );
@@ -272,6 +608,10 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
     const reader = response.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
+    let ttftMs: number | undefined;
+    let outputTokenCount: number | undefined;
+    let streamCompleted = false;
+    let streamFailed = false;
 
     try {
       while (true) {
@@ -287,7 +627,13 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
           if (!trimmed) continue;
           try {
             const parsed = JSON.parse(trimmed) as OllamaGenerateResponse;
+            if (typeof parsed.eval_count === 'number' && Number.isFinite(parsed.eval_count)) {
+              outputTokenCount = parsed.eval_count;
+            }
             if (typeof parsed.response === 'string' && parsed.response.length > 0) {
+              if (ttftMs === undefined) {
+                ttftMs = performance.now() - streamStart;
+              }
               yield parsed.response;
             }
           } catch {
@@ -295,16 +641,72 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
           }
         }
       }
+      streamCompleted = true;
       this.recordSuccess();
+      this.structuredLogger.info({
+        event: 'ai.generation.completed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate_stream',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'SUCCESS',
+        durationMs: performance.now() - streamStart,
+        ttftMs,
+        outputTokenCount,
+        streamingOutcome: 'COMPLETED',
+      });
     } catch (err: unknown) {
+      streamFailed = true;
       this.recordFailure();
+      const durationMs = performance.now() - streamStart;
       if (options?.signal?.aborted) {
+        this.structuredLogger.warn({
+          event: 'ai.generation.cancelled',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate_stream',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'CANCELLED',
+          durationMs,
+          ttftMs,
+          streamingOutcome: 'CANCELLED',
+          errorCategory: 'CANCELLED',
+          errorCode: 'GENERATION_CANCELLED',
+        });
         throw new GenerationCancelledException();
       }
+      this.structuredLogger.error({
+        event: 'ai.generation.failed',
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate_stream',
+        provider: 'ollama',
+        model: this.config.llmModel,
+        status: 'FAILED',
+        durationMs,
+        ttftMs,
+        streamingOutcome: 'FAILED',
+        errorCategory: 'GENERATION_FAILED',
+        errorCode: 'GENERATION_FAILED',
+      });
       throw new GenerationFailedException(
         `Error streaming tokens: ${err instanceof Error ? err.message : 'Unknown stream error'}`,
       );
     } finally {
+      if (!streamCompleted && !streamFailed) {
+        this.structuredLogger.warn({
+          event: 'ai.generation.cancelled',
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate_stream',
+          provider: 'ollama',
+          model: this.config.llmModel,
+          status: 'CANCELLED',
+          durationMs: performance.now() - streamStart,
+          ttftMs,
+          streamingOutcome: 'INTERRUPTED',
+          errorCategory: 'CANCELLED',
+          errorCode: 'GENERATION_CANCELLED',
+        });
+      }
       reader.releaseLock();
     }
   }

@@ -1,4 +1,4 @@
-import { Injectable, Inject, Logger } from '@nestjs/common';
+import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
 import {
   IEmbeddingProviderPort,
   IQueryEmbeddingUseCase,
@@ -20,6 +20,11 @@ import {
 } from '@kinergy-platform/core';
 import { AI_EMBEDDING_PROVIDER_TOKEN, AI_CONFIG_TOKEN } from '../../ai.tokens';
 import { AiConfiguration } from '../../config/ai.config';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../../observability/structured-ai-logger.service';
 
 /**
  * Enterprise Application Service for Semantic Query Embedding Generation.
@@ -40,72 +45,123 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
   public static readonly DEFAULT_RETRIES = 2;
   public static readonly DEFAULT_DIMENSIONS = 1024;
 
+  private readonly structuredLogger: StructuredAiLoggerService;
+
   constructor(
     @Inject(AI_EMBEDDING_PROVIDER_TOKEN)
     private readonly embeddingProvider: IEmbeddingProviderPort,
     @Inject(AI_CONFIG_TOKEN)
     private readonly config: AiConfiguration,
-  ) {}
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+  ) {
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+  }
 
   public async generateQueryEmbedding(
     command: GenerateQueryEmbeddingCommand,
   ): Promise<QueryEmbeddingResult> {
     const startTime = Date.now();
+    const startPerf = performance.now();
+    const provider = this.config.embeddingProvider;
+    const configuredModel = this.embeddingProvider.getModelIdentifier();
 
-    // 1. Validate & Normalize Query Input
-    const normalizedQuery = this.validateAndNormalizeQuery(command.query);
+    this.structuredLogger.info({
+      event: 'ai.embedding.started',
+      component: QueryEmbeddingService.name,
+      operation: 'embedding.query',
+      provider,
+      model: configuredModel,
+      itemCount: 1,
+    });
 
-    // 2. Validate Model Identity / Profile Compatibility
-    await this.validateProfileCompatibility(command.expectedProfile);
+    try {
+      // 1. Validate & Normalize Query Input
+      const normalizedQuery = this.validateAndNormalizeQuery(command.query);
 
-    // 3. Configure Timeout, Dimensions & Retries
-    const timeoutMs =
-      command.timeoutMs ?? this.config.requestTimeoutMs ?? QueryEmbeddingService.DEFAULT_TIMEOUT_MS;
-    const maxRetries = command.maxRetries ?? QueryEmbeddingService.DEFAULT_RETRIES;
-    const expectedDimensions =
-      command.expectedDimensions ??
-      this.config.embeddingDimensions ??
-      QueryEmbeddingService.DEFAULT_DIMENSIONS;
+      // 2. Validate Model Identity / Profile Compatibility
+      await this.validateProfileCompatibility(command.expectedProfile);
 
-    // 4. Invoke Provider with Retry & Latency Measurement
-    const rawVector = await this.invokeProviderWithRetry(
-      normalizedQuery,
-      timeoutMs,
-      maxRetries,
-      command.signal,
-    );
+      // 3. Configure Timeout, Dimensions & Retries
+      const timeoutMs =
+        command.timeoutMs ??
+        this.config.requestTimeoutMs ??
+        QueryEmbeddingService.DEFAULT_TIMEOUT_MS;
+      const maxRetries = command.maxRetries ?? QueryEmbeddingService.DEFAULT_RETRIES;
+      const expectedDimensions =
+        command.expectedDimensions ??
+        this.config.embeddingDimensions ??
+        QueryEmbeddingService.DEFAULT_DIMENSIONS;
 
-    // 5. Output Validation: Array Presence & Dimensions
-    if (!rawVector || rawVector.length === 0) {
-      throw new EmbeddingValidationException(
-        'Embedding provider returned an empty vector.',
-        VectorIndexingErrorCode.EMPTY_PAYLOAD,
+      // 4. Invoke Provider with Retry & Latency Measurement
+      const rawVector = await this.invokeProviderWithRetry(
+        normalizedQuery,
+        timeoutMs,
+        maxRetries,
+        command.signal,
       );
+
+      // 5. Output Validation: Array Presence & Dimensions
+      if (!rawVector || rawVector.length === 0) {
+        throw new EmbeddingValidationException(
+          'Embedding provider returned an empty vector.',
+          VectorIndexingErrorCode.EMPTY_PAYLOAD,
+        );
+      }
+
+      if (rawVector.length !== expectedDimensions) {
+        throw new EmbeddingDimensionMismatchException(expectedDimensions, rawVector.length);
+      }
+
+      // 6. Vector Invariants (finite floats, no NaN, no Infinity)
+      const vector = VectorValues.create(rawVector, expectedDimensions);
+
+      const durationMs = Date.now() - startTime;
+      const modelIdentifier = this.embeddingProvider.getModelIdentifier();
+      const profileId = command.expectedProfile?.profileId;
+
+      this.logger.debug(
+        `Generated query embedding in ${durationMs}ms (dims: ${vector.dimensions}, model: ${modelIdentifier})`,
+      );
+
+      this.structuredLogger.info({
+        event: 'ai.embedding.completed',
+        component: QueryEmbeddingService.name,
+        operation: 'embedding.query',
+        provider,
+        model: modelIdentifier,
+        status: 'SUCCESS',
+        durationMs: performance.now() - startPerf,
+        itemCount: 1,
+      });
+
+      return {
+        vector,
+        dimensions: vector.dimensions,
+        modelIdentifier,
+        profileId,
+        durationMs,
+        normalizedQuery,
+      };
+    } catch (err: unknown) {
+      const classified = classifyAiException(err);
+      const isCancelled = classified.errorCategory === 'CANCELLED';
+      this.structuredLogger.emit({
+        level: classified.isExpected ? 'WARN' : 'ERROR',
+        event: 'ai.embedding.failed',
+        component: QueryEmbeddingService.name,
+        operation: 'embedding.query',
+        provider,
+        model: configuredModel,
+        status: isCancelled ? 'CANCELLED' : 'FAILED',
+        durationMs: performance.now() - startPerf,
+        itemCount: 1,
+        errorCategory: classified.errorCategory,
+        errorCode: classified.errorCode,
+      });
+      throw err;
     }
-
-    if (rawVector.length !== expectedDimensions) {
-      throw new EmbeddingDimensionMismatchException(expectedDimensions, rawVector.length);
-    }
-
-    // 6. Vector Invariants (finite floats, no NaN, no Infinity)
-    const vector = VectorValues.create(rawVector, expectedDimensions);
-
-    const durationMs = Date.now() - startTime;
-    const modelIdentifier = this.embeddingProvider.getModelIdentifier();
-    const profileId = command.expectedProfile?.profileId;
-
-    this.logger.debug(
-      `Generated query embedding in ${durationMs}ms (dims: ${vector.dimensions}, model: ${modelIdentifier})`,
-    );
-
-    return {
-      vector,
-      dimensions: vector.dimensions,
-      modelIdentifier,
-      profileId,
-      durationMs,
-      normalizedQuery,
-    };
   }
 
   // --- Private Helpers ---
