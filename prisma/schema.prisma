@@ -992,6 +992,8 @@ model IngestionJob {
   @@index([documentId])
   @@index([documentVersionId])
   @@index([status])
+  @@index([status, createdAt])
+  @@index([status, completedAt])
   @@index([tenantId, status])
   @@index([nextRetryAt])
   @@index([createdAt])

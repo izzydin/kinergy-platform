@@ -6,8 +6,13 @@ import {
   OnModuleDestroy,
   Optional,
 } from '@nestjs/common';
-import { IIngestionJobRepositoryPort } from '@kinergy-platform/core';
+import { IIngestionJobRepositoryPort, IngestionBacklogSummary } from '@kinergy-platform/core';
 import { INGESTION_JOB_REPOSITORY } from '../ai.tokens';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../observability/ai-metrics.service';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../observability/structured-ai-logger.service';
 import { IngestionOrchestratorService } from './ingestion-orchestrator.service';
 import { IngestionErrorCode, IngestionRetryPolicy } from './ingestion-retry.policy';
 
@@ -39,16 +44,27 @@ export class IngestionRecoveryWorker implements OnModuleInit, OnModuleDestroy {
   private isPolling = false;
   private readonly options: Required<RecoveryWorkerOptions>;
 
+  private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly metricsService: AiMetricsService;
+
   constructor(
     @Inject(INGESTION_JOB_REPOSITORY)
     private readonly jobRepo: IIngestionJobRepositoryPort,
     private readonly orchestrator: IngestionOrchestratorService,
     @Optional() options?: RecoveryWorkerOptions,
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.options = {
       ...DEFAULT_RECOVERY_WORKER_OPTIONS,
       ...options,
     };
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   public onModuleInit(): void {
@@ -104,10 +120,31 @@ export class IngestionRecoveryWorker implements OnModuleInit, OnModuleDestroy {
       const processedUploads = await this.processPendingUploads();
       const processedRetries = await this.processPendingRetries();
       const recoveredStale = await this.recoverStaleActiveJobs();
+      await this.refreshBacklogMetrics();
 
       return { processedUploads, processedRetries, recoveredStale };
     } finally {
       this.isPolling = false;
+    }
+  }
+
+  /**
+   * Reconciles point-in-time queue depth, job state gauges, oldest pending age,
+   * and bounded throughput window metrics from authoritative PostgreSQL state.
+   */
+  public async refreshBacklogMetrics(windowMinutes = 60): Promise<IngestionBacklogSummary | null> {
+    if (typeof this.jobRepo.getBacklogSummary !== 'function') {
+      return null;
+    }
+    try {
+      const summary = await this.jobRepo.getBacklogSummary(windowMinutes);
+      this.metricsService.recordIngestionBacklog(summary);
+      return summary;
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Failed to refresh ingestion backlog metrics safely: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return null;
     }
   }
 
@@ -161,6 +198,7 @@ export class IngestionRecoveryWorker implements OnModuleInit, OnModuleDestroy {
 
     for (const job of staleJobs) {
       try {
+        const stalledStage = job.status;
         if (job.attemptCount < job.maxAttempts) {
           const nextRetryAt = IngestionRetryPolicy.computeNextRetryAt(job.attemptCount);
           job.fail(
@@ -170,6 +208,35 @@ export class IngestionRecoveryWorker implements OnModuleInit, OnModuleDestroy {
           job.retry(nextRetryAt);
 
           await this.jobRepo.save(job);
+          this.structuredLogger.warn({
+            event: 'ai.ingestion.retry_scheduled',
+            component: 'IngestionRecoveryWorker',
+            operation: 'ingestion_recovery_worker',
+            stage: stalledStage,
+            status: 'RETRY_SCHEDULED',
+            attempt: job.attemptCount,
+            attemptId: `${job.id}:attempt:${job.attemptCount}`,
+            ingestionJobId: job.id,
+            documentId: job.documentId,
+            documentVersionId: job.documentVersionId,
+            isTerminal: false,
+            errorCategory: 'TIMEOUT',
+            errorCode: IngestionErrorCode.WORKER_CRASH_RECOVERED,
+          });
+          this.metricsService.recordIngestionStageFailure({
+            stage: stalledStage,
+            errorCategory: 'TIMEOUT',
+          });
+          this.metricsService.recordIngestionRetry({
+            stage: stalledStage,
+            errorCategory: 'TIMEOUT',
+          });
+          this.metricsService.recordIngestionFailure({
+            stage: stalledStage,
+            errorCategory: 'TIMEOUT',
+            errorCode: IngestionErrorCode.WORKER_CRASH_RECOVERED,
+            isTerminal: false,
+          });
           this.logger.warn(
             `Recovered stalled job '${job.id}'. Scheduled retry ${job.attemptCount}/${job.maxAttempts} for ${nextRetryAt.toISOString()}.`,
           );
@@ -179,6 +246,47 @@ export class IngestionRecoveryWorker implements OnModuleInit, OnModuleDestroy {
             `Job stalled due to worker disruption and exceeded maximum retry attempts (${job.maxAttempts}).`,
           );
           await this.jobRepo.save(job);
+          this.structuredLogger.warn({
+            event: 'ai.ingestion.retry_exhausted',
+            component: 'IngestionRecoveryWorker',
+            operation: 'ingestion_recovery_worker',
+            stage: stalledStage,
+            status: 'FAILED',
+            attempt: job.attemptCount,
+            attemptId: `${job.id}:attempt:${job.attemptCount}`,
+            ingestionJobId: job.id,
+            documentId: job.documentId,
+            documentVersionId: job.documentVersionId,
+            isTerminal: true,
+            errorCategory: 'TIMEOUT',
+            errorCode: IngestionErrorCode.MAX_ATTEMPTS_EXCEEDED,
+          });
+          this.structuredLogger.error({
+            event: 'ai.ingestion.failed',
+            component: 'IngestionRecoveryWorker',
+            operation: 'ingestion_recovery_worker',
+            stage: stalledStage,
+            status: 'FAILED',
+            attempt: job.attemptCount,
+            attemptId: `${job.id}:attempt:${job.attemptCount}`,
+            ingestionJobId: job.id,
+            documentId: job.documentId,
+            documentVersionId: job.documentVersionId,
+            isTerminal: true,
+            errorCategory: 'TIMEOUT',
+            errorCode: IngestionErrorCode.MAX_ATTEMPTS_EXCEEDED,
+          });
+          this.metricsService.recordIngestionJobEvent('FAILED');
+          this.metricsService.recordIngestionStageFailure({
+            stage: stalledStage,
+            errorCategory: 'TIMEOUT',
+          });
+          this.metricsService.recordIngestionFailure({
+            stage: stalledStage,
+            errorCategory: 'TIMEOUT',
+            errorCode: IngestionErrorCode.MAX_ATTEMPTS_EXCEEDED,
+            isTerminal: true,
+          });
           this.logger.error(
             `Stalled job '${job.id}' exceeded max attempts. Marked permanently FAILED. Source document preserved.`,
           );

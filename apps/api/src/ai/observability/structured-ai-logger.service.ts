@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { CorrelationContext } from '../../platform/audit/correlation-context';
+import { TraceContext } from './trace-context';
 import { ILoggerPort, LOGGER_PORT } from '../../platform/logging/logger-port.interface';
 import {
   AiServiceName,
@@ -81,6 +82,7 @@ export function createStructuredAiLogEvent(
   options: CreateStructuredAiLogOptions = {},
 ): AiStructuredLogEvent {
   const ctx = CorrelationContext.current();
+  const traceCtx = TraceContext.current();
   const timestamp = (
     input.timestamp instanceof Date && !Number.isNaN(input.timestamp.getTime())
       ? input.timestamp
@@ -99,7 +101,9 @@ export function createStructuredAiLogEvent(
 
   const correlationId = cleanOptionalString(input.correlationId ?? ctx?.correlationId, 128);
   const requestId = cleanOptionalString(input.requestId ?? ctx?.requestId, 128);
-  const traceId = cleanOptionalString(input.traceId, 64);
+  const traceId = cleanOptionalString(input.traceId ?? traceCtx?.traceId, 64);
+  const spanId = cleanOptionalString(input.spanId ?? traceCtx?.spanId, 32);
+  const parentSpanId = cleanOptionalString(input.parentSpanId ?? traceCtx?.parentSpanId, 32);
   const provider = cleanOptionalString(input.provider, 64);
   const model = cleanOptionalString(input.model, 128);
   const durationMs = normalizeNonNegativeDuration(input.durationMs);
@@ -108,6 +112,10 @@ export function createStructuredAiLogEvent(
   const streamingOutcome = input.streamingOutcome;
   const stage = cleanOptionalString(input.stage, 64);
   const attempt = normalizeNonNegativeInteger(input.attempt);
+  const attemptId = cleanOptionalString(input.attemptId, 128);
+  const ingestionJobId = cleanOptionalString(input.ingestionJobId, 128);
+  const documentId = cleanOptionalString(input.documentId, 128);
+  const documentVersionId = cleanOptionalString(input.documentVersionId, 128);
   const isTerminal = typeof input.isTerminal === 'boolean' ? input.isTerminal : undefined;
   const batchSize = normalizeNonNegativeInteger(input.batchSize);
   const itemCount = normalizeNonNegativeInteger(input.itemCount);
@@ -136,6 +144,8 @@ export function createStructuredAiLogEvent(
     ...(correlationId !== undefined ? { correlationId } : {}),
     ...(requestId !== undefined ? { requestId } : {}),
     ...(traceId !== undefined ? { traceId } : {}),
+    ...(spanId !== undefined ? { spanId } : {}),
+    ...(parentSpanId !== undefined ? { parentSpanId } : {}),
     operation: cleanOptionalString(input.operation, 96) ?? 'unknown',
     ...(provider !== undefined ? { provider } : {}),
     ...(model !== undefined ? { model } : {}),
@@ -146,6 +156,10 @@ export function createStructuredAiLogEvent(
     ...(streamingOutcome !== undefined ? { streamingOutcome } : {}),
     ...(stage !== undefined ? { stage } : {}),
     ...(attempt !== undefined ? { attempt } : {}),
+    ...(attemptId !== undefined ? { attemptId } : {}),
+    ...(ingestionJobId !== undefined ? { ingestionJobId } : {}),
+    ...(documentId !== undefined ? { documentId } : {}),
+    ...(documentVersionId !== undefined ? { documentVersionId } : {}),
     ...(isTerminal !== undefined ? { isTerminal } : {}),
     ...(batchSize !== undefined ? { batchSize } : {}),
     ...(itemCount !== undefined ? { itemCount } : {}),
@@ -167,9 +181,25 @@ export function createStructuredAiLogEvent(
  * Reuses ILoggerPort (PlatformLoggerService / NestJS Logger) and never throws
  * or blocks business execution if logging fails.
  */
+export interface StructuredAiIncidentSummary {
+  readonly timestamp: string;
+  readonly event: string;
+  readonly component: string;
+  readonly operation: string;
+  readonly stage: string | null;
+  readonly errorCategory: string | null;
+  readonly errorCode: string | null;
+  readonly severity: 'WARN' | 'ERROR';
+  readonly outcome: string | null;
+  readonly correlationId: string | null;
+}
+
+const MAX_RECENT_INCIDENTS = 100;
+
 @Injectable()
 export class StructuredAiLoggerService {
   private readonly fallbackLogger = new Logger(StructuredAiLoggerService.name);
+  private readonly recentIncidents: StructuredAiIncidentSummary[] = [];
 
   constructor(
     @Optional()
@@ -180,11 +210,56 @@ export class StructuredAiLoggerService {
   public emit(input: RecordStructuredAiLogInput): AiStructuredLogEvent | null {
     try {
       const event = createStructuredAiLogEvent(input);
+      if (event.level === 'ERROR' || event.level === 'WARN') {
+        this.recordRecentIncident(event);
+      }
       const serialized = JSON.stringify(event);
       this.dispatch(event.level, serialized, event.component);
       return event;
     } catch {
       return null;
+    }
+  }
+
+  public getRecentIncidents(options?: {
+    readonly limit?: number;
+    readonly startMs?: number;
+    readonly endMs?: number;
+  }): readonly StructuredAiIncidentSummary[] {
+    const limit = Math.min(Math.max(1, options?.limit ?? 20), MAX_RECENT_INCIDENTS);
+    const filtered: StructuredAiIncidentSummary[] = [];
+    for (let i = this.recentIncidents.length - 1; i >= 0; i -= 1) {
+      const item = this.recentIncidents[i]!;
+      const ts = Date.parse(item.timestamp);
+      if (options?.startMs !== undefined && Number.isFinite(ts) && ts < options.startMs) {
+        continue;
+      }
+      if (options?.endMs !== undefined && Number.isFinite(ts) && ts > options.endMs) {
+        continue;
+      }
+      filtered.push(item);
+      if (filtered.length >= limit) {
+        break;
+      }
+    }
+    return filtered;
+  }
+
+  private recordRecentIncident(event: AiStructuredLogEvent): void {
+    this.recentIncidents.push({
+      timestamp: event.timestamp,
+      event: event.event,
+      component: event.component,
+      operation: event.operation,
+      stage: event.stage ?? null,
+      errorCategory: event.errorCategory ?? null,
+      errorCode: event.errorCode ?? null,
+      severity: event.level === 'ERROR' ? 'ERROR' : 'WARN',
+      outcome: event.status ?? null,
+      correlationId: event.correlationId ?? null,
+    });
+    if (this.recentIncidents.length > MAX_RECENT_INCIDENTS) {
+      this.recentIncidents.shift();
     }
   }
 

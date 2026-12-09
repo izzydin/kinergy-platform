@@ -2,7 +2,9 @@ import { Injectable, Inject, Optional, Logger } from '@nestjs/common';
 import { CorrelationContext } from '../../../platform/audit/correlation-context';
 import {
   AI_METRICS_SERVICE,
+  AI_TRACING_SERVICE,
   AiMetricsService,
+  AiTracingService,
   classifyAiException,
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -62,6 +64,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
   private readonly privacyGuard: ConversationPrivacyGuardService;
   private readonly structuredLogger: StructuredAiLoggerService;
   private readonly metricsService: AiMetricsService;
+  private readonly tracingService: AiTracingService;
 
   constructor(
     @Inject(SEMANTIC_SEARCH_USE_CASE_PORT)
@@ -90,6 +93,9 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
   ) {
     const isCitationValidator = (val: unknown): val is ICitationValidatorPort =>
       typeof val === 'object' &&
@@ -144,6 +150,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     this.privacyGuard = privacyGuard ?? new ConversationPrivacyGuardService();
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.metricsService = metricsService ?? new AiMetricsService();
+    this.tracingService = tracingService ?? new AiTracingService();
   }
 
   public async execute(command: GenerateGroundedAnswerCommand): Promise<RAGAnswer> {
@@ -151,8 +158,31 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     const requestId = command.requestId ?? activeCtx?.requestId ?? `req-${Date.now()}`;
     const correlationId = command.correlationId ?? activeCtx?.correlationId ?? requestId;
 
+    const runWithTrace = (): Promise<RAGAnswer> =>
+      this.tracingService.startSpan(
+        {
+          name: 'ai.request',
+          kind: 'INTERNAL',
+          attributes: {
+            component: RAGOrchestratorService.name,
+            operation: 'rag.query',
+            'ai.provider': this.config.llmProvider,
+            'ai.model': this.config.chatModel,
+          },
+        },
+        async (span) => {
+          const answer = await this.executeWithContext(command, requestId, correlationId);
+          if (!answer.grounded) {
+            span.setOutcome('ABSTAINED');
+          } else {
+            span.setOutcome('SUCCESS');
+          }
+          return answer;
+        },
+      );
+
     if (activeCtx?.correlationId === correlationId) {
-      return this.executeWithContext(command, requestId, correlationId);
+      return runWithTrace();
     }
 
     return CorrelationContext.run(
@@ -163,7 +193,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
         userAgent: activeCtx?.userAgent ?? null,
         sourceChannel: activeCtx?.sourceChannel ?? 'API',
       },
-      () => this.executeWithContext(command, requestId, correlationId),
+      runWithTrace,
     );
   }
 

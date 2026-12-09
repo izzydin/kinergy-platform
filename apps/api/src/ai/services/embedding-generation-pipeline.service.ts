@@ -16,6 +16,7 @@ import { AI_EMBEDDING_PROVIDER_TOKEN, AI_CONFIG_TOKEN } from '../ai.tokens';
 import { AiConfiguration } from '../config/ai.config';
 import { classifyAiException } from '../observability/ai-exception-classifier';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../observability/ai-metrics.service';
+import { AI_TRACING_SERVICE, AiTracingService } from '../observability/ai-tracing.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -78,6 +79,7 @@ export class EmbeddingGenerationPipelineService {
   private readonly logger = new Logger(EmbeddingGenerationPipelineService.name);
   private readonly structuredLogger: StructuredAiLoggerService;
   private readonly metricsService: AiMetricsService;
+  private readonly tracingService: AiTracingService;
 
   constructor(
     @Inject(AI_EMBEDDING_PROVIDER_TOKEN)
@@ -90,15 +92,40 @@ export class EmbeddingGenerationPipelineService {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.metricsService = metricsService ?? new AiMetricsService();
+    this.tracingService = tracingService ?? new AiTracingService();
   }
 
   /**
    * Executes the embedding generation pipeline over a set of validated chunks.
    */
   public async generateEmbeddings(
+    options: GenerateEmbeddingsOptions,
+  ): Promise<EmbeddingPipelineResult> {
+    const batchSize = Math.max(1, options.batchSize ?? this.config.embeddingBatchSize ?? 16);
+    return this.tracingService.startSpan(
+      {
+        name: 'ai.embedding.document',
+        kind: 'CLIENT',
+        attributes: {
+          component: EmbeddingGenerationPipelineService.name,
+          'ai.operation': 'embedding.document',
+          'ai.provider': this.config.embeddingProvider,
+          'ai.model': options.profile.modelName,
+          'ai.embedding.batch_size': batchSize,
+          'ai.embedding.dimensions': options.profile.dimensions,
+        },
+      },
+      () => this.executeGenerateEmbeddings(options),
+    );
+  }
+
+  private async executeGenerateEmbeddings(
     options: GenerateEmbeddingsOptions,
   ): Promise<EmbeddingPipelineResult> {
     const startTime = Date.now();
@@ -329,6 +356,15 @@ export class EmbeddingGenerationPipelineService {
           status: 'EMBEDDING_FAILED',
           durationMs: elapsedPerfMs,
         });
+        this.metricsService.recordEmbeddingFailure({
+          provider,
+          errorCategory: 'EMBEDDING_FAILED',
+        });
+        this.metricsService.recordIngestionStageDuration({
+          stage: 'EMBEDDING',
+          outcome: 'FAILED',
+          durationMs: elapsedPerfMs,
+        });
       } else {
         this.structuredLogger.info({
           event: 'ai.embedding.completed',
@@ -348,6 +384,11 @@ export class EmbeddingGenerationPipelineService {
           provider,
           model,
           status: 'SUCCESS',
+          durationMs: elapsedPerfMs,
+        });
+        this.metricsService.recordIngestionStageDuration({
+          stage: 'EMBEDDING',
+          outcome: 'SUCCESS',
           durationMs: elapsedPerfMs,
         });
       }
@@ -388,6 +429,15 @@ export class EmbeddingGenerationPipelineService {
         provider,
         model,
         status: classified.errorCategory,
+        durationMs: elapsedPerfMs,
+      });
+      this.metricsService.recordEmbeddingFailure({
+        provider,
+        errorCategory: classified.errorCategory,
+      });
+      this.metricsService.recordIngestionStageDuration({
+        stage: 'EMBEDDING',
+        outcome: isCancelled ? 'CANCELLED' : 'FAILED',
         durationMs: elapsedPerfMs,
       });
       throw err;

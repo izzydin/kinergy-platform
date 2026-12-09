@@ -34,6 +34,8 @@ import { RetrievalObservabilityService, RetrievalOutcome } from './retrieval-obs
 import { RetrievalCircuitBreaker } from './retrieval-circuit-breaker';
 import { classifyAiException } from '../../observability/ai-exception-classifier';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import { AiActiveSpan } from '../../observability/ai-tracing.types';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -52,6 +54,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
   private readonly circuitBreaker: RetrievalCircuitBreaker;
   private readonly structuredLogger: StructuredAiLoggerService;
   private readonly metricsService: AiMetricsService;
+  private readonly tracingService: AiTracingService;
 
   constructor(
     @Inject(QUERY_EMBEDDING_USE_CASE_PORT)
@@ -78,10 +81,14 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
   ) {
     this.observability = observability || new RetrievalObservabilityService();
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.metricsService = metricsService ?? new AiMetricsService();
+    this.tracingService = tracingService ?? new AiTracingService();
     this.circuitBreaker = new RetrievalCircuitBreaker({
       failureThreshold:
         aiConfig?.retrievalRerankerFailureThreshold ??
@@ -98,6 +105,44 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
   }
 
   public async execute(command: SemanticSearchCommand): Promise<RetrievalResult> {
+    const resolvedStrategy =
+      command.searchMode ??
+      (this.aiConfig?.retrievalSearchMode as RetrievalSearchMode) ??
+      RetrievalSearchMode.SEMANTIC;
+    const isRerankerConfigured =
+      resolvedStrategy === RetrievalSearchMode.HYBRID &&
+      (this.aiConfig?.retrievalRerankerEnabled ?? DEFAULT_AI_CONFIG.retrievalRerankerEnabled) &&
+      Boolean(this.rerankerPort);
+
+    return this.tracingService.startSpan(
+      {
+        name: 'ai.retrieval',
+        kind: 'INTERNAL',
+        attributes: {
+          component: SecureSemanticSearchService.name,
+          operation: 'retrieval.search',
+          'ai.retrieval.strategy': resolvedStrategy,
+          'ai.retrieval.reranking_enabled': isRerankerConfigured,
+        },
+      },
+      async (span) => {
+        const result = await this.executeRetrieval(command, span);
+        span.setAttributes({
+          'ai.retrieval.returned_count': result.chunks.length,
+          'ai.retrieval.is_empty': result.chunks.length === 0,
+        });
+        if (result.chunks.length === 0) {
+          span.setOutcome('EMPTY');
+        }
+        return result;
+      },
+    );
+  }
+
+  private async executeRetrieval(
+    command: SemanticSearchCommand,
+    parentSpan?: AiActiveSpan,
+  ): Promise<RetrievalResult> {
     const startTime = performance.now();
     const requestId =
       command.requestId ||
@@ -402,6 +447,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         requestId,
         correlationId,
         startTime,
+        parentSpan,
       );
     }
 
@@ -586,9 +632,29 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     let chunks;
     let totalMatches;
     try {
-      const rawChunks = await this.retrievalRepo.search(
-        embeddingResult.vector.values,
-        retrievalQuery,
+      const rawChunks = await this.tracingService.startSpan(
+        {
+          name: 'ai.retrieval.semantic',
+          kind: 'CLIENT',
+          attributes: {
+            component: SecureSemanticSearchService.name,
+            operation: 'retrieval.semantic',
+            'ai.provider': 'pgvector',
+            'ai.retrieval.strategy': RetrievalSearchMode.SEMANTIC,
+          },
+        },
+        async (semSpan) => {
+          const found = await this.retrievalRepo.search(
+            embeddingResult.vector.values,
+            retrievalQuery,
+          );
+          semSpan.setAttributes({
+            'ai.retrieval.candidate_count': found.length,
+            'ai.retrieval.is_empty': found.length === 0,
+          });
+          if (found.length === 0) semSpan.setOutcome('EMPTY');
+          return found;
+        },
       );
       chunks =
         typeof this.securityPolicy.filterEligibleChunks === 'function'
@@ -837,7 +903,27 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     let chunks;
     let totalMatches;
     try {
-      const rawChunks = await this.lexicalRepo.search(retrievalQuery);
+      const rawChunks = await this.tracingService.startSpan(
+        {
+          name: 'ai.retrieval.lexical',
+          kind: 'CLIENT',
+          attributes: {
+            component: SecureSemanticSearchService.name,
+            operation: 'retrieval.lexical',
+            'ai.provider': 'postgresql',
+            'ai.retrieval.strategy': RetrievalSearchMode.KEYWORD,
+          },
+        },
+        async (lexSpan) => {
+          const found = await this.lexicalRepo!.search(retrievalQuery);
+          lexSpan.setAttributes({
+            'ai.retrieval.candidate_count': found.length,
+            'ai.retrieval.is_empty': found.length === 0,
+          });
+          if (found.length === 0) lexSpan.setOutcome('EMPTY');
+          return found;
+        },
+      );
       chunks =
         typeof this.securityPolicy.filterEligibleChunks === 'function'
           ? await this.securityPolicy.filterEligibleChunks(tenantId, rawChunks, allowedScopes)
@@ -1016,6 +1102,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     requestId: string,
     correlationId: string,
     startTime: number,
+    parentSpan?: AiActiveSpan,
   ): Promise<RetrievalResult> {
     const semanticCandidateLimit = this.aiConfig?.retrievalSemanticCandidateLimit ?? 20;
     const keywordCandidateLimit = this.aiConfig?.retrievalKeywordCandidateLimit ?? 20;
@@ -1087,9 +1174,29 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         embeddingDurationMs = performance.now() - embStart;
 
         const vecStart = performance.now();
-        const chunks = await this.retrievalRepo.search(
-          embeddingResult.vector.values,
-          semanticQuery,
+        const chunks = await this.tracingService.startSpan(
+          {
+            name: 'ai.retrieval.semantic',
+            kind: 'CLIENT',
+            attributes: {
+              component: SecureSemanticSearchService.name,
+              operation: 'retrieval.semantic',
+              'ai.provider': 'pgvector',
+              'ai.retrieval.strategy': RetrievalSearchMode.HYBRID,
+            },
+          },
+          async (semSpan) => {
+            const found = await this.retrievalRepo.search(
+              embeddingResult.vector.values,
+              semanticQuery,
+            );
+            semSpan.setAttributes({
+              'ai.retrieval.candidate_count': found.length,
+              'ai.retrieval.is_empty': found.length === 0,
+            });
+            if (found.length === 0) semSpan.setOutcome('EMPTY');
+            return found;
+          },
         );
         vectorSearchDurationMs = performance.now() - vecStart;
         semanticArmDurationMs = performance.now() - armStart;
@@ -1138,7 +1245,27 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       }
       const lexStart = performance.now();
       try {
-        const chunks = await this.lexicalRepo.search(lexicalQuery);
+        const chunks = await this.tracingService.startSpan(
+          {
+            name: 'ai.retrieval.lexical',
+            kind: 'CLIENT',
+            attributes: {
+              component: SecureSemanticSearchService.name,
+              operation: 'retrieval.lexical',
+              'ai.provider': 'postgresql',
+              'ai.retrieval.strategy': RetrievalSearchMode.HYBRID,
+            },
+          },
+          async (lexSpan) => {
+            const found = await this.lexicalRepo!.search(lexicalQuery);
+            lexSpan.setAttributes({
+              'ai.retrieval.candidate_count': found.length,
+              'ai.retrieval.is_empty': found.length === 0,
+            });
+            if (found.length === 0) lexSpan.setOutcome('EMPTY');
+            return found;
+          },
+        );
         lexicalSearchDurationMs = performance.now() - lexStart;
         lexicalArmDurationMs = lexicalSearchDurationMs;
 
@@ -1296,10 +1423,29 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     );
     let fusedChunks: RetrievedChunk[];
     try {
-      fusedChunks = ReciprocalRankFusion.fuse(semanticCandidates, lexicalCandidates, {
-        rrfConstant,
-        topK: candidatePoolLimit,
-      });
+      fusedChunks = this.tracingService.startSpan(
+        {
+          name: 'ai.retrieval.fusion',
+          kind: 'INTERNAL',
+          attributes: {
+            component: SecureSemanticSearchService.name,
+            operation: 'retrieval.fusion',
+            'ai.retrieval.strategy': RetrievalSearchMode.HYBRID,
+          },
+        },
+        (fusionSpan) => {
+          const fused = ReciprocalRankFusion.fuse(semanticCandidates, lexicalCandidates, {
+            rrfConstant,
+            topK: candidatePoolLimit,
+          });
+          fusionSpan.setAttributes({
+            'ai.retrieval.candidate_count': fused.length,
+            'ai.retrieval.is_empty': fused.length === 0,
+          });
+          if (fused.length === 0) fusionSpan.setOutcome('EMPTY');
+          return fused;
+        },
+      );
     } catch (fusionErr: unknown) {
       const fusionFailDurationMs = performance.now() - fuseStart;
       const classified = classifyAiException(fusionErr);
@@ -1398,15 +1544,33 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         rerankingEnabled: true,
       });
       try {
-        const reranked = await this.circuitBreaker.execute(
-          (signal) =>
-            this.rerankerPort!.rerank({
-              query: command.query,
-              candidates: fusedChunks,
-              topK: boundedTopK,
-              signal,
-            }),
-          command.signal,
+        const reranked = await this.tracingService.startSpan(
+          {
+            name: 'ai.retrieval.rerank',
+            kind: 'CLIENT',
+            attributes: {
+              component: SecureSemanticSearchService.name,
+              operation: 'retrieval.rerank',
+              'ai.provider': rerankerProvider,
+              'ai.model': rerankerModel,
+              'ai.retrieval.candidate_count': fusedChunks.length,
+            },
+          },
+          async (rerankSpan) => {
+            const out = await this.circuitBreaker.execute(
+              (signal) =>
+                this.rerankerPort!.rerank({
+                  query: command.query,
+                  candidates: fusedChunks,
+                  topK: boundedTopK,
+                  signal,
+                }),
+              command.signal,
+            );
+            rerankSpan.setAttribute('ai.retrieval.returned_count', out.length);
+            if (out.length === 0) rerankSpan.setOutcome('EMPTY');
+            return out;
+          },
         );
         rerankingDurationMs = performance.now() - rerankStart;
 
@@ -1543,6 +1707,9 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
 
     const hasDegradedFallback =
       semArmResult.status === 'rejected' || lexArmResult.status === 'rejected' || rerankFailed;
+    if (hasDegradedFallback && parentSpan) {
+      parentSpan.setOutcome('PARTIAL_FALLBACK');
+    }
 
     const hybridMetricStatus = hasDegradedFallback
       ? 'PARTIAL_FALLBACK'

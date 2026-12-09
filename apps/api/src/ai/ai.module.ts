@@ -2,6 +2,8 @@ import {
   Module,
   DynamicModule,
   Global,
+  MiddlewareConsumer,
+  NestModule,
   OnApplicationBootstrap,
   Logger,
   Inject,
@@ -10,7 +12,21 @@ import { ConfigService } from '@nestjs/config';
 import { LoggingModule } from '../platform/logging/logging.module';
 import {
   AI_METRICS_SERVICE,
+  AI_TRACING_SERVICE,
+  AiHttpTracingMiddleware,
   AiMetricsService,
+  AiTracingService,
+  INFERENCE_HEALTH_TRACKER,
+  InferenceHealthTrackerService,
+  ResourcePressureAnalyzerService,
+  MODEL_INVENTORY_PORT,
+  MODEL_LIFECYCLE_PORT,
+  GPU_TELEMETRY_PORT,
+  OLLAMA_PROCESS_PORT,
+  DOCKER_HEALTH_PORT,
+  DATABASE_INFRASTRUCTURE_HEALTH_PORT,
+  PROVIDER_HEALTH_CHECKER_PORT,
+  RESOURCE_TELEMETRY_PORT,
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
 } from './observability';
@@ -64,6 +80,10 @@ import {
   DELETION_RECONCILIATION_SERVICE,
 } from './ai.tokens';
 import { IngestionObservabilityService } from './services/ingestion-observability.service';
+import {
+  INGESTION_OPERATIONAL_REPORT_SERVICE,
+  IngestionOperationalReportService,
+} from './services/ingestion-operational-report.service';
 import { DeletionOrchestrationService } from './services/deletion-orchestration.service';
 import { DeletionReconciliationService } from './services/deletion-reconciliation.service';
 import { PrismaDocumentDeletionJobRepository } from '@kinergy-platform/core/server';
@@ -144,10 +164,20 @@ import { AiTurnDispatcherService, AiTurnGenerationWorker } from './services/gene
 import { AiConfiguration, DEFAULT_AI_CONFIG } from './config/ai.config';
 import { OllamaLLMAdapter } from './adapters/llm/ollama-llm.adapter';
 import { OllamaEmbeddingAdapter } from './adapters/embedding/ollama-embedding.adapter';
+import { OllamaProviderHealthAdapter } from './adapters/health/ollama-provider-health.adapter';
+import { OllamaModelInventoryAdapter } from './adapters/health/ollama-model-inventory.adapter';
+import { OllamaModelLifecycleAdapter } from './adapters/health/ollama-model-lifecycle.adapter';
+import { LocalResourceTelemetryAdapter } from './adapters/health/local-resource-telemetry.adapter';
+import { NvidiaGpuTelemetryAdapter } from './adapters/health/nvidia-gpu-telemetry.adapter';
+import { OllamaProcessMonitorAdapter } from './adapters/health/ollama-process-monitor.adapter';
+import { DockerHealthAdapter } from './adapters/health/docker-health.adapter';
+import { PostgresInfrastructureHealthAdapter } from './adapters/health/postgres-infrastructure-health.adapter';
 import { MockLLMAdapter } from './adapters/mocks/mock-llm.adapter';
 import { MockEmbeddingAdapter } from './adapters/mocks/mock-embedding.adapter';
 import { AiHealthService } from './services/ai-health.service';
 import { AiHealthController } from './controllers/ai-health.controller';
+import { AiMonitoringController } from './controllers/ai-monitoring.controller';
+import { AiMonitoringService } from './services/ai-monitoring.service';
 import { DocumentContentValidatorService } from './services/document-content-validator.service';
 import { SensitiveContentDetectorService } from './services/sensitive-content-detector.service';
 import { SensitiveContentContainmentService } from './services/sensitive-content-containment.service';
@@ -180,13 +210,25 @@ export interface AiModuleOptions {
 
 @Global()
 @Module({})
-export class AiModule implements OnApplicationBootstrap {
+export class AiModule implements OnApplicationBootstrap, NestModule {
   private readonly logger = new Logger(AiModule.name);
 
   constructor(
     @Inject(AI_CONFIG_TOKEN) private readonly config: AiConfiguration,
     private readonly healthService: AiHealthService,
   ) {}
+
+  public configure(consumer: MiddlewareConsumer): void {
+    consumer
+      .apply(AiHttpTracingMiddleware)
+      .forRoutes(
+        AiHealthController,
+        AiMonitoringController,
+        AiDocumentController,
+        AiIngestionController,
+        AiRAGController,
+      );
+  }
 
   public async onApplicationBootstrap(): Promise<void> {
     if (!this.config.enabled) {
@@ -296,6 +338,28 @@ export class AiModule implements OnApplicationBootstrap {
             'AI_HEALTH_CHECK_ENABLED',
             DEFAULT_AI_CONFIG.healthCheckEnabled,
           ),
+          healthCacheTtlMs: Number(
+            configService.get<number>(
+              'AI_HEALTH_CACHE_TTL_MS',
+              DEFAULT_AI_CONFIG.healthCacheTtlMs ?? 0,
+            ),
+          ),
+          healthPollIntervalMs: Number(
+            configService.get<number>(
+              'AI_HEALTH_POLL_INTERVAL_MS',
+              DEFAULT_AI_CONFIG.healthPollIntervalMs ?? 0,
+            ),
+          ),
+          resourceTelemetryEnabled:
+            configService.get<string | boolean>(
+              'AI_RESOURCE_TELEMETRY_ENABLED',
+              DEFAULT_AI_CONFIG.resourceTelemetryEnabled ?? true,
+            ) === true || configService.get<string>('AI_RESOURCE_TELEMETRY_ENABLED') === 'true',
+          gpuTelemetryEnabled:
+            configService.get<string | boolean>(
+              'AI_GPU_TELEMETRY_ENABLED',
+              DEFAULT_AI_CONFIG.gpuTelemetryEnabled ?? false,
+            ) === true || configService.get<string>('AI_GPU_TELEMETRY_ENABLED') === 'true',
           startupCheckEnabled: configService.get<boolean>(
             'AI_PROVIDER_STARTUP_CHECK',
             DEFAULT_AI_CONFIG.startupCheckEnabled,
@@ -500,24 +564,48 @@ export class AiModule implements OnApplicationBootstrap {
         aiConfig: AiConfiguration,
         structuredLogger: StructuredAiLoggerService,
         metricsService: AiMetricsService,
+        tracingService: AiTracingService,
+        inferenceTracker: InferenceHealthTrackerService,
       ) => {
         if (!aiConfig.enabled || options.useMocks || aiConfig.llmProvider === 'mock') {
           return new MockLLMAdapter();
         }
-        return new OllamaLLMAdapter(aiConfig, structuredLogger, metricsService);
+        return new OllamaLLMAdapter(
+          aiConfig,
+          structuredLogger,
+          metricsService,
+          tracingService,
+          inferenceTracker,
+        );
       },
-      inject: [AI_CONFIG_TOKEN, STRUCTURED_AI_LOGGER, AI_METRICS_SERVICE],
+      inject: [
+        AI_CONFIG_TOKEN,
+        STRUCTURED_AI_LOGGER,
+        AI_METRICS_SERVICE,
+        AI_TRACING_SERVICE,
+        INFERENCE_HEALTH_TRACKER,
+      ],
     };
 
     const embeddingProvider = {
       provide: AI_EMBEDDING_PROVIDER_TOKEN,
-      useFactory: (aiConfig: AiConfiguration) => {
+      useFactory: (
+        aiConfig: AiConfiguration,
+        structuredLogger: StructuredAiLoggerService,
+        tracingService: AiTracingService,
+        inferenceTracker: InferenceHealthTrackerService,
+      ) => {
         if (!aiConfig.enabled || options.useMocks || aiConfig.embeddingProvider === 'mock') {
           return new MockEmbeddingAdapter();
         }
-        return new OllamaEmbeddingAdapter(aiConfig);
+        return new OllamaEmbeddingAdapter(
+          aiConfig,
+          structuredLogger,
+          tracingService,
+          inferenceTracker,
+        );
       },
-      inject: [AI_CONFIG_TOKEN],
+      inject: [AI_CONFIG_TOKEN, STRUCTURED_AI_LOGGER, AI_TRACING_SERVICE, INFERENCE_HEALTH_TRACKER],
     };
 
     const knowledgeDocRepoProvider = {
@@ -831,6 +919,11 @@ export class AiModule implements OnApplicationBootstrap {
       useClass: IngestionObservabilityService,
     };
 
+    const operationalReportServiceProvider = {
+      provide: INGESTION_OPERATIONAL_REPORT_SERVICE,
+      useClass: IngestionOperationalReportService,
+    };
+
     const recoveryWorkerProvider = {
       provide: INGESTION_RECOVERY_WORKER,
       useClass: IngestionRecoveryWorker,
@@ -911,6 +1004,7 @@ export class AiModule implements OnApplicationBootstrap {
       ],
       controllers: [
         AiHealthController,
+        AiMonitoringController,
         AiDocumentController,
         AiIngestionController,
         AiRAGController,
@@ -919,7 +1013,46 @@ export class AiModule implements OnApplicationBootstrap {
         configProvider,
         llmProvider,
         embeddingProvider,
+        {
+          provide: PROVIDER_HEALTH_CHECKER_PORT,
+          useClass: OllamaProviderHealthAdapter,
+        },
+        {
+          provide: MODEL_INVENTORY_PORT,
+          useClass: OllamaModelInventoryAdapter,
+        },
+        {
+          provide: MODEL_LIFECYCLE_PORT,
+          useClass: OllamaModelLifecycleAdapter,
+        },
+        {
+          provide: GPU_TELEMETRY_PORT,
+          useClass: NvidiaGpuTelemetryAdapter,
+        },
+        {
+          provide: OLLAMA_PROCESS_PORT,
+          useClass: OllamaProcessMonitorAdapter,
+        },
+        {
+          provide: DOCKER_HEALTH_PORT,
+          useClass: DockerHealthAdapter,
+        },
+        {
+          provide: DATABASE_INFRASTRUCTURE_HEALTH_PORT,
+          useClass: PostgresInfrastructureHealthAdapter,
+        },
+        {
+          provide: RESOURCE_TELEMETRY_PORT,
+          useClass: LocalResourceTelemetryAdapter,
+        },
+        InferenceHealthTrackerService,
+        ResourcePressureAnalyzerService,
+        {
+          provide: INFERENCE_HEALTH_TRACKER,
+          useExisting: InferenceHealthTrackerService,
+        },
         AiHealthService,
+        AiMonitoringService,
         knowledgeDocRepoProvider,
         knowledgeDocRepoAlias,
         ingestionJobRepoProvider,
@@ -936,6 +1069,8 @@ export class AiModule implements OnApplicationBootstrap {
         IngestionOrchestratorService,
         observabilityServiceProvider,
         IngestionObservabilityService,
+        operationalReportServiceProvider,
+        IngestionOperationalReportService,
         recoveryWorkerProvider,
         IngestionRecoveryWorker,
         ParserSandboxService,
@@ -1042,16 +1177,36 @@ export class AiModule implements OnApplicationBootstrap {
           provide: AI_METRICS_SERVICE,
           useExisting: AiMetricsService,
         },
+        AiTracingService,
+        {
+          provide: AI_TRACING_SERVICE,
+          useExisting: AiTracingService,
+        },
+        AiHttpTracingMiddleware,
       ],
       exports: [
         AI_CONFIG_TOKEN,
         AI_LLM_PROVIDER_TOKEN,
         AI_EMBEDDING_PROVIDER_TOKEN,
+        PROVIDER_HEALTH_CHECKER_PORT,
+        MODEL_INVENTORY_PORT,
+        MODEL_LIFECYCLE_PORT,
+        GPU_TELEMETRY_PORT,
+        OLLAMA_PROCESS_PORT,
+        DOCKER_HEALTH_PORT,
+        DATABASE_INFRASTRUCTURE_HEALTH_PORT,
+        RESOURCE_TELEMETRY_PORT,
+        INFERENCE_HEALTH_TRACKER,
+        InferenceHealthTrackerService,
+        ResourcePressureAnalyzerService,
         AiHealthService,
+        AiMonitoringService,
         StructuredAiLoggerService,
         STRUCTURED_AI_LOGGER,
         AiMetricsService,
         AI_METRICS_SERVICE,
+        AiTracingService,
+        AI_TRACING_SERVICE,
         KNOWLEDGE_DOCUMENT_REPOSITORY,
         KNOWLEDGE_DOCUMENT_REPOSITORY_PORT,
         INGESTION_JOB_REPOSITORY,
@@ -1068,6 +1223,8 @@ export class AiModule implements OnApplicationBootstrap {
         IngestionOrchestratorService,
         INGESTION_OBSERVABILITY_SERVICE,
         IngestionObservabilityService,
+        INGESTION_OPERATIONAL_REPORT_SERVICE,
+        IngestionOperationalReportService,
         INGESTION_RECOVERY_WORKER,
         IngestionRecoveryWorker,
         DOCUMENT_PARSER_TOKEN,

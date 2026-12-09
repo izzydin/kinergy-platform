@@ -3,6 +3,7 @@ import { IngestionJob } from '../../../../domain/models/ingestion-job.aggregate'
 import { IngestionStatus, isIngestionActive } from '../../../../domain/enums/ingestion-status.enum';
 import {
   IIngestionJobRepositoryPort,
+  IngestionBacklogSummary,
   IngestionJobListFilter,
   PaginatedIngestionJobsResult,
 } from '../../../../ports/outbound/ingestion-job-repository.port';
@@ -266,5 +267,80 @@ export class PrismaIngestionJobRepository implements IIngestionJobRepositoryPort
     });
 
     return records.map((r) => PrismaIngestionJobMapper.toDomain(r));
+  }
+
+  public async getBacklogSummary(
+    windowMinutes = 60,
+    tenantId?: string,
+  ): Promise<IngestionBacklogSummary> {
+    const safeWindowMinutes = Math.max(1, Math.min(10080, Math.floor(windowMinutes)));
+    const measuredAt = new Date();
+    const windowStart = new Date(measuredAt.getTime() - safeWindowMinutes * 60_000);
+    const tenantFilter = tenantId?.trim() ? { tenantId: tenantId.trim() } : {};
+
+    const [groupedCounts, retryPending, oldestPendingAgg, completedInWindow, lastCompletedAgg] =
+      await Promise.all([
+        this.prisma.ingestionJob.groupBy({
+          by: ['status'],
+          where: tenantFilter,
+          _count: { _all: true },
+        }),
+        this.prisma.ingestionJob.count({
+          where: {
+            ...tenantFilter,
+            status: IngestionStatus.FAILED,
+            nextRetryAt: { not: null },
+          },
+        }),
+        this.prisma.ingestionJob.aggregate({
+          where: { ...tenantFilter, status: IngestionStatus.UPLOADED },
+          _min: { createdAt: true },
+        }),
+        this.prisma.ingestionJob.count({
+          where: {
+            ...tenantFilter,
+            status: IngestionStatus.READY,
+            completedAt: { gte: windowStart },
+          },
+        }),
+        this.prisma.ingestionJob.aggregate({
+          where: { ...tenantFilter, status: IngestionStatus.READY },
+          _max: { completedAt: true },
+        }),
+      ]);
+
+    const countByStatus = new Map<string, number>();
+    for (const row of groupedCounts) {
+      countByStatus.set(row.status, row._count._all);
+    }
+
+    const pendingUploaded = countByStatus.get(IngestionStatus.UPLOADED) ?? 0;
+    const running =
+      (countByStatus.get(IngestionStatus.VALIDATING) ?? 0) +
+      (countByStatus.get(IngestionStatus.PROCESSING) ?? 0) +
+      (countByStatus.get(IngestionStatus.INDEXING) ?? 0);
+    const completed = countByStatus.get(IngestionStatus.READY) ?? 0;
+    const totalFailed = countByStatus.get(IngestionStatus.FAILED) ?? 0;
+    const terminalFailed = Math.max(0, totalFailed - retryPending);
+    const cancelled = countByStatus.get(IngestionStatus.CANCELLED) ?? 0;
+
+    const oldestCreatedAt = oldestPendingAgg._min.createdAt;
+    const oldestPendingAgeMs = oldestCreatedAt
+      ? Math.max(0, measuredAt.getTime() - oldestCreatedAt.getTime())
+      : 0;
+
+    return {
+      pendingUploaded,
+      retryPending,
+      running,
+      completed,
+      terminalFailed,
+      cancelled,
+      oldestPendingAgeMs,
+      completedInWindow,
+      windowMinutes: safeWindowMinutes,
+      lastCompletedAt: lastCompletedAgg._max.completedAt ?? null,
+      measuredAt,
+    };
   }
 }

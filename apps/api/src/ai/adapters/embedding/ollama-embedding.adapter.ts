@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   IEmbeddingProviderPort,
   EmbeddingOptions,
@@ -18,6 +18,16 @@ import {
   EmbeddingType,
 } from '@kinergy-platform/core';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
+import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import { INFERENCE_HEALTH_TRACKER } from '../../observability/inference-health.types';
+import {
+  InferenceHealthTrackerService,
+  classifyOllamaInferenceError,
+} from '../../observability/inference-health-tracker.service';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../../observability/structured-ai-logger.service';
 
 interface OllamaNativeEmbedResponse {
   model: string;
@@ -62,6 +72,9 @@ interface OllamaTagsResponse {
 export class OllamaEmbeddingAdapter implements IEmbeddingProviderPort {
   private readonly logger = new Logger(OllamaEmbeddingAdapter.name);
   private readonly config: AiConfiguration;
+  private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly tracingService: AiTracingService;
+  private readonly inferenceTracker?: InferenceHealthTrackerService;
 
   /** Maximum input character length (~8,192 BGE-M3 token context window) */
   public static readonly MAX_INPUT_CHARS = 32768;
@@ -72,8 +85,22 @@ export class OllamaEmbeddingAdapter implements IEmbeddingProviderPort {
   /** Expected dimensional invariant for BGE-M3 */
   public static readonly BGE_M3_DIMENSIONS = 1024;
 
-  constructor(config?: Partial<AiConfiguration>) {
+  constructor(
+    config?: Partial<AiConfiguration>,
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
+    @Optional()
+    @Inject(INFERENCE_HEALTH_TRACKER)
+    inferenceTracker?: InferenceHealthTrackerService,
+  ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.tracingService = tracingService ?? new AiTracingService();
+    this.inferenceTracker = inferenceTracker;
     if (this.config.embeddingDimensions !== undefined) {
       this.config.embeddingDimensions = Number(this.config.embeddingDimensions);
     }
@@ -294,104 +321,207 @@ export class OllamaEmbeddingAdapter implements IEmbeddingProviderPort {
     inputs: string[],
     options?: EmbeddingOptions,
   ): Promise<number[][]> {
-    const timeoutMs = options?.timeoutMs ?? this.config.timeoutMs;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    return this.tracingService.startSpan(
+      {
+        name: 'ai.embedding.ollama',
+        kind: 'CLIENT',
+        attributes: {
+          component: OllamaEmbeddingAdapter.name,
+          operation: 'embedding.ollama',
+          'ai.provider': 'ollama',
+          'ai.model': this.config.embeddingModel,
+          'ai.embedding.batch_size': inputs.length,
+          'ai.embedding.dimensions': this.config.embeddingDimensions,
+        },
+      },
+      async () => {
+        const startedAt = new Date().toISOString();
+        const startPerf = performance.now();
+        const timeoutMs = options?.timeoutMs ?? this.config.timeoutMs;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-    if (options?.signal) {
-      options.signal.addEventListener('abort', () => controller.abort());
-    }
-
-    try {
-      // 1. Primary path: Modern native /api/embed endpoint
-      const response = await fetch(`${this.config.ollamaBaseUrl}/api/embed`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: this.config.embeddingModel,
-          input: inputs.length === 1 ? inputs[0] : inputs,
-        }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      // Handle 404 (model not found vs endpoint not found)
-      if (response.status === 404) {
-        // Fallback to legacy endpoint if /api/embed is not supported
-        return await this.fallbackLegacyEmbeddings(inputs, options);
-      }
-
-      if (response.status === 400) {
-        const errorText = await response.text();
-        if (
-          errorText.toLowerCase().includes('context') ||
-          errorText.toLowerCase().includes('too long')
-        ) {
-          throw new InputTooLargeException(`Input exceeded model context: ${errorText}`);
+        if (options?.signal) {
+          options.signal.addEventListener('abort', () => controller.abort());
         }
-        throw new InvalidEmbeddingRequestException(`Ollama rejected request: ${errorText}`);
-      }
 
-      if (response.status === 429 || response.status === 507) {
-        throw new ResourceExhaustedException(
-          `Ollama runtime resources exhausted: HTTP ${response.status}`,
-        );
-      }
+        try {
+          // 1. Primary path: Modern native /api/embed endpoint
+          const response = await fetch(`${this.config.ollamaBaseUrl}/api/embed`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: this.config.embeddingModel,
+              input: inputs.length === 1 ? inputs[0] : inputs,
+            }),
+            signal: controller.signal,
+          });
 
-      if (!response.ok) {
-        throw new EmbeddingProviderUnavailableException(
-          `Ollama embedding request failed with HTTP ${response.status}`,
-        );
-      }
+          clearTimeout(timeoutId);
 
-      const data = (await response.json()) as OllamaNativeEmbedResponse;
-      const rawVectors = data.embeddings;
+          // Handle 404 (model not found vs endpoint not found)
+          if (response.status === 404) {
+            // Fallback to legacy endpoint if /api/embed is not supported
+            const legacyVectors = await this.fallbackLegacyEmbeddings(inputs, options);
+            const durationMs = performance.now() - startPerf;
+            this.inferenceTracker?.recordExecution({
+              provider: 'ollama',
+              model: this.config.embeddingModel,
+              role: 'EMBEDDING',
+              operation: 'embedding.ollama',
+              startedAt,
+              endedAt: new Date().toISOString(),
+              durationMs,
+              outcome: 'SUCCESS',
+            });
+            return legacyVectors;
+          }
 
-      if (!Array.isArray(rawVectors) || rawVectors.length !== inputs.length) {
-        throw new EmbeddingProviderUnavailableException(
-          `Ollama returned invalid vector count: expected ${inputs.length}, got ${rawVectors?.length ?? 0}`,
-        );
-      }
+          if (response.status === 400) {
+            const errorText = await response.text();
+            if (
+              errorText.toLowerCase().includes('context') ||
+              errorText.toLowerCase().includes('too long')
+            ) {
+              throw new InputTooLargeException(`Input exceeded model context: ${errorText}`);
+            }
+            throw new InvalidEmbeddingRequestException(`Ollama rejected request: ${errorText}`);
+          }
 
-      // Validate every returned vector
-      for (let i = 0; i < rawVectors.length; i++) {
-        const vec = rawVectors[i];
-        if (!vec) {
-          throw new EmbeddingProviderUnavailableException(`Vector at index ${i} is missing.`);
+          if (response.status === 429 || response.status === 507) {
+            throw new ResourceExhaustedException(
+              `Ollama runtime resources exhausted: HTTP ${response.status}`,
+            );
+          }
+
+          if (!response.ok) {
+            throw new EmbeddingProviderUnavailableException(
+              `Ollama embedding request failed with HTTP ${response.status}`,
+            );
+          }
+
+          let data: OllamaNativeEmbedResponse;
+          try {
+            data = (await response.json()) as OllamaNativeEmbedResponse;
+          } catch {
+            throw new EmbeddingProviderUnavailableException(
+              'Ollama returned malformed JSON embedding response.',
+            );
+          }
+          const rawVectors = data.embeddings;
+
+          if (!Array.isArray(rawVectors) || rawVectors.length !== inputs.length) {
+            throw new EmbeddingProviderUnavailableException(
+              `Ollama returned invalid vector count: expected ${inputs.length}, got ${rawVectors?.length ?? 0}`,
+            );
+          }
+
+          // Validate every returned vector
+          for (let i = 0; i < rawVectors.length; i++) {
+            const vec = rawVectors[i];
+            if (!vec) {
+              throw new EmbeddingProviderUnavailableException(`Vector at index ${i} is missing.`);
+            }
+            this.validateVector(vec);
+          }
+
+          const durationMs = performance.now() - startPerf;
+          const loadDurationMs =
+            typeof data.load_duration === 'number' && Number.isFinite(data.load_duration)
+              ? data.load_duration / 1_000_000
+              : null;
+
+          this.inferenceTracker?.recordExecution({
+            provider: 'ollama',
+            model: this.config.embeddingModel,
+            role: 'EMBEDDING',
+            operation: 'embedding.ollama',
+            startedAt,
+            endedAt: new Date().toISOString(),
+            durationMs,
+            loadDurationMs,
+            outcome: 'SUCCESS',
+          });
+
+          return rawVectors;
+        } catch (error: unknown) {
+          clearTimeout(timeoutId);
+          const durationMs = performance.now() - startPerf;
+          const endedAt = new Date().toISOString();
+
+          if (options?.signal?.aborted) {
+            this.inferenceTracker?.recordExecution({
+              provider: 'ollama',
+              model: this.config.embeddingModel,
+              role: 'EMBEDDING',
+              operation: 'embedding.ollama',
+              startedAt,
+              endedAt,
+              durationMs,
+              outcome: 'CANCELLED',
+              errorCategory: 'CANCELLED',
+            });
+            throw new GenerationCancelledException('Embedding cancelled by client.');
+          }
+
+          const isTimeout = error instanceof Error && error.name === 'AbortError';
+          const inferenceCategory = classifyOllamaInferenceError({
+            error: isTimeout
+              ? new ProviderTimeoutException(
+                  `Ollama embedding request timed out after ${timeoutMs}ms.`,
+                )
+              : error,
+          });
+
+          this.inferenceTracker?.recordExecution({
+            provider: 'ollama',
+            model: this.config.embeddingModel,
+            role: 'EMBEDDING',
+            operation: 'embedding.ollama',
+            startedAt,
+            endedAt,
+            durationMs,
+            outcome: inferenceCategory === 'INFERENCE_TIMEOUT' ? 'TIMEOUT' : 'FAILURE',
+            errorCategory: inferenceCategory,
+          });
+
+          this.structuredLogger.error({
+            event: 'ai.embedding.failed',
+            component: OllamaEmbeddingAdapter.name,
+            operation: 'embedding.ollama',
+            provider: 'ollama',
+            model: this.config.embeddingModel,
+            status: inferenceCategory === 'INFERENCE_TIMEOUT' ? 'TIMEOUT' : 'FAILED',
+            durationMs,
+            errorCategory: inferenceCategory,
+            errorCode: inferenceCategory,
+          });
+
+          if (
+            error instanceof EmbeddingProviderUnavailableException ||
+            error instanceof EmbeddingDimensionMismatchException ||
+            error instanceof ModelNotFoundException ||
+            error instanceof InputTooLargeException ||
+            error instanceof ResourceExhaustedException ||
+            error instanceof InvalidEmbeddingRequestException
+          ) {
+            throw error;
+          }
+
+          if (isTimeout) {
+            throw new ProviderTimeoutException(
+              `Ollama embedding request timed out after ${timeoutMs}ms.`,
+            );
+          }
+
+          const message = error instanceof Error ? error.message : 'Unknown embedding error';
+          this.logger.error(`Ollama embedding error: ${message}`);
+          throw new EmbeddingProviderUnavailableException(
+            `Failed to generate embedding: ${message}`,
+          );
         }
-        this.validateVector(vec);
-      }
-
-      return rawVectors;
-    } catch (error: unknown) {
-      clearTimeout(timeoutId);
-
-      if (options?.signal?.aborted) {
-        throw new GenerationCancelledException('Embedding cancelled by client.');
-      }
-
-      if (
-        error instanceof EmbeddingProviderUnavailableException ||
-        error instanceof EmbeddingDimensionMismatchException ||
-        error instanceof ModelNotFoundException ||
-        error instanceof InputTooLargeException ||
-        error instanceof ResourceExhaustedException ||
-        error instanceof InvalidEmbeddingRequestException
-      ) {
-        throw error;
-      }
-
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new ProviderTimeoutException(
-          `Ollama embedding request timed out after ${timeoutMs}ms.`,
-        );
-      }
-
-      const message = error instanceof Error ? error.message : 'Unknown embedding error';
-      this.logger.error(`Ollama embedding error: ${message}`);
-      throw new EmbeddingProviderUnavailableException(`Failed to generate embedding: ${message}`);
-    }
+      },
+    );
   }
 
   /**

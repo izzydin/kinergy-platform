@@ -338,10 +338,12 @@ describe('Generation and Provider Availability Structured Logging (AI-11.1.07)',
       global.fetch = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
       const offline = await healthService.getHealthReport();
       expect(offline.overallStatus).toBe('OFFLINE');
-      expect(entries.map((e) => e.event.event)).toEqual([
-        'ai.provider.unavailable',
-        'ai.provider.availability_check.completed',
-      ]);
+      expect(entries.map((e) => e.event.event)).toEqual(
+        expect.arrayContaining([
+          'ai.provider.unavailable',
+          'ai.provider.availability_check.completed',
+        ]),
+      );
 
       // 2) Runtime reachable, chat model missing
       entries.length = 0;
@@ -360,12 +362,20 @@ describe('Generation and Provider Availability Structured Logging (AI-11.1.07)',
 
       const degraded = await healthService.getHealthReport();
       expect(degraded.overallStatus).toBe('DEGRADED');
-      expect(entries.map((e) => e.event.event)).toEqual([
-        'ai.provider.model_unavailable',
-        'ai.provider.availability_check.completed',
-      ]);
-      expect(entries[0]!.event.model).toBe('qwen3:4b');
-      expect(entries[1]!.event.degraded).toBe(true);
+      expect(entries.map((e) => e.event.event)).toEqual(
+        expect.arrayContaining([
+          'ai.provider.model_unavailable',
+          'ai.provider.availability_check.completed',
+        ]),
+      );
+      const modelUnavailable = entries.find(
+        (e) => e.event.event === 'ai.provider.model_unavailable',
+      );
+      const checkCompleted = entries.find(
+        (e) => e.event.event === 'ai.provider.availability_check.completed',
+      );
+      expect(modelUnavailable?.event.model).toBe('qwen3:4b');
+      expect(checkCompleted?.event.degraded).toBe(true);
     });
 
     it('logs GroundedGenerationService completion with CorrelationContext and zero prompt/answer leakage', async () => {

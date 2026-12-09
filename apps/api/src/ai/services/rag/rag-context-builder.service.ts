@@ -15,6 +15,7 @@ import {
 import { AI_CONFIG_TOKEN, KNOWLEDGE_DOCUMENT_REPOSITORY, TOKENIZER_TOKEN } from '../../ai.tokens';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
 
 /**
  * Production implementation of IRAGContextBuilderPort.
@@ -33,6 +34,7 @@ export class RAGContextBuilderService implements IRAGContextBuilderPort {
   private readonly logger = new Logger(RAGContextBuilderService.name);
   private readonly config: AiConfiguration;
   private readonly metricsService: AiMetricsService;
+  private readonly tracingService: AiTracingService;
 
   constructor(
     @Optional()
@@ -47,16 +49,48 @@ export class RAGContextBuilderService implements IRAGContextBuilderPort {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
   ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
     this.metricsService = metricsService ?? new AiMetricsService();
+    this.tracingService = tracingService ?? new AiTracingService();
   }
 
   public async buildContext(command: BuildContextCommand): Promise<RAGConstructedContext> {
-    const startPerf = performance.now();
     const tokenizerKind: 'bpe_adapter' | 'heuristic_estimate' = this.tokenizer
       ? 'bpe_adapter'
       : 'heuristic_estimate';
+    return this.tracingService.startSpan(
+      {
+        name: 'ai.context.build',
+        kind: 'INTERNAL',
+        attributes: {
+          component: RAGContextBuilderService.name,
+          operation: 'rag.context_build',
+          'ai.context.tokenizer_kind': tokenizerKind,
+        },
+      },
+      async (span) => {
+        const result = await this.executeBuildContext(command, tokenizerKind);
+        span.setAttributes({
+          'ai.context.selected_chunks': result.includedChunks.length,
+          'ai.context.omitted_chunks': result.omittedChunkCount,
+          'ai.context.tokens': result.totalContextTokens,
+          'ai.context.truncated': result.omittedChunkCount > 0,
+        });
+        span.setOutcome(result.includedChunks.length === 0 ? 'EMPTY' : 'SUCCESS');
+        return result;
+      },
+    );
+  }
+
+  private async executeBuildContext(
+    command: BuildContextCommand,
+    tokenizerKind: 'bpe_adapter' | 'heuristic_estimate',
+  ): Promise<RAGConstructedContext> {
+    const startPerf = performance.now();
     const opts = command.options ?? {};
 
     try {

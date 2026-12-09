@@ -15,6 +15,10 @@ export interface AiConfiguration {
   embeddingBatchSize: number;
   embeddingMaxConcurrent: number;
   healthCheckEnabled: boolean;
+  healthCacheTtlMs?: number;
+  healthPollIntervalMs?: number;
+  resourceTelemetryEnabled?: boolean;
+  gpuTelemetryEnabled?: boolean;
   startupCheckEnabled: boolean;
   failureThreshold: number;
   maxDocumentSizeBytes: number;
@@ -79,6 +83,10 @@ export const DEFAULT_AI_CONFIG: AiConfiguration = {
   embeddingBatchSize: 16,
   embeddingMaxConcurrent: 2,
   healthCheckEnabled: true,
+  healthCacheTtlMs: 0,
+  healthPollIntervalMs: 0,
+  resourceTelemetryEnabled: true,
+  gpuTelemetryEnabled: false,
   startupCheckEnabled: false,
   failureThreshold: 3,
   maxDocumentSizeBytes: 10 * 1024 * 1024, // 10 MB

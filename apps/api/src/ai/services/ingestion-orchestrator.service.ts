@@ -29,6 +29,8 @@ import {
 import { IngestionRetryPolicy, IngestionErrorCode } from './ingestion-retry.policy';
 import { classifyAiException } from '../observability/ai-exception-classifier';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../observability/ai-metrics.service';
+import { AI_TRACING_SERVICE, AiTracingService } from '../observability/ai-tracing.service';
+import { AiActiveSpan, AiSpanLink } from '../observability/ai-tracing.types';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -52,8 +54,13 @@ import {
 export class IngestionOrchestratorService {
   private readonly logger = new Logger(IngestionOrchestratorService.name);
   private readonly inFlightJobs = new Set<string>();
+  private readonly jobOriginContext = new Map<
+    string,
+    { readonly correlationId: string; readonly traceId?: string; readonly spanId?: string }
+  >();
   private readonly structuredLogger: StructuredAiLoggerService;
   private readonly metricsService: AiMetricsService;
+  private readonly tracingService: AiTracingService;
 
   constructor(
     @Inject(KNOWLEDGE_DOCUMENT_REPOSITORY)
@@ -84,9 +91,13 @@ export class IngestionOrchestratorService {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.metricsService = metricsService ?? new AiMetricsService();
+    this.tracingService = tracingService ?? new AiTracingService();
   }
 
   /**
@@ -97,6 +108,7 @@ export class IngestionOrchestratorService {
     jobId: string,
     tenantId?: string,
     correlationId?: string,
+    originTrace?: { readonly traceId: string; readonly spanId: string } | null,
   ): Promise<IngestionJob> {
     if (this.inFlightJobs.has(jobId)) {
       this.logger.debug(
@@ -108,8 +120,34 @@ export class IngestionOrchestratorService {
 
     this.inFlightJobs.add(jobId);
 
+    const priorOrigin = this.jobOriginContext.get(jobId);
     const resolvedCorrelationId =
-      correlationId ?? CorrelationContext.current()?.correlationId ?? randomUUID();
+      correlationId ??
+      priorOrigin?.correlationId ??
+      CorrelationContext.current()?.correlationId ??
+      randomUUID();
+
+    const validOriginTrace = this.isValidOriginTrace(originTrace)
+      ? originTrace!
+      : priorOrigin?.traceId && priorOrigin?.spanId
+        ? { traceId: priorOrigin.traceId, spanId: priorOrigin.spanId }
+        : null;
+
+    this.rememberJobOriginContext(jobId, {
+      correlationId: resolvedCorrelationId,
+      traceId: validOriginTrace?.traceId,
+      spanId: validOriginTrace?.spanId,
+    });
+
+    const links: AiSpanLink[] = validOriginTrace
+      ? [
+          {
+            traceId: validOriginTrace.traceId,
+            spanId: validOriginTrace.spanId,
+            correlationId: resolvedCorrelationId,
+          },
+        ]
+      : [];
 
     try {
       return await CorrelationContext.run(
@@ -120,17 +158,64 @@ export class IngestionOrchestratorService {
           userAgent: null,
           sourceChannel: 'WORKER',
         },
-        () => this.executePipeline(jobId, tenantId),
+        () =>
+          this.tracingService.startSpan(
+            {
+              name: 'ai.ingestion.job',
+              kind: 'INTERNAL',
+              parentContext: null,
+              links,
+              attributes: {
+                component: IngestionOrchestratorService.name,
+                operation: 'ingestion.job',
+                'ingestion.job_id': jobId,
+              },
+            },
+            (workerSpan) => this.executePipeline(jobId, tenantId, workerSpan),
+          ),
       );
     } finally {
       this.inFlightJobs.delete(jobId);
     }
   }
 
+  private isValidOriginTrace(
+    origin?: { readonly traceId?: string; readonly spanId?: string } | null,
+  ): origin is { readonly traceId: string; readonly spanId: string } {
+    if (!origin?.traceId || !origin?.spanId) {
+      return false;
+    }
+    const traceHex = /^[0-9a-f]{32}$/i;
+    const spanHex = /^[0-9a-f]{16}$/i;
+    if (!traceHex.test(origin.traceId) || !spanHex.test(origin.spanId)) {
+      return false;
+    }
+    return (
+      origin.traceId !== '00000000000000000000000000000000' && origin.spanId !== '0000000000000000'
+    );
+  }
+
+  private rememberJobOriginContext(
+    jobId: string,
+    ctx: { readonly correlationId: string; readonly traceId?: string; readonly spanId?: string },
+  ): void {
+    if (!this.jobOriginContext.has(jobId) && this.jobOriginContext.size >= 5000) {
+      const oldestKey = this.jobOriginContext.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.jobOriginContext.delete(oldestKey);
+      }
+    }
+    this.jobOriginContext.set(jobId, ctx);
+  }
+
   /**
    * Pipeline execution with state checkpoints and failure recovery.
    */
-  private async executePipeline(jobId: string, tenantId?: string): Promise<IngestionJob> {
+  private async executePipeline(
+    jobId: string,
+    tenantId?: string,
+    workerSpan?: AiActiveSpan,
+  ): Promise<IngestionJob> {
     // 1. Fetch current job state from authoritative persistence
     let job: IngestionJob | null;
 
@@ -179,12 +264,43 @@ export class IngestionOrchestratorService {
 
     const jobStartPerf = performance.now();
     let stageStartPerf = jobStartPerf;
+    if (job.attemptCount === 1) {
+      this.metricsService.recordIngestionQueueWait(
+        tenantId ? 'IMMEDIATE' : 'RECOVERY_POLL',
+        Math.max(0, Date.now() - job.createdAt.getTime()),
+      );
+    }
+    const attemptId = `${job.id}:attempt:${job.attemptCount}`;
+    workerSpan?.setAttribute('ingestion.job_id', job.id);
+    workerSpan?.setAttribute('ingestion.document_id', job.documentId);
+    workerSpan?.setAttribute('ingestion.version_id', job.documentVersionId);
+    workerSpan?.setAttribute('ingestion.stage', job.status);
+    workerSpan?.setAttribute('ingestion.attempt', job.attemptCount);
+    workerSpan?.setAttribute('ingestion.attempt_id', attemptId);
+    if (job.attemptCount > 1) {
+      this.structuredLogger.info({
+        event: 'ai.ingestion.retry_started',
+        component: 'IngestionOrchestratorService',
+        operation: 'ingestion_worker',
+        stage: job.status,
+        attempt: job.attemptCount,
+        attemptId,
+        ingestionJobId: job.id,
+        documentId: job.documentId,
+        documentVersionId: job.documentVersionId,
+        errorCode: job.lastErrorCode ?? undefined,
+      });
+    }
     this.structuredLogger.info({
       event: 'ai.ingestion.started',
       component: IngestionOrchestratorService.name,
       operation: 'ingestion.job',
       stage: job.status,
       attempt: job.attemptCount,
+      attemptId,
+      ingestionJobId: job.id,
+      documentId: job.documentId,
+      documentVersionId: job.documentVersionId,
     });
 
     try {
@@ -192,126 +308,165 @@ export class IngestionOrchestratorService {
       // Stage 1: VALIDATING
       // =========================================================================
       job = await this.checkCancellationOrRefresh(tId, jobId, job);
-      if (job.status === IngestionStatus.CANCELLED) return job;
+      if (job.status === IngestionStatus.CANCELLED) {
+        workerSpan?.setOutcome('CANCELLED');
+        return job;
+      }
 
       if (job.status === IngestionStatus.UPLOADED) {
         job.startValidation();
         job = await this.jobRepo.save(job);
+        workerSpan?.setAttribute('ingestion.attempt', job.attemptCount);
         this.logger.log(
           `Job '${jobId}' transitioned to VALIDATING (attempt ${job.attemptCount}/${job.maxAttempts}).`,
         );
       }
 
-      // Authoritative ownership & state validation: Verify document and version exist in DB under same tenant
-      const document = await this.documentRepo.findById(tId, job.documentId);
-      if (!document || document.isDeleted()) {
-        throw new Error(`Referenced document '${job.documentId}' does not exist or was deleted.`);
+      const validationStage = await this.tracingService.startSpan(
+        {
+          name: 'ai.ingestion.validate',
+          kind: 'INTERNAL',
+          attributes: {
+            component: IngestionOrchestratorService.name,
+            operation: 'ingestion.validate',
+            'ingestion.stage': 'VALIDATING',
+            'ingestion.attempt': job.attemptCount,
+          },
+        },
+        async () => {
+          // Authoritative ownership & state validation: Verify document and version exist in DB under same tenant
+          const document = await this.documentRepo.findById(tId, job!.documentId);
+          if (!document || document.isDeleted()) {
+            throw new Error(
+              `Referenced document '${job!.documentId}' does not exist or was deleted.`,
+            );
+          }
+
+          // Invariant: Verify parent document tenant matches job tenant
+          if (document.tenantId !== tId) {
+            throw new UnauthorizedDocumentAccessException(
+              `Document tenant '${document.tenantId}' does not match job tenant '${tId}'.`,
+            );
+          }
+
+          const version = document.getVersionById(job!.documentVersionId);
+          if (!version) {
+            throw new Error(
+              `Referenced document version '${job!.documentVersionId}' does not exist.`,
+            );
+          }
+
+          // Verify file exists in object storage
+          const fileExists = await this.storagePort.exists(tId, version.storageKey);
+          if (!fileExists) {
+            throw new Error(
+              `Storage object '${version.storageKey}' was not found in storage repository.`,
+            );
+          }
+
+          // =========================================================================
+          // Stage 2: PROCESSING
+          // =========================================================================
+          job = await this.checkCancellationOrRefresh(tId, jobId, job!);
+          if (job.status === IngestionStatus.CANCELLED) {
+            return { cancelled: true as const, version, refreshedDoc: document };
+          }
+
+          // Authoritative checkpoint: Re-validate document state prior to text extraction and chunk persistence
+          const docProcessing = await this.documentRepo.findById(tId, job.documentId);
+          if (!docProcessing || docProcessing.isDeleted()) {
+            throw new Error(
+              `Referenced document '${job.documentId}' does not exist or was deleted.`,
+            );
+          }
+          if (docProcessing.tenantId !== tId) {
+            throw new UnauthorizedDocumentAccessException(
+              `Document tenant '${docProcessing.tenantId}' does not match job tenant '${tId}'.`,
+            );
+          }
+
+          // In PROCESSING stage: verify file is accessible, matches checksum, and passes security validation
+          const streamMeta = await this.storagePort.download(tId, version.storageKey);
+          if (!streamMeta || !streamMeta.data) {
+            throw new Error(
+              `Failed to read content stream for storage key '${version.storageKey}'.`,
+            );
+          }
+
+          const buffer = await this.readStreamToBuffer(streamMeta.data);
+
+          // Checksum integrity verification: Ensure stored file exactly matches authoritative version hash
+          const actualHash = createHash('sha256').update(buffer).digest('hex');
+          if (version.checksum && actualHash.toLowerCase() !== version.checksum.toLowerCase()) {
+            this.logger.error(
+              `[SECURITY] Checksum mismatch on doc '${job.documentId}' v'${version.id}': expected '${version.checksum}', computed '${actualHash}'.`,
+            );
+            throw new Error(
+              `Document checksum validation failed against stored object: expected ${version.checksum}, actual ${actualHash}`,
+            );
+          }
+
+          // Content & structural format validation
+          if (this.contentValidator) {
+            this.contentValidator.validate({
+              buffer,
+              originalFileName: version.originalFileName,
+              declaredMimeType: version.mimeType,
+            });
+          }
+
+          // Malware scanning and threat defense
+          if (this.malwareScanner) {
+            const scan = await this.malwareScanner.scanBuffer(buffer, {
+              versionId: version.id,
+              checksum: version.checksum,
+            });
+
+            if (
+              scan.status === MalwareScanStatus.INFECTED ||
+              scan.status === MalwareScanStatus.SUSPICIOUS
+            ) {
+              this.logger.warn(
+                `[SECURITY] Malware detected in document '${job.documentId}' v'${version.id}': ${scan.threatFound}. Quarantining document.`,
+              );
+              docProcessing.softDelete('SYSTEM_MALWARE_QUARANTINE');
+              await this.documentRepo.save(docProcessing);
+              throw new DocumentSecurityRiskException(
+                `Document quarantined due to detected malware threat: ${scan.threatFound ?? 'suspicious payload'}`,
+              );
+            }
+
+            if (
+              scan.status === MalwareScanStatus.UNSCANNABLE ||
+              scan.status === MalwareScanStatus.ERROR
+            ) {
+              this.logger.warn(
+                `[SECURITY] Malware scanner failed closed for document '${job.documentId}': ${scan.status}.`,
+              );
+              throw new DocumentSecurityRiskException(
+                `Malware scanner failed closed: file is unscannable or scanner daemon error.`,
+              );
+            }
+          }
+
+          // Re-verify document state after security evaluation
+          const refreshedDoc = await this.documentRepo.findById(tId, job.documentId);
+          if (!refreshedDoc || refreshedDoc.isDeleted()) {
+            throw new Error(
+              `Referenced document '${job.documentId}' does not exist or was deleted.`,
+            );
+          }
+
+          return { cancelled: false as const, version, buffer, refreshedDoc };
+        },
+      );
+
+      if (validationStage.cancelled) {
+        workerSpan?.setOutcome('CANCELLED');
+        return job;
       }
 
-      // Invariant: Verify parent document tenant matches job tenant
-      if (document.tenantId !== tId) {
-        throw new UnauthorizedDocumentAccessException(
-          `Document tenant '${document.tenantId}' does not match job tenant '${tId}'.`,
-        );
-      }
-
-      const version = document.getVersionById(job.documentVersionId);
-      if (!version) {
-        throw new Error(`Referenced document version '${job.documentVersionId}' does not exist.`);
-      }
-
-      // Verify file exists in object storage
-      const fileExists = await this.storagePort.exists(tId, version.storageKey);
-      if (!fileExists) {
-        throw new Error(
-          `Storage object '${version.storageKey}' was not found in storage repository.`,
-        );
-      }
-
-      // =========================================================================
-      // Stage 2: PROCESSING
-      // =========================================================================
-      job = await this.checkCancellationOrRefresh(tId, jobId, job);
-      if (job.status === IngestionStatus.CANCELLED) return job;
-
-      // Authoritative checkpoint: Re-validate document state prior to text extraction and chunk persistence
-      const docProcessing = await this.documentRepo.findById(tId, job.documentId);
-      if (!docProcessing || docProcessing.isDeleted()) {
-        throw new Error(`Referenced document '${job.documentId}' does not exist or was deleted.`);
-      }
-      if (docProcessing.tenantId !== tId) {
-        throw new UnauthorizedDocumentAccessException(
-          `Document tenant '${docProcessing.tenantId}' does not match job tenant '${tId}'.`,
-        );
-      }
-
-      // In PROCESSING stage: verify file is accessible, matches checksum, and passes security validation
-      const streamMeta = await this.storagePort.download(tId, version.storageKey);
-      if (!streamMeta || !streamMeta.data) {
-        throw new Error(`Failed to read content stream for storage key '${version.storageKey}'.`);
-      }
-
-      const buffer = await this.readStreamToBuffer(streamMeta.data);
-
-      // Checksum integrity verification: Ensure stored file exactly matches authoritative version hash
-      const actualHash = createHash('sha256').update(buffer).digest('hex');
-      if (version.checksum && actualHash.toLowerCase() !== version.checksum.toLowerCase()) {
-        this.logger.error(
-          `[SECURITY] Checksum mismatch on doc '${job.documentId}' v'${version.id}': expected '${version.checksum}', computed '${actualHash}'.`,
-        );
-        throw new Error(
-          `Document checksum validation failed against stored object: expected ${version.checksum}, actual ${actualHash}`,
-        );
-      }
-
-      // Content & structural format validation
-      if (this.contentValidator) {
-        this.contentValidator.validate({
-          buffer,
-          originalFileName: version.originalFileName,
-          declaredMimeType: version.mimeType,
-        });
-      }
-
-      // Malware scanning and threat defense
-      if (this.malwareScanner) {
-        const scan = await this.malwareScanner.scanBuffer(buffer, {
-          versionId: version.id,
-          checksum: version.checksum,
-        });
-
-        if (
-          scan.status === MalwareScanStatus.INFECTED ||
-          scan.status === MalwareScanStatus.SUSPICIOUS
-        ) {
-          this.logger.warn(
-            `[SECURITY] Malware detected in document '${job.documentId}' v'${version.id}': ${scan.threatFound}. Quarantining document.`,
-          );
-          docProcessing.softDelete('SYSTEM_MALWARE_QUARANTINE');
-          await this.documentRepo.save(docProcessing);
-          throw new DocumentSecurityRiskException(
-            `Document quarantined due to detected malware threat: ${scan.threatFound ?? 'suspicious payload'}`,
-          );
-        }
-
-        if (
-          scan.status === MalwareScanStatus.UNSCANNABLE ||
-          scan.status === MalwareScanStatus.ERROR
-        ) {
-          this.logger.warn(
-            `[SECURITY] Malware scanner failed closed for document '${job.documentId}': ${scan.status}.`,
-          );
-          throw new DocumentSecurityRiskException(
-            `Malware scanner failed closed: file is unscannable or scanner daemon error.`,
-          );
-        }
-      }
-
-      // Re-verify document state after security evaluation
-      const refreshedDoc = await this.documentRepo.findById(tId, job.documentId);
-      if (!refreshedDoc || refreshedDoc.isDeleted()) {
-        throw new Error(`Referenced document '${job.documentId}' does not exist or was deleted.`);
-      }
+      const { version, buffer, refreshedDoc } = validationStage;
 
       if (job.status === IngestionStatus.VALIDATING) {
         this.structuredLogger.info({
@@ -330,65 +485,85 @@ export class IngestionOrchestratorService {
       }
 
       // Execute document processing pipeline (extraction, normalization, language detection, chunking, persistence)
-      if (this.pipeline) {
-        await this.checkCancellationOrRefresh(tId, jobId, job);
+      await this.tracingService.startSpan(
+        {
+          name: 'ai.ingestion.process',
+          kind: 'INTERNAL',
+          attributes: {
+            component: IngestionOrchestratorService.name,
+            operation: 'ingestion.process',
+            'ingestion.stage': 'PROCESSING',
+            'ingestion.attempt': job.attemptCount,
+          },
+        },
+        async () => {
+          if (this.pipeline) {
+            await this.checkCancellationOrRefresh(tId, jobId, job!);
 
-        const docIdForCancellation = job.documentId;
-        await this.pipeline.processDocument({
-          tenantId: tId,
-          documentId: job.documentId,
-          versionId: job.documentVersionId,
-          versionNumber: version.versionNumber,
-          mimeType: version.mimeType,
-          buffer,
-          isCancelled: async () => {
-            const [refreshed, latestDoc] = await Promise.all([
-              this.jobRepo.findById(tId, jobId),
-              this.documentRepo.findById(tId, docIdForCancellation),
-            ]);
-            return (
-              refreshed?.status === IngestionStatus.CANCELLED ||
-              !latestDoc ||
-              latestDoc.isDeleted() ||
-              latestDoc.lifecycleStatus !== DocumentLifecycleStatus.ACTIVE ||
-              latestDoc.approvalStatus === KnowledgeApprovalStatus.QUARANTINED ||
-              latestDoc.approvalStatus === KnowledgeApprovalStatus.REJECTED
+            const docIdForCancellation = job!.documentId;
+            await this.pipeline.processDocument({
+              tenantId: tId,
+              documentId: job!.documentId,
+              versionId: job!.documentVersionId,
+              versionNumber: version.versionNumber,
+              mimeType: version.mimeType,
+              buffer: buffer!,
+              isCancelled: async () => {
+                const [refreshed, latestDoc] = await Promise.all([
+                  this.jobRepo.findById(tId, jobId),
+                  this.documentRepo.findById(tId, docIdForCancellation),
+                ]);
+                return (
+                  refreshed?.status === IngestionStatus.CANCELLED ||
+                  !latestDoc ||
+                  latestDoc.isDeleted() ||
+                  latestDoc.lifecycleStatus !== DocumentLifecycleStatus.ACTIVE ||
+                  latestDoc.approvalStatus === KnowledgeApprovalStatus.QUARANTINED ||
+                  latestDoc.approvalStatus === KnowledgeApprovalStatus.REJECTED
+                );
+              },
+              screenExtractedContent: async (extractedText: string) => {
+                await this.screenAndPersistApproval(
+                  tId,
+                  docIdForCancellation,
+                  version.originalFileName,
+                  extractedText,
+                  CorrelationContext.current()?.correlationId ?? randomUUID(),
+                );
+              },
+            });
+          } else if (
+            refreshedDoc.approvalStatus === KnowledgeApprovalStatus.PENDING_CLASSIFICATION
+          ) {
+            // When DocumentProcessingPipelineService is omitted (e.g. isolated orchestrator test harnesses),
+            // still enforce category/classification & metadata screening before allowing retrieval readiness.
+            const detector = this.sensitiveContentDetector ?? new SensitiveContentDetectorService();
+            const scopeCheck = detector.validateCategoryAndClassification(
+              refreshedDoc.category,
+              refreshedDoc.dataClassification,
             );
-          },
-          screenExtractedContent: async (extractedText: string) => {
-            await this.screenAndPersistApproval(
-              tId,
-              docIdForCancellation,
-              version.originalFileName,
-              extractedText,
-              CorrelationContext.current()?.correlationId ?? randomUUID(),
-            );
-          },
-        });
-      } else if (refreshedDoc.approvalStatus === KnowledgeApprovalStatus.PENDING_CLASSIFICATION) {
-        // When DocumentProcessingPipelineService is omitted (e.g. isolated orchestrator test harnesses),
-        // still enforce category/classification & metadata screening before allowing retrieval readiness.
-        const detector = this.sensitiveContentDetector ?? new SensitiveContentDetectorService();
-        const scopeCheck = detector.validateCategoryAndClassification(
-          refreshedDoc.category,
-          refreshedDoc.dataClassification,
-        );
-        if (!scopeCheck.valid) {
-          refreshedDoc.quarantine(scopeCheck.reasonCode!);
-          await this.documentRepo.save(refreshedDoc);
-          throw new DocumentSecurityRiskException(
-            `Document quarantined by scope policy: ${scopeCheck.reasonCode}`,
-          );
-        }
-        refreshedDoc.approveForRag(null);
-        await this.documentRepo.save(refreshedDoc);
-      }
+            if (!scopeCheck.valid) {
+              refreshedDoc.quarantine(scopeCheck.reasonCode!);
+              await this.documentRepo.save(refreshedDoc);
+              throw new DocumentSecurityRiskException(
+                `Document quarantined by scope policy: ${scopeCheck.reasonCode}`,
+              );
+            }
+            refreshedDoc.approveForRag(null);
+            await this.documentRepo.save(refreshedDoc);
+          }
+        },
+      );
 
       // =========================================================================
       // Stage 3: INDEXING
       // =========================================================================
       job = await this.checkCancellationOrRefresh(tId, jobId, job);
-      if (job.status === IngestionStatus.CANCELLED) return job;
+      if (job.status === IngestionStatus.CANCELLED) {
+        this.metricsService.recordIngestionJobEvent('CANCELLED', performance.now() - jobStartPerf);
+        workerSpan?.setOutcome('CANCELLED');
+        return job;
+      }
 
       // Authoritative checkpoint: Re-validate document state prior to vector generation and persistence
       const docIndexing = await this.documentRepo.findById(tId, job.documentId);
@@ -402,6 +577,12 @@ export class IngestionOrchestratorService {
       }
 
       if (job.status === IngestionStatus.PROCESSING) {
+        const processingStageDurationMs = performance.now() - stageStartPerf;
+        this.metricsService.recordIngestionStageDuration({
+          stage: 'PROCESSING',
+          outcome: 'SUCCESS',
+          durationMs: processingStageDurationMs,
+        });
         this.structuredLogger.info({
           event: 'ai.ingestion.stage_completed',
           component: IngestionOrchestratorService.name,
@@ -409,7 +590,7 @@ export class IngestionOrchestratorService {
           stage: 'PROCESSING',
           status: 'SUCCESS',
           attempt: job.attemptCount,
-          durationMs: performance.now() - stageStartPerf,
+          durationMs: processingStageDurationMs,
         });
         stageStartPerf = performance.now();
         job.startIndexing();
@@ -419,74 +600,139 @@ export class IngestionOrchestratorService {
 
       // Invoke downstream indexing port
       if (this.indexingPort) {
-        await this.indexingPort.indexDocument({
-          tenantId: tId,
-          documentId: job.documentId,
-          versionId: job.documentVersionId,
-          versionNumber: version.versionNumber,
-          mimeType: version.mimeType,
-          storageKey: version.storageKey,
-        });
+        await this.tracingService.startSpan(
+          {
+            name: 'ai.ingestion.index',
+            kind: 'INTERNAL',
+            attributes: {
+              component: IngestionOrchestratorService.name,
+              operation: 'ingestion.index',
+              'ingestion.stage': 'INDEXING',
+              'ingestion.attempt': job.attemptCount,
+            },
+          },
+          () =>
+            this.indexingPort!.indexDocument({
+              tenantId: tId,
+              documentId: job!.documentId,
+              versionId: job!.documentVersionId,
+              versionNumber: version.versionNumber,
+              mimeType: version.mimeType,
+              storageKey: version.storageKey,
+            }),
+        );
       }
 
       // =========================================================================
       // Stage 4: READY
       // =========================================================================
       job = await this.checkCancellationOrRefresh(tId, jobId, job);
-      if (job.status === IngestionStatus.CANCELLED) return job;
-
-      // Final state check: Ensure document was not deleted or archived during vector indexing
-      const docReady = await this.documentRepo.findById(tId, job.documentId);
-      if (!docReady || docReady.isDeleted() || !docReady.isEligibleForRetrieval()) {
-        throw new Error(
-          `Referenced document '${job.documentId}' is no longer eligible for activation (deleted or archived).`,
-        );
+      if (job.status === IngestionStatus.CANCELLED) {
+        this.metricsService.recordIngestionJobEvent('CANCELLED', performance.now() - jobStartPerf);
+        workerSpan?.setOutcome('CANCELLED');
+        return job;
       }
 
-      // Atomically promote this fully indexed version to ACTIVE for retrieval
-      if (docReady.activeVersionId !== version.id) {
-        docReady.activateVersion(version.id);
-        await this.documentRepo.save(docReady);
-      }
+      await this.tracingService.startSpan(
+        {
+          name: 'ai.ingestion.publish',
+          kind: 'INTERNAL',
+          attributes: {
+            component: IngestionOrchestratorService.name,
+            operation: 'ingestion.publish',
+            'ingestion.stage': 'READY',
+            'ingestion.attempt': job!.attemptCount,
+          },
+        },
+        async () => {
+          // Final state check: Ensure document was not deleted or archived during vector indexing
+          const docReady = await this.documentRepo.findById(tId, job!.documentId);
+          if (!docReady || docReady.isDeleted() || !docReady.isEligibleForRetrieval()) {
+            throw new Error(
+              `Referenced document '${job!.documentId}' is no longer eligible for activation (deleted or archived).`,
+            );
+          }
 
-      if (job.status === IngestionStatus.INDEXING) {
-        this.structuredLogger.info({
-          event: 'ai.ingestion.stage_completed',
-          component: IngestionOrchestratorService.name,
-          operation: 'ingestion.index',
-          stage: 'INDEXING',
-          status: 'SUCCESS',
-          attempt: job.attemptCount,
-          durationMs: performance.now() - stageStartPerf,
-        });
-        job.markReady();
-        job = await this.jobRepo.save(job);
-        this.logger.log(`Job '${jobId}' successfully completed: READY.`);
+          // Atomically promote this fully indexed version to ACTIVE for retrieval
+          if (docReady.activeVersionId !== version.id) {
+            docReady.activateVersion(version.id);
+            await this.documentRepo.save(docReady);
+          }
 
-        this.structuredLogger.info({
-          event: 'ai.ingestion.completed',
-          component: IngestionOrchestratorService.name,
-          operation: 'ingestion.job',
-          stage: 'READY',
-          status: 'SUCCESS',
-          attempt: job.attemptCount,
-          durationMs: performance.now() - jobStartPerf,
-        });
+          if (job!.status === IngestionStatus.INDEXING) {
+            const indexingStageDurationMs = performance.now() - stageStartPerf;
+            this.metricsService.recordIngestionStageDuration({
+              stage: 'INDEXING',
+              outcome: 'SUCCESS',
+              durationMs: indexingStageDurationMs,
+            });
+            this.structuredLogger.info({
+              event: 'ai.ingestion.stage_completed',
+              component: IngestionOrchestratorService.name,
+              operation: 'ingestion.index',
+              stage: 'INDEXING',
+              status: 'SUCCESS',
+              attempt: job!.attemptCount,
+              durationMs: indexingStageDurationMs,
+            });
+            job!.markReady();
+            job = await this.jobRepo.save(job!);
+            const totalDurationMs = performance.now() - jobStartPerf;
+            this.logger.log(`Job '${jobId}' successfully completed: READY.`);
 
-        await this.safeRecordWorkerAudit({
-          tenantId: authoritativeTenantId,
-          documentId: job.documentId,
-          eventType: 'DOCUMENT_REPROCESSING_COMPLETED',
-          outcome: 'SUCCESS',
-          reasonCode: 'OK',
-          processingStage: 'READY',
-          attemptNumber: job.attemptCount,
-        });
-      }
+            this.metricsService.recordIngestionJobEvent('READY', totalDurationMs);
+            this.metricsService.recordDocumentIndexed('READY');
+            if (job!.attemptCount > 1) {
+              this.structuredLogger.info({
+                event: 'ai.ingestion.retry_completed',
+                component: 'IngestionOrchestratorService',
+                operation: 'ingestion_worker',
+                stage: 'READY',
+                status: 'SUCCESS',
+                attempt: job!.attemptCount,
+                attemptId,
+                ingestionJobId: job!.id,
+                documentId: job!.documentId,
+                documentVersionId: job!.documentVersionId,
+                durationMs: totalDurationMs,
+              });
+            }
+
+            this.structuredLogger.info({
+              event: 'ai.ingestion.completed',
+              component: IngestionOrchestratorService.name,
+              operation: 'ingestion.job',
+              stage: 'READY',
+              status: 'SUCCESS',
+              attempt: job!.attemptCount,
+              attemptId,
+              ingestionJobId: job!.id,
+              documentId: job!.documentId,
+              documentVersionId: job!.documentVersionId,
+              durationMs: totalDurationMs,
+            });
+            this.jobOriginContext.delete(job!.id);
+
+            workerSpan?.setAttribute('ingestion.stage', 'READY');
+            workerSpan?.setAttribute('ingestion.is_terminal', true);
+            workerSpan?.setOutcome('SUCCESS');
+
+            await this.safeRecordWorkerAudit({
+              tenantId: authoritativeTenantId,
+              documentId: job!.documentId,
+              eventType: 'DOCUMENT_REPROCESSING_COMPLETED',
+              outcome: 'SUCCESS',
+              reasonCode: 'OK',
+              processingStage: 'READY',
+              attemptNumber: job!.attemptCount,
+            });
+          }
+        },
+      );
 
       return job;
     } catch (error: unknown) {
-      return await this.handlePipelineFailure(tId, jobId, job, error, jobStartPerf);
+      return await this.handlePipelineFailure(tId, jobId, job, error, jobStartPerf, workerSpan);
     }
   }
 
@@ -525,6 +771,7 @@ export class IngestionOrchestratorService {
     currentJob: IngestionJob,
     error: unknown,
     jobStartPerf = performance.now(),
+    workerSpan?: AiActiveSpan,
   ): Promise<IngestionJob> {
     const durationMs = performance.now() - jobStartPerf;
     // 1. Check if job was cancelled in the database during processing
@@ -533,6 +780,9 @@ export class IngestionOrchestratorService {
       this.logger.log(
         `Job '${jobId}' was cancelled during step execution. Preserving CANCELLED state.`,
       );
+      workerSpan?.setAttribute('ingestion.is_terminal', true);
+      workerSpan?.setOutcome('CANCELLED');
+      this.metricsService.recordIngestionJobEvent('CANCELLED', durationMs);
       this.structuredLogger.warn({
         event: 'ai.ingestion.failed',
         component: IngestionOrchestratorService.name,
@@ -553,7 +803,8 @@ export class IngestionOrchestratorService {
 
     // 2. Retryable failure handling
     if (classification.isRetryable && currentJob.attemptCount < currentJob.maxAttempts) {
-      const nextRetryAt = IngestionRetryPolicy.computeNextRetryAt(currentJob.attemptCount);
+      const failedAttempt = currentJob.attemptCount;
+      const nextRetryAt = IngestionRetryPolicy.computeNextRetryAt(failedAttempt);
 
       // In our domain model, retry() transitions FAILED -> VALIDATING.
       // We first fail this attempt with transient error, then mark retry with nextRetryAt
@@ -565,6 +816,15 @@ export class IngestionOrchestratorService {
         `Job '${jobId}' transient failure (${classification.code}). Scheduled retry ${saved.attemptCount}/${saved.maxAttempts} for ${nextRetryAt.toISOString()}.`,
       );
       const failureStage = this.resolveFailureStage(currentJob.status, error);
+      const scheduledAttemptId = `${currentJob.id}:attempt:${saved.attemptCount}`;
+      workerSpan?.setAttribute('ingestion.job_id', currentJob.id);
+      workerSpan?.setAttribute('ingestion.document_id', currentJob.documentId);
+      workerSpan?.setAttribute('ingestion.version_id', currentJob.documentVersionId);
+      workerSpan?.setAttribute('ingestion.stage', failureStage);
+      workerSpan?.setAttribute('ingestion.attempt', failedAttempt);
+      workerSpan?.setAttribute('ingestion.attempt_id', `${currentJob.id}:attempt:${failedAttempt}`);
+      workerSpan?.setAttribute('ingestion.is_terminal', false);
+      workerSpan?.recordSafeException(error);
       this.structuredLogger.warn({
         event: 'ai.ingestion.retry_scheduled',
         component: IngestionOrchestratorService.name,
@@ -572,10 +832,22 @@ export class IngestionOrchestratorService {
         stage: failureStage,
         status: 'RETRY_SCHEDULED',
         attempt: saved.attemptCount,
+        attemptId: scheduledAttemptId,
+        ingestionJobId: currentJob.id,
+        documentId: currentJob.documentId,
+        documentVersionId: currentJob.documentVersionId,
         isTerminal: false,
         durationMs,
         errorCategory: classified.errorCategory,
         errorCode: classification.code,
+      });
+      this.metricsService.recordIngestionStageFailure({
+        stage: failureStage,
+        errorCategory: classified.errorCategory,
+      });
+      this.metricsService.recordIngestionRetry({
+        stage: failureStage,
+        errorCategory: classified.errorCategory,
       });
       this.metricsService.recordIngestionFailure({
         stage: failureStage,
@@ -600,6 +872,17 @@ export class IngestionOrchestratorService {
     const failureStage = this.resolveFailureStage(currentJob.status, error);
     currentJob.fail(finalCode, finalMessage);
     const failedJob = await this.jobRepo.save(currentJob);
+    this.metricsService.recordIngestionJobEvent('FAILED', durationMs);
+
+    const terminalAttemptId = `${currentJob.id}:attempt:${currentJob.attemptCount}`;
+    workerSpan?.setAttribute('ingestion.job_id', currentJob.id);
+    workerSpan?.setAttribute('ingestion.document_id', currentJob.documentId);
+    workerSpan?.setAttribute('ingestion.version_id', currentJob.documentVersionId);
+    workerSpan?.setAttribute('ingestion.stage', failureStage);
+    workerSpan?.setAttribute('ingestion.attempt', currentJob.attemptCount);
+    workerSpan?.setAttribute('ingestion.attempt_id', terminalAttemptId);
+    workerSpan?.setAttribute('ingestion.is_terminal', true);
+    workerSpan?.recordSafeException(error);
 
     this.structuredLogger.error({
       event: 'ai.ingestion.failed',
@@ -608,11 +891,37 @@ export class IngestionOrchestratorService {
       stage: failureStage,
       status: 'FAILED',
       attempt: currentJob.attemptCount,
+      attemptId: terminalAttemptId,
+      ingestionJobId: currentJob.id,
+      documentId: currentJob.documentId,
+      documentVersionId: currentJob.documentVersionId,
       isTerminal: true,
       durationMs,
       errorCategory: classified.errorCategory,
       errorCode: finalCode,
     });
+    this.metricsService.recordIngestionStageFailure({
+      stage: failureStage,
+      errorCategory: classified.errorCategory,
+    });
+    if (classification.isRetryable) {
+      this.structuredLogger.warn({
+        event: 'ai.ingestion.retry_exhausted',
+        component: 'IngestionOrchestratorService',
+        operation: 'ingestion_worker',
+        stage: failureStage,
+        status: 'FAILED',
+        attempt: currentJob.attemptCount,
+        attemptId: terminalAttemptId,
+        ingestionJobId: currentJob.id,
+        documentId: currentJob.documentId,
+        documentVersionId: currentJob.documentVersionId,
+        isTerminal: true,
+        errorCategory: classified.errorCategory,
+        errorCode: finalCode,
+      });
+    }
+    this.jobOriginContext.delete(currentJob.id);
     this.metricsService.recordIngestionFailure({
       stage: failureStage,
       errorCategory: classified.errorCategory,

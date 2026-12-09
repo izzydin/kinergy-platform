@@ -34,6 +34,8 @@ import { EmbeddingGenerationPipelineService } from '../embedding-generation-pipe
 import { AiConfiguration } from '../../config/ai.config';
 import { PrismaService } from '../../../platform/persistence/prisma/prisma.service';
 import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -59,6 +61,8 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
   private readonly logger = new Logger(VectorIndexingOrchestratorService.name);
   private readonly eligibilityPolicy = new KnowledgeEligibilityPolicy();
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly tracingService: AiTracingService;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Inject(INDEX_GENERATION_REPOSITORY_PORT)
@@ -80,8 +84,16 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.tracingService = tracingService ?? new AiTracingService();
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   /**
@@ -199,7 +211,47 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
 
       // 7. Re-verify authoritative eligibility before committing vectors, then persist atomically
       await this.assertDocumentEligibleForIndexing(tenantId, documentId, versionId);
-      await this.persistBatchTransactionally(pipelineResult, generation, job, allChunks.length);
+      const vectorPersistStartPerf = performance.now();
+      await this.tracingService.startSpan(
+        {
+          name: 'ai.vector.persist',
+          kind: 'CLIENT',
+          attributes: {
+            component: VectorIndexingOrchestratorService.name,
+            operation: 'indexing.vector_persist',
+            'ingestion.stage': 'INDEXING',
+            'ai.provider': this.config.embeddingProvider,
+            'ai.model': generation.profile.modelName,
+            'ai.context.selected_chunks': pipelineResult.successfulEmbeddings.length,
+          },
+        },
+        async () => {
+          try {
+            await this.persistBatchTransactionally(
+              pipelineResult,
+              generation,
+              job,
+              allChunks.length,
+            );
+            this.metricsService.recordIngestionStageDuration({
+              stage: 'VECTOR_PERSISTENCE',
+              outcome: 'SUCCESS',
+              durationMs: performance.now() - vectorPersistStartPerf,
+            });
+            this.metricsService.recordVectorsPersisted({
+              provider: this.config.embeddingProvider,
+              count: pipelineResult.successfulEmbeddings.length,
+            });
+          } catch (persistErr: unknown) {
+            this.metricsService.recordIngestionStageDuration({
+              stage: 'VECTOR_PERSISTENCE',
+              outcome: 'FAILED',
+              durationMs: performance.now() - vectorPersistStartPerf,
+            });
+            throw persistErr;
+          }
+        },
+      );
 
       const hasFailures = pipelineResult.failedChunks.length > 0;
       this.structuredLogger.emit({

@@ -108,6 +108,16 @@ export const envSchema = z
     AI_OLLAMA_BASE_URL: z.string().default('http://127.0.0.1:11434'),
     AI_OLLAMA_REQUEST_TIMEOUT_MS: z.coerce.number().positive().default(30000),
     AI_OLLAMA_HEALTH_TIMEOUT_MS: z.coerce.number().positive().default(3000),
+    AI_HEALTH_CACHE_TTL_MS: z.coerce.number().min(0).default(0),
+    AI_HEALTH_POLL_INTERVAL_MS: z.coerce.number().min(0).default(0),
+    AI_RESOURCE_TELEMETRY_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    AI_GPU_TELEMETRY_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     AI_CHAT_MODEL: z.string().default('qwen3:4b'),
     AI_CHAT_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.2),
     AI_CHAT_MAX_OUTPUT_TOKENS: z.coerce.number().positive().max(32768).default(512),

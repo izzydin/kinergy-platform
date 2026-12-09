@@ -206,10 +206,14 @@ describe('Ingestion and Document Processing Structured Logging (AI-11.1.08)', ()
           }),
       );
 
-      // Upload returns immediately with ai.ingestion.accepted
-      expect(entries.map((e) => e.event.event)).toEqual(['ai.ingestion.accepted']);
-      expect(entries[0]!.event.correlationId).toBe('corr-upload-ingest-1');
-      expect(entries[0]!.event.service).toBe('kinergy-api');
+      // Upload returns immediately with ai.upload.accepted and ai.ingestion.accepted
+      expect(entries.map((e) => e.event.event)).toEqual([
+        'ai.upload.accepted',
+        'ai.ingestion.accepted',
+      ]);
+      const acceptedEntry = entries.find((e) => e.event.event === 'ai.ingestion.accepted');
+      expect(acceptedEntry?.event.correlationId).toBe('corr-upload-ingest-1');
+      expect(acceptedEntry?.event.service).toBe('kinergy-api');
 
       // Allow setImmediate background job to finish
       await new Promise((resolve) => setImmediate(resolve));
@@ -217,6 +221,7 @@ describe('Ingestion and Document Processing Structured Logging (AI-11.1.08)', ()
 
       const eventNames = entries.map((e) => e.event.event);
       expect(eventNames).toEqual([
+        'ai.upload.accepted',
         'ai.ingestion.accepted',
         'ai.ingestion.started',
         'ai.ingestion.stage_completed',

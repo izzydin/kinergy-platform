@@ -11,6 +11,7 @@ import '../../modules/sales/routes/sales.router';
 import '../../modules/scheduling/routes/scheduling.router';
 import '../../modules/scheduling/routes/rooms.router';
 import '../../modules/intelligence/routes/intelligence.router';
+import '../../modules/intelligence/operations/routes/ai-operations.router';
 
 import { AuthLayout, DashboardLayout } from '../layouts';
 import { useAuth } from '../providers/auth-provider';

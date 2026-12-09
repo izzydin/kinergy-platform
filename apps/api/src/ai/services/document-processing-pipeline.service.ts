@@ -1,6 +1,8 @@
 import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { classifyAiException } from '../observability/ai-exception-classifier';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../observability/ai-metrics.service';
+import { AI_TRACING_SERVICE, AiTracingService } from '../observability/ai-tracing.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -72,6 +74,8 @@ export class PipelineCancelledException extends Error {
 export class DocumentProcessingPipelineService {
   private readonly logger = new Logger(DocumentProcessingPipelineService.name);
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly tracingService: AiTracingService;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Inject(DOCUMENT_PARSER_TOKEN)
@@ -87,8 +91,16 @@ export class DocumentProcessingPipelineService {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.tracingService = tracingService ?? new AiTracingService();
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   /**
@@ -123,37 +135,102 @@ export class DocumentProcessingPipelineService {
       }
 
       // Step 1: Format Mapping & Compatibility Check
-      const format = this.resolveFormat(mimeType);
-      const compatibility = await this.parser.validateCompatibility(buffer, format);
-      if (!compatibility.isCompatible) {
-        throw new InvalidFormatExtractionException(
-          compatibility.rejectionReason ?? `MIME type '${mimeType}' is incompatible with parser.`,
-        );
-      }
+      const format = await this.tracingService.startSpan(
+        {
+          name: 'ai.document.validate',
+          kind: 'INTERNAL',
+          attributes: {
+            component: DocumentProcessingPipelineService.name,
+            operation: 'document.validate',
+            'ingestion.stage': 'VALIDATION',
+          },
+        },
+        async (span) => {
+          const resolvedFormat = this.resolveFormat(mimeType);
+          span.setAttribute('document.format', resolvedFormat);
+          const compatibility = await this.parser.validateCompatibility(buffer, resolvedFormat);
+          if (!compatibility.isCompatible) {
+            throw new InvalidFormatExtractionException(
+              compatibility.rejectionReason ??
+                `MIME type '${mimeType}' is incompatible with parser.`,
+            );
+          }
+          return resolvedFormat;
+        },
+      );
 
       await this.assertNotCancelled(options.isCancelled);
 
       // Step 2: Structured Document Extraction
       currentStage = 'PARSING';
-      const extractedDoc = await this.parser.parse({
-        tenantId,
-        documentId,
-        documentVersionId: versionId,
-        buffer,
-        format,
-      });
+      const parseStartPerf = performance.now();
+      const extractedDoc = await this.tracingService.startSpan(
+        {
+          name: 'ai.document.parse',
+          kind: 'INTERNAL',
+          attributes: {
+            component: DocumentProcessingPipelineService.name,
+            operation: 'document.parse',
+            'ingestion.stage': 'PARSING',
+            'document.format': format,
+          },
+        },
+        async () => {
+          try {
+            const parsed = await this.parser.parse({
+              tenantId,
+              documentId,
+              documentVersionId: versionId,
+              buffer,
+              format,
+            });
 
-      if (!extractedDoc || extractedDoc.blocks.length === 0) {
-        throw new EmptyExtractedDocumentException(documentId, versionId, {
-          reason: 'Parser yielded zero structural blocks from document source.',
-        });
-      }
+            if (!parsed || parsed.blocks.length === 0) {
+              this.metricsService.recordIngestionStageDuration({
+                stage: 'PARSING',
+                outcome: 'EMPTY',
+                durationMs: performance.now() - parseStartPerf,
+              });
+              throw new EmptyExtractedDocumentException(documentId, versionId, {
+                reason: 'Parser yielded zero structural blocks from document source.',
+              });
+            }
+            this.metricsService.recordIngestionStageDuration({
+              stage: 'PARSING',
+              outcome: 'SUCCESS',
+              durationMs: performance.now() - parseStartPerf,
+            });
+            return parsed;
+          } catch (parseErr: unknown) {
+            if (!(parseErr instanceof EmptyExtractedDocumentException)) {
+              this.metricsService.recordIngestionStageDuration({
+                stage: 'PARSING',
+                outcome: 'FAILED',
+                durationMs: performance.now() - parseStartPerf,
+              });
+            }
+            throw parseErr;
+          }
+        },
+      );
 
       await this.assertNotCancelled(options.isCancelled);
 
       // Step 3: Normalization & Language Detection
       currentStage = 'NORMALIZATION';
-      const normalizedDoc = await this.normalizer.normalize(extractedDoc);
+      const normalizedDoc = await this.tracingService.startSpan(
+        {
+          name: 'ai.document.normalize',
+          kind: 'INTERNAL',
+          attributes: {
+            component: DocumentProcessingPipelineService.name,
+            operation: 'document.normalize',
+            'ingestion.stage': 'NORMALIZATION',
+            'document.format': format,
+          },
+        },
+        () => this.normalizer.normalize(extractedDoc),
+      );
 
       await this.assertNotCancelled(options.isCancelled);
 
@@ -168,23 +245,62 @@ export class DocumentProcessingPipelineService {
 
       // Step 4: Tokenization & Structure-Aware Chunking
       currentStage = 'CHUNKING';
+      const chunkStartPerf = performance.now();
       const chunkingConfig = options.config ?? ChunkingConfig.default();
-      const chunks = this.chunker.chunk(normalizedDoc, chunkingConfig);
+      const chunks = await this.tracingService.startSpan(
+        {
+          name: 'ai.document.chunk',
+          kind: 'INTERNAL',
+          attributes: {
+            component: DocumentProcessingPipelineService.name,
+            operation: 'document.chunk',
+            'ingestion.stage': 'CHUNKING',
+            'document.format': format,
+          },
+        },
+        async (span) => {
+          try {
+            const produced = this.chunker.chunk(normalizedDoc, chunkingConfig);
 
-      if (chunks.length === 0) {
-        throw new EmptyExtractedDocumentException(documentId, versionId, {
-          reason: 'Chunking engine produced zero chunks from normalized document.',
-        });
-      }
+            if (produced.length === 0) {
+              this.metricsService.recordIngestionStageDuration({
+                stage: 'CHUNKING',
+                outcome: 'EMPTY',
+                durationMs: performance.now() - chunkStartPerf,
+              });
+              throw new EmptyExtractedDocumentException(documentId, versionId, {
+                reason: 'Chunking engine produced zero chunks from normalized document.',
+              });
+            }
 
-      // Security invariant: Validate chunk provenance matches authoritative document and version IDs
-      for (const chunk of chunks) {
-        if (chunk.documentId !== documentId || chunk.documentVersionId !== versionId) {
-          throw new Error(
-            `Chunk provenance violation detected: chunk documentId '${chunk.documentId}' does not match authoritative documentId '${documentId}'.`,
-          );
-        }
-      }
+            // Security invariant: Validate chunk provenance matches authoritative document and version IDs
+            for (const chunk of produced) {
+              if (chunk.documentId !== documentId || chunk.documentVersionId !== versionId) {
+                throw new Error(
+                  `Chunk provenance violation detected: chunk documentId '${chunk.documentId}' does not match authoritative documentId '${documentId}'.`,
+                );
+              }
+            }
+
+            span.setAttribute('ai.context.selected_chunks', produced.length);
+            this.metricsService.recordIngestionStageDuration({
+              stage: 'CHUNKING',
+              outcome: 'SUCCESS',
+              durationMs: performance.now() - chunkStartPerf,
+            });
+            return produced;
+          } catch (chunkErr: unknown) {
+            if (!(chunkErr instanceof EmptyExtractedDocumentException)) {
+              this.metricsService.recordIngestionStageDuration({
+                stage: 'CHUNKING',
+                outcome: 'FAILED',
+                durationMs: performance.now() - chunkStartPerf,
+              });
+            }
+            throw chunkErr;
+          }
+        },
+      );
 
       await this.assertNotCancelled(options.isCancelled);
 
@@ -200,7 +316,38 @@ export class DocumentProcessingPipelineService {
 
       // Step 6: Atomic Persistence to Relational Database
       currentStage = 'PERSISTENCE';
-      await this.chunkRepo.saveChunks(tenantId, documentId, versionId, chunks);
+      const persistStartPerf = performance.now();
+      await this.tracingService.startSpan(
+        {
+          name: 'ai.document.persist',
+          kind: 'INTERNAL',
+          attributes: {
+            component: DocumentProcessingPipelineService.name,
+            operation: 'document.persist',
+            'ingestion.stage': 'PERSISTENCE',
+            'document.format': format,
+            'ai.context.selected_chunks': chunks.length,
+          },
+        },
+        async () => {
+          try {
+            await this.chunkRepo.saveChunks(tenantId, documentId, versionId, chunks);
+            this.metricsService.recordIngestionStageDuration({
+              stage: 'PERSISTENCE',
+              outcome: 'SUCCESS',
+              durationMs: performance.now() - persistStartPerf,
+            });
+            this.metricsService.recordChunksPersisted({ format, count: chunks.length });
+          } catch (persistErr: unknown) {
+            this.metricsService.recordIngestionStageDuration({
+              stage: 'PERSISTENCE',
+              outcome: 'FAILED',
+              durationMs: performance.now() - persistStartPerf,
+            });
+            throw persistErr;
+          }
+        },
+      );
 
       // Step 7: Archival Summary to Object Storage (asynchronous offline provenance)
       currentStage = 'ARCHIVING';

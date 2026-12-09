@@ -2,10 +2,14 @@ import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
 import { CorrelationContext } from '../../../platform/audit/correlation-context';
 import {
   AI_METRICS_SERVICE,
+  AI_TRACING_SERVICE,
+  AiActiveSpan,
   AiMetricsService,
+  AiTracingService,
   classifyAiException,
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
+  TraceContext,
 } from '../../observability';
 import {
   IAiTurnDispatcherPort,
@@ -44,6 +48,7 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
 
   private readonly structuredLogger: StructuredAiLoggerService;
   private readonly metricsService: AiMetricsService;
+  private readonly tracingService?: AiTracingService;
 
   constructor(
     @Inject(AI_CONVERSATION_TURN_REPOSITORY_PORT)
@@ -55,9 +60,13 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.metricsService = metricsService ?? new AiMetricsService();
+    this.tracingService = tracingService;
   }
 
   public async dispatchTurn(command: TurnDispatchCommand): Promise<TurnDispatchResult> {
@@ -128,6 +137,7 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
     });
 
     const activeCtx = CorrelationContext.current();
+    const activeTrace = TraceContext.current();
     const resolvedCorrelationId = command.correlationId ?? activeCtx?.correlationId;
     const resolvedRequestId = command.requestId ?? activeCtx?.requestId ?? resolvedCorrelationId;
 
@@ -144,7 +154,7 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
     setImmediate(async () => {
       const startTime = performance.now();
       let terminalEmitted = false;
-      const runTurn = async (): Promise<void> => {
+      const runTurn = async (workerSpan?: AiActiveSpan): Promise<void> => {
         this.structuredLogger.info({
           event: 'ai.request.started',
           component: 'AiTurnDispatcherService',
@@ -183,6 +193,7 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
                 status: 'CANCELLED',
                 durationMs,
               });
+              workerSpan?.setOutcome('CANCELLED');
             } else {
               this.structuredLogger.info({
                 event: 'ai.request.completed',
@@ -247,6 +258,7 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
                 errorCode: obsClassified.errorCode,
                 durationMs,
               });
+              workerSpan?.recordSafeException(err);
             }
           }
         } finally {
@@ -255,8 +267,32 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
         }
       };
 
-      const executeScopedTurn = (): Promise<void> =>
-        this.metricsService.runInRequestMetricsScope(runTurn);
+      const executeScopedTurn = (): Promise<void> => {
+        if (this.tracingService?.isEnabled()) {
+          return this.tracingService.startSpan(
+            {
+              name: 'ai.turn.worker',
+              kind: 'INTERNAL',
+              parentContext: null,
+              links: activeTrace
+                ? [
+                    {
+                      traceId: activeTrace.traceId,
+                      spanId: activeTrace.spanId,
+                      ...(resolvedCorrelationId ? { correlationId: resolvedCorrelationId } : {}),
+                    },
+                  ]
+                : [],
+              attributes: {
+                component: 'AiTurnDispatcherService',
+                operation: 'conversation.turn.execute',
+              },
+            },
+            (span) => this.metricsService.runInRequestMetricsScope(() => runTurn(span)),
+          );
+        }
+        return this.metricsService.runInRequestMetricsScope(() => runTurn());
+      };
 
       if (resolvedCorrelationId) {
         await CorrelationContext.run(

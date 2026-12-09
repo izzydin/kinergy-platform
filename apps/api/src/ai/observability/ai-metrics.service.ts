@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { IngestionBacklogSummary } from '@kinergy-platform/core';
 import { AiMetricsRegistry, AiMetricSnapshot } from './ai-metrics-registry';
 import {
   AI_METRIC_DEFINITIONS,
@@ -7,6 +8,13 @@ import {
   AiMetricLabels,
   AiMetricName,
 } from './ai-metrics.types';
+import {
+  DatabaseInfrastructureSnapshot,
+  DockerInfrastructureSnapshot,
+  OllamaProcessSnapshot,
+  ResourceHealthSnapshot,
+} from './resource-health.types';
+import { ResourcePressureAssessment } from './resource-pressure.types';
 
 export const AI_METRICS_SERVICE = Symbol('AiMetricsService');
 export const AI_METRICS_EXPORTER = Symbol('AiMetricsExporter');
@@ -371,6 +379,147 @@ export class AiMetricsService {
     });
   }
 
+  public recordIngestionJobEvent(
+    outcome: 'ACCEPTED' | 'READY' | 'FAILED' | 'CANCELLED',
+    durationMs?: number,
+  ): void {
+    this.safeExecute(() => {
+      const labels = { outcome };
+      this.registry.increment(AI_METRIC_NAMES.INGESTION_JOBS_TOTAL, labels);
+      this.notifyExporter(AI_METRIC_NAMES.INGESTION_JOBS_TOTAL, 1, labels);
+
+      if (durationMs !== undefined && outcome !== 'ACCEPTED') {
+        this.registry.observe(AI_METRIC_NAMES.INGESTION_DURATION_MS, durationMs, labels);
+        this.notifyExporter(AI_METRIC_NAMES.INGESTION_DURATION_MS, durationMs, labels);
+      }
+    });
+  }
+
+  public recordIngestionQueueWait(
+    dispatchMode: 'IMMEDIATE' | 'RECOVERY_POLL',
+    waitMs: number,
+  ): void {
+    this.safeExecute(() => {
+      const labels = { dispatch_mode: dispatchMode };
+      this.registry.observe(AI_METRIC_NAMES.INGESTION_QUEUE_WAIT_DURATION_MS, waitMs, labels);
+      this.notifyExporter(AI_METRIC_NAMES.INGESTION_QUEUE_WAIT_DURATION_MS, waitMs, labels);
+    });
+  }
+
+  public recordDocumentIndexed(outcome: 'READY'): void {
+    this.safeExecute(() => {
+      const labels = { outcome };
+      this.registry.increment(AI_METRIC_NAMES.DOCUMENTS_INDEXED_TOTAL, labels);
+      this.notifyExporter(AI_METRIC_NAMES.DOCUMENTS_INDEXED_TOTAL, 1, labels);
+    });
+  }
+
+  public recordIngestionStageDuration(params: {
+    stage: string;
+    outcome: 'SUCCESS' | 'FAILED' | 'EMPTY' | 'CANCELLED';
+    durationMs: number;
+  }): void {
+    this.safeExecute(() => {
+      const labels = { stage: params.stage, outcome: params.outcome };
+      this.registry.observe(AI_METRIC_NAMES.INGESTION_STAGE_DURATION_MS, params.durationMs, labels);
+      this.notifyExporter(AI_METRIC_NAMES.INGESTION_STAGE_DURATION_MS, params.durationMs, labels);
+    });
+  }
+
+  public recordChunksPersisted(params: { format: string; count: number }): void {
+    if (params.count <= 0) return;
+    this.safeExecute(() => {
+      const labels = { format: params.format };
+      this.registry.increment(AI_METRIC_NAMES.CHUNKS_CREATED_TOTAL, labels, params.count);
+      this.notifyExporter(AI_METRIC_NAMES.CHUNKS_CREATED_TOTAL, params.count, labels);
+    });
+  }
+
+  public recordEmbeddingFailure(params: { provider: string; errorCategory: string }): void {
+    this.safeExecute(() => {
+      const labels = { provider: params.provider, error_category: params.errorCategory };
+      this.registry.increment(AI_METRIC_NAMES.EMBEDDING_FAILURES, labels);
+      this.notifyExporter(AI_METRIC_NAMES.EMBEDDING_FAILURES, 1, labels);
+    });
+  }
+
+  public recordVectorsPersisted(params: { provider: string; count: number }): void {
+    if (params.count <= 0) return;
+    this.safeExecute(() => {
+      const labels = { provider: params.provider };
+      this.registry.increment(AI_METRIC_NAMES.VECTORS_PERSISTED_TOTAL, labels, params.count);
+      this.notifyExporter(AI_METRIC_NAMES.VECTORS_PERSISTED_TOTAL, params.count, labels);
+    });
+  }
+
+  public recordIngestionRetry(params: { stage: string; errorCategory: string }): void {
+    this.safeExecute(() => {
+      const labels = { stage: params.stage, error_category: params.errorCategory };
+      this.registry.increment(AI_METRIC_NAMES.INGESTION_RETRIES_TOTAL, labels);
+      this.notifyExporter(AI_METRIC_NAMES.INGESTION_RETRIES_TOTAL, 1, labels);
+    });
+  }
+
+  public recordIngestionStageFailure(params: { stage: string; errorCategory: string }): void {
+    this.safeExecute(() => {
+      const labels = { stage: params.stage, error_category: params.errorCategory };
+      this.registry.increment(AI_METRIC_NAMES.INGESTION_STAGE_FAILURES_TOTAL, labels);
+      this.notifyExporter(AI_METRIC_NAMES.INGESTION_STAGE_FAILURES_TOTAL, 1, labels);
+    });
+  }
+
+  /**
+   * Reconciles point-in-time queue depth, job state gauges, oldest pending age,
+   * and trailing-window completion count from authoritative backend state.
+   */
+  public recordIngestionBacklog(summary: IngestionBacklogSummary): void {
+    this.safeExecute(() => {
+      this.registry.setGauge(AI_METRIC_NAMES.INGESTION_QUEUE_DEPTH, summary.pendingUploaded, {
+        status: 'UPLOADED',
+      });
+      this.notifyExporter(AI_METRIC_NAMES.INGESTION_QUEUE_DEPTH, summary.pendingUploaded, {
+        status: 'UPLOADED',
+      });
+
+      this.registry.setGauge(AI_METRIC_NAMES.INGESTION_QUEUE_DEPTH, summary.retryPending, {
+        status: 'RETRY_PENDING',
+      });
+      this.notifyExporter(AI_METRIC_NAMES.INGESTION_QUEUE_DEPTH, summary.retryPending, {
+        status: 'RETRY_PENDING',
+      });
+
+      this.registry.setGauge(
+        AI_METRIC_NAMES.INGESTION_OLDEST_PENDING_AGE_MS,
+        Math.max(0, summary.oldestPendingAgeMs),
+      );
+      this.notifyExporter(
+        AI_METRIC_NAMES.INGESTION_OLDEST_PENDING_AGE_MS,
+        Math.max(0, summary.oldestPendingAgeMs),
+        {},
+      );
+
+      const states: Array<[string, number]> = [
+        ['PENDING', summary.pendingUploaded],
+        ['RETRY_PENDING', summary.retryPending],
+        ['RUNNING', summary.running],
+        ['COMPLETED', summary.completed],
+        ['FAILED', summary.terminalFailed],
+        ['CANCELLED', summary.cancelled],
+      ];
+      for (const [state, count] of states) {
+        this.registry.setGauge(AI_METRIC_NAMES.INGESTION_JOBS_STATE, count, { state });
+        this.notifyExporter(AI_METRIC_NAMES.INGESTION_JOBS_STATE, count, { state });
+      }
+
+      this.registry.setGauge(AI_METRIC_NAMES.INGESTION_COMPLETED_WINDOW, summary.completedInWindow);
+      this.notifyExporter(
+        AI_METRIC_NAMES.INGESTION_COMPLETED_WINDOW,
+        summary.completedInWindow,
+        {},
+      );
+    });
+  }
+
   public setProviderAvailability(labels: {
     provider: string;
     model?: string;
@@ -386,6 +535,250 @@ export class AiMetricsService {
       };
       this.registry.setGauge(AI_METRIC_NAMES.PROVIDER_AVAILABILITY, value, metricLabels);
       this.notifyExporter(AI_METRIC_NAMES.PROVIDER_AVAILABILITY, value, metricLabels);
+    });
+  }
+
+  public recordProviderHealthCheck(params: {
+    provider: string;
+    status: string;
+    durationMs: number;
+  }): void {
+    this.safeExecute(() => {
+      const metricLabels = {
+        provider: params.provider,
+        status: params.status,
+      };
+      this.registry.observe(
+        AI_METRIC_NAMES.PROVIDER_HEALTH_CHECK_DURATION_MS,
+        params.durationMs,
+        metricLabels,
+      );
+      this.notifyExporter(
+        AI_METRIC_NAMES.PROVIDER_HEALTH_CHECK_DURATION_MS,
+        params.durationMs,
+        metricLabels,
+      );
+    });
+  }
+
+  public recordProviderError(params: {
+    provider: string;
+    role: string;
+    operation: string;
+    errorCategory: string;
+  }): void {
+    this.safeExecute(() => {
+      const metricLabels = {
+        provider: params.provider,
+        role: params.role,
+        operation: params.operation,
+        error_category: params.errorCategory,
+      };
+      this.registry.increment(AI_METRIC_NAMES.PROVIDER_ERRORS_TOTAL, metricLabels);
+      this.notifyExporter(AI_METRIC_NAMES.PROVIDER_ERRORS_TOTAL, 1, metricLabels);
+    });
+  }
+
+  public recordProviderTimeout(params: {
+    provider: string;
+    role: string;
+    operation: string;
+  }): void {
+    this.safeExecute(() => {
+      const metricLabels = {
+        provider: params.provider,
+        role: params.role,
+        operation: params.operation,
+      };
+      this.registry.increment(AI_METRIC_NAMES.PROVIDER_TIMEOUTS_TOTAL, metricLabels);
+      this.notifyExporter(AI_METRIC_NAMES.PROVIDER_TIMEOUTS_TOTAL, 1, metricLabels);
+    });
+  }
+
+  public recordResourceTelemetry(snapshot: ResourceHealthSnapshot): void {
+    this.safeExecute(() => {
+      if (snapshot.system) {
+        const scope = snapshot.system.scope;
+        const usedBytes =
+          scope === 'CONTAINER' && snapshot.system.containerMemoryUsedBytes !== null
+            ? snapshot.system.containerMemoryUsedBytes
+            : snapshot.system.hostMemoryUsedBytes;
+        if (usedBytes !== null) {
+          const labels = { scope };
+          this.registry.setGauge(
+            AI_METRIC_NAMES.RESOURCE_SYSTEM_MEMORY_USED_BYTES,
+            usedBytes,
+            labels,
+          );
+          this.notifyExporter(AI_METRIC_NAMES.RESOURCE_SYSTEM_MEMORY_USED_BYTES, usedBytes, labels);
+        }
+        if (snapshot.system.hostMemoryAvailableBytes !== null) {
+          const labels = { scope };
+          this.registry.setGauge(
+            AI_METRIC_NAMES.RESOURCE_SYSTEM_MEMORY_AVAILABLE_BYTES,
+            snapshot.system.hostMemoryAvailableBytes,
+            labels,
+          );
+          this.notifyExporter(
+            AI_METRIC_NAMES.RESOURCE_SYSTEM_MEMORY_AVAILABLE_BYTES,
+            snapshot.system.hostMemoryAvailableBytes,
+            labels,
+          );
+        }
+      }
+
+      if (snapshot.cpu?.status === 'AVAILABLE' && snapshot.cpu.utilizationPercent !== null) {
+        const labels = { scope: snapshot.cpu.scope };
+        this.registry.setGauge(
+          AI_METRIC_NAMES.RESOURCE_CPU_UTILIZATION_PERCENT,
+          snapshot.cpu.utilizationPercent,
+          labels,
+        );
+        this.notifyExporter(
+          AI_METRIC_NAMES.RESOURCE_CPU_UTILIZATION_PERCENT,
+          snapshot.cpu.utilizationPercent,
+          labels,
+        );
+      }
+
+      if (snapshot.disks) {
+        for (const disk of snapshot.disks) {
+          if (disk.status !== 'AVAILABLE') continue;
+          const labels = { mount_scope: disk.mountScope };
+          if (disk.usedBytes !== null) {
+            this.registry.setGauge(
+              AI_METRIC_NAMES.RESOURCE_DISK_USED_BYTES,
+              disk.usedBytes,
+              labels,
+            );
+            this.notifyExporter(AI_METRIC_NAMES.RESOURCE_DISK_USED_BYTES, disk.usedBytes, labels);
+          }
+          if (disk.availableBytes !== null) {
+            this.registry.setGauge(
+              AI_METRIC_NAMES.RESOURCE_DISK_AVAILABLE_BYTES,
+              disk.availableBytes,
+              labels,
+            );
+            this.notifyExporter(
+              AI_METRIC_NAMES.RESOURCE_DISK_AVAILABLE_BYTES,
+              disk.availableBytes,
+              labels,
+            );
+          }
+          if (disk.utilizationPercent !== null) {
+            this.registry.setGauge(
+              AI_METRIC_NAMES.RESOURCE_DISK_UTILIZATION_PERCENT,
+              disk.utilizationPercent,
+              labels,
+            );
+            this.notifyExporter(
+              AI_METRIC_NAMES.RESOURCE_DISK_UTILIZATION_PERCENT,
+              disk.utilizationPercent,
+              labels,
+            );
+          }
+        }
+      }
+
+      if (snapshot.gpuStatus === 'AVAILABLE') {
+        for (const gpu of snapshot.gpus) {
+          const device = gpu.deviceName;
+          if (gpu.utilizationPercent !== null) {
+            this.registry.setGauge(
+              AI_METRIC_NAMES.RESOURCE_GPU_UTILIZATION,
+              gpu.utilizationPercent,
+              {
+                device,
+              },
+            );
+            this.notifyExporter(AI_METRIC_NAMES.RESOURCE_GPU_UTILIZATION, gpu.utilizationPercent, {
+              device,
+            });
+          }
+          if (gpu.memoryUsedBytes !== null) {
+            this.registry.setGauge(
+              AI_METRIC_NAMES.RESOURCE_GPU_MEMORY_USED_BYTES,
+              gpu.memoryUsedBytes,
+              { device },
+            );
+            this.notifyExporter(
+              AI_METRIC_NAMES.RESOURCE_GPU_MEMORY_USED_BYTES,
+              gpu.memoryUsedBytes,
+              { device },
+            );
+          }
+          if (gpu.memoryTotalBytes !== null) {
+            this.registry.setGauge(
+              AI_METRIC_NAMES.RESOURCE_GPU_MEMORY_TOTAL_BYTES,
+              gpu.memoryTotalBytes,
+              { device },
+            );
+            this.notifyExporter(
+              AI_METRIC_NAMES.RESOURCE_GPU_MEMORY_TOTAL_BYTES,
+              gpu.memoryTotalBytes,
+              { device },
+            );
+          }
+          if (gpu.memoryFreeBytes !== undefined && gpu.memoryFreeBytes !== null) {
+            this.registry.setGauge(
+              AI_METRIC_NAMES.RESOURCE_GPU_MEMORY_FREE_BYTES,
+              gpu.memoryFreeBytes,
+              { device },
+            );
+            this.notifyExporter(
+              AI_METRIC_NAMES.RESOURCE_GPU_MEMORY_FREE_BYTES,
+              gpu.memoryFreeBytes,
+              { device },
+            );
+          }
+          if (gpu.temperatureCelsius !== undefined && gpu.temperatureCelsius !== null) {
+            this.registry.setGauge(
+              AI_METRIC_NAMES.RESOURCE_GPU_TEMPERATURE_CELSIUS,
+              gpu.temperatureCelsius,
+              { device },
+            );
+            this.notifyExporter(
+              AI_METRIC_NAMES.RESOURCE_GPU_TEMPERATURE_CELSIUS,
+              gpu.temperatureCelsius,
+              { device },
+            );
+          }
+        }
+      }
+    });
+  }
+
+  public recordOllamaProcessTelemetry(snapshot: OllamaProcessSnapshot): void {
+    this.safeExecute(() => {
+      if (snapshot.status === 'RUNNING' || snapshot.status === 'STOPPED') {
+        const available = snapshot.status === 'RUNNING' ? 1 : 0;
+        this.registry.setGauge(AI_METRIC_NAMES.OLLAMA_PROCESS_AVAILABLE, available);
+        this.notifyExporter(AI_METRIC_NAMES.OLLAMA_PROCESS_AVAILABLE, available, {});
+      }
+      if (snapshot.status === 'RUNNING' && snapshot.memoryBytes !== null) {
+        this.registry.setGauge(AI_METRIC_NAMES.OLLAMA_PROCESS_MEMORY_BYTES, snapshot.memoryBytes);
+        this.notifyExporter(AI_METRIC_NAMES.OLLAMA_PROCESS_MEMORY_BYTES, snapshot.memoryBytes, {});
+      }
+    });
+  }
+
+  public recordInferenceResourcePressure(params: {
+    pressureType: 'GPU_MEMORY' | 'SYSTEM_MEMORY';
+    active: boolean;
+  }): void {
+    this.safeExecute(() => {
+      const value = params.active ? 1 : 0;
+      const labels = { pressure_type: params.pressureType };
+      this.registry.setGauge(AI_METRIC_NAMES.INFERENCE_RESOURCE_PRESSURE, value, labels);
+      this.notifyExporter(AI_METRIC_NAMES.INFERENCE_RESOURCE_PRESSURE, value, labels);
+    });
+  }
+
+  public recordInferenceResourceFailure(params: { role: string; errorCategory: string }): void {
+    this.safeExecute(() => {
+      const labels = { role: params.role, error_category: params.errorCategory };
+      this.registry.increment(AI_METRIC_NAMES.INFERENCE_RESOURCE_FAILURES_TOTAL, labels);
+      this.notifyExporter(AI_METRIC_NAMES.INFERENCE_RESOURCE_FAILURES_TOTAL, 1, labels);
     });
   }
 
@@ -427,6 +820,89 @@ export class AiMetricsService {
       if (params.omittedChunkCount !== undefined) {
         this.registry.observe(AI_METRIC_NAMES.CONTEXT_OMITTED_CHUNKS, params.omittedChunkCount, {
           status: params.status,
+        });
+      }
+    });
+  }
+
+  public recordDatabaseInfrastructureHealth(snapshot: DatabaseInfrastructureSnapshot): void {
+    this.safeExecute(() => {
+      const pg = snapshot.postgres;
+      this.registry.setGauge(AI_METRIC_NAMES.DB_CONNECTIVITY, pg.reachable ? 1 : 0, {
+        component: 'postgres',
+      });
+
+      if (pg.latencyMs !== null) {
+        this.registry.observe(AI_METRIC_NAMES.DB_QUERY_DURATION_MS, pg.latencyMs, {
+          probe: 'ping',
+          status: pg.reachable ? 'SUCCESS' : 'FAILED',
+        });
+      }
+
+      if (pg.activeConnections !== null) {
+        this.registry.setGauge(AI_METRIC_NAMES.DB_CONNECTIONS_ACTIVE, pg.activeConnections, {
+          state: 'active',
+        });
+      }
+      if (pg.idleConnections !== null) {
+        this.registry.setGauge(AI_METRIC_NAMES.DB_CONNECTIONS_ACTIVE, pg.idleConnections, {
+          state: 'idle',
+        });
+      }
+      if (pg.databaseSizeBytes !== null) {
+        this.registry.setGauge(AI_METRIC_NAMES.DB_SIZE_BYTES, pg.databaseSizeBytes, {});
+      }
+
+      const vec = snapshot.pgvector;
+      if (vec.status !== 'UNSUPPORTED' && vec.status !== 'UNKNOWN') {
+        this.registry.setGauge(
+          AI_METRIC_NAMES.PGVECTOR_AVAILABLE,
+          vec.status === 'AVAILABLE' ? 1 : 0,
+          {},
+        );
+      }
+      if (vec.vectorQueryLatencyMs !== null) {
+        this.registry.observe(AI_METRIC_NAMES.DB_QUERY_DURATION_MS, vec.vectorQueryLatencyMs, {
+          probe: 'pgvector',
+          status: vec.vectorQueryHealthy ? 'SUCCESS' : 'FAILED',
+        });
+      }
+    });
+  }
+
+  public recordDockerInfrastructureHealth(snapshot: DockerInfrastructureSnapshot): void {
+    this.safeExecute(() => {
+      if (snapshot.status !== 'AVAILABLE') {
+        return;
+      }
+      for (const svc of snapshot.services) {
+        const isHealthy =
+          svc.runningState === 'RUNNING' &&
+          (svc.healthState === 'HEALTHY' || svc.healthState === 'NONE');
+        this.registry.setGauge(AI_METRIC_NAMES.DOCKER_SERVICE_HEALTHY, isHealthy ? 1 : 0, {
+          service: svc.service,
+        });
+      }
+    });
+  }
+
+  public recordResourcePressureAssessment(assessment: ResourcePressureAssessment): void {
+    this.safeExecute(() => {
+      const levelMap: Record<string, number> = {
+        UNKNOWN: -1,
+        NORMAL: 0,
+        ELEVATED: 1,
+        CRITICAL: 2,
+      };
+      for (const dim of Object.values(assessment.dimensions)) {
+        this.registry.setGauge(AI_METRIC_NAMES.RESOURCE_PRESSURE_LEVEL, levelMap[dim.level] ?? -1, {
+          dimension: dim.dimension,
+        });
+      }
+      for (const finding of assessment.bottlenecks) {
+        this.registry.setGauge(AI_METRIC_NAMES.BOTTLENECK_FINDINGS, 1, {
+          category: finding.category,
+          confidence: finding.confidence,
         });
       }
     });

@@ -6,6 +6,7 @@ import {
   UseGuards,
   UseFilters,
   Inject,
+  Optional,
   ForbiddenException,
   NotFoundException,
   UnauthorizedException,
@@ -21,6 +22,11 @@ import {
   AuthenticatedUserPayload,
 } from '../../platform/identity/decorators/current-user.decorator';
 import { INGESTION_OBSERVABILITY_SERVICE, INGESTION_JOB_REPOSITORY } from '../ai.tokens';
+import { IngestionOperationalReport } from '../observability/ingestion-operational-report.types';
+import {
+  INGESTION_OPERATIONAL_REPORT_SERVICE,
+  IngestionOperationalReportService,
+} from '../services/ingestion-operational-report.service';
 import { IngestionObservabilityService } from '../services/ingestion-observability.service';
 import {
   EnrichedIngestionJobResponseDto,
@@ -40,12 +46,47 @@ import { AiExceptionFilter } from '../filters/ai-exception.filter';
 @UseGuards(AuthenticationGuard, AuthorizationGuard)
 @UseFilters(AiExceptionFilter)
 export class AiIngestionController {
+  private readonly operationalReportService: IngestionOperationalReportService;
+
   constructor(
     @Inject(INGESTION_OBSERVABILITY_SERVICE)
     private readonly observabilityService: IngestionObservabilityService,
     @Inject(INGESTION_JOB_REPOSITORY)
     private readonly ingestionJobRepo: IIngestionJobRepositoryPort,
-  ) {}
+    @Optional()
+    @Inject(INGESTION_OPERATIONAL_REPORT_SERVICE)
+    operationalReportService?: IngestionOperationalReportService,
+  ) {
+    this.operationalReportService =
+      operationalReportService ?? new IngestionOperationalReportService(this.ingestionJobRepo);
+  }
+
+  /**
+   * 0. GET /api/v1/ai/knowledge/ingestion/operational
+   * Returns tenant-scoped ingestion operational state, backlog, retries, indexing, and freshness.
+   */
+  @Get('operational')
+  @RequirePermissions(PERMISSIONS.AI.DOCUMENTS_MANAGE)
+  @ApiOperation({
+    summary: 'Get tenant ingestion operational report',
+    description:
+      'Returns authoritative tenant-scoped ingestion job states, backlog age, process-local duration/retry/indexing summaries, and telemetry freshness.',
+  })
+  @ApiResponse({ status: 200, description: 'Ingestion operational report.' })
+  @ApiResponse({ status: 401, description: 'Unauthorized.' })
+  @ApiResponse({ status: 403, description: 'Forbidden.' })
+  public async getOperationalReport(
+    @Query('window') window: string | undefined,
+    @CurrentUser() user: AuthenticatedUserPayload | null,
+  ): Promise<IngestionOperationalReport> {
+    const { tenantId } = this.extractAuthContext(user);
+    this.assertCanManage(user);
+    const normalizedWindow = window === '1h' || window === '24h' || window === '7d' ? window : '1h';
+    return this.operationalReportService.getOperationalReport({
+      tenantId,
+      window: normalizedWindow,
+    });
+  }
 
   /**
    * 1. GET /api/v1/ai/knowledge/ingestion/jobs

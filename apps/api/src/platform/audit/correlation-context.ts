@@ -2,6 +2,14 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { randomUUID } from 'crypto';
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { NextFunction, Request, Response } from 'express';
+import {
+  TraceContext,
+  TraceContextData,
+  generateSpanId,
+  generateTraceId,
+  normalizeTracestate,
+  parseTraceparent,
+} from '../../ai/observability/trace-context';
 
 export interface CorrelationContextData {
   readonly correlationId: string;
@@ -76,15 +84,56 @@ export class CorrelationContextMiddleware implements NestMiddleware {
     const rawUserAgent = readHeaderValue(req.headers?.['user-agent']);
     const userAgent = rawUserAgent ? rawUserAgent.slice(0, 256) : null;
 
-    CorrelationContext.run(
-      {
-        correlationId,
-        requestId,
-        ipAddress,
-        userAgent,
-        sourceChannel: 'API',
-      },
-      next,
-    );
+    const runWithCorrelation = (): void => {
+      CorrelationContext.run(
+        {
+          correlationId,
+          requestId,
+          ipAddress,
+          userAgent,
+          sourceChannel: 'API',
+        },
+        next,
+      );
+    };
+
+    if (process.env.TRACING_ENABLED === 'true' && process.env.OBSERVABILITY_ENABLED !== 'false') {
+      const traceCtx = resolveHttpTraceContext(req.headers);
+      TraceContext.run(traceCtx, runWithCorrelation);
+      return;
+    }
+
+    runWithCorrelation();
   }
+}
+
+function resolveHttpTraceContext(
+  headers?: Readonly<Record<string, string | string[] | undefined>>,
+): TraceContextData {
+  const trustIncoming = process.env.TRUSTED_TRACE_CONTEXT_ENABLED === 'true';
+  if (trustIncoming && headers) {
+    const parsed = parseTraceparent(headers['traceparent']);
+    if (parsed) {
+      return {
+        traceId: parsed.traceId,
+        spanId: parsed.spanId,
+        sampled: parsed.sampled,
+        tracestate: normalizeTracestate(headers['tracestate']),
+      };
+    }
+  }
+
+  const rawRate = process.env.TRACING_SAMPLE_RATE;
+  const rate =
+    rawRate !== undefined && Number.isFinite(Number(rawRate))
+      ? Math.min(1, Math.max(0, Number(rawRate)))
+      : process.env.NODE_ENV === 'production'
+        ? 0.1
+        : 1.0;
+
+  return {
+    traceId: generateTraceId(),
+    spanId: generateSpanId(),
+    sampled: rate >= 1 ? true : rate <= 0 ? false : Math.random() < rate,
+  };
 }

@@ -22,6 +22,7 @@ import { AI_EMBEDDING_PROVIDER_TOKEN, AI_CONFIG_TOKEN } from '../../ai.tokens';
 import { AiConfiguration } from '../../config/ai.config';
 import { classifyAiException } from '../../observability/ai-exception-classifier';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -48,6 +49,7 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
 
   private readonly structuredLogger: StructuredAiLoggerService;
   private readonly metricsService: AiMetricsService;
+  private readonly tracingService: AiTracingService;
 
   constructor(
     @Inject(AI_EMBEDDING_PROVIDER_TOKEN)
@@ -60,18 +62,48 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.metricsService = metricsService ?? new AiMetricsService();
+    this.tracingService = tracingService ?? new AiTracingService();
   }
 
   public async generateQueryEmbedding(
     command: GenerateQueryEmbeddingCommand,
   ): Promise<QueryEmbeddingResult> {
-    const startTime = Date.now();
-    const startPerf = performance.now();
     const provider = this.config.embeddingProvider;
     const configuredModel = this.embeddingProvider.getModelIdentifier();
+
+    return this.tracingService.startSpan(
+      {
+        name: 'ai.embedding.query',
+        kind: 'CLIENT',
+        attributes: {
+          component: QueryEmbeddingService.name,
+          operation: 'embedding.query',
+          'ai.provider': provider,
+          'ai.model': configuredModel,
+          'ai.embedding.batch_size': 1,
+        },
+      },
+      async (span) => {
+        const result = await this.executeQueryEmbedding(command, provider, configuredModel);
+        span.setAttribute('ai.embedding.dimensions', result.dimensions);
+        return result;
+      },
+    );
+  }
+
+  private async executeQueryEmbedding(
+    command: GenerateQueryEmbeddingCommand,
+    provider: string,
+    configuredModel: string,
+  ): Promise<QueryEmbeddingResult> {
+    const startTime = Date.now();
+    const startPerf = performance.now();
 
     this.structuredLogger.info({
       event: 'ai.embedding.started',

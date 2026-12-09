@@ -12,6 +12,15 @@ import {
 } from '@kinergy-platform/core';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import {
+  INFERENCE_HEALTH_TRACKER,
+  InferenceErrorCategory,
+} from '../../observability/inference-health.types';
+import {
+  InferenceHealthTrackerService,
+  classifyOllamaInferenceError,
+} from '../../observability/inference-health-tracker.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -59,6 +68,8 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
   private readonly cooldownPeriodMs: number;
   private readonly structuredLogger: StructuredAiLoggerService;
   private readonly metricsService: AiMetricsService;
+  private readonly tracingService: AiTracingService;
+  private readonly inferenceTracker?: InferenceHealthTrackerService;
   private activeGenerations = 0;
 
   constructor(
@@ -69,10 +80,18 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
+    @Optional()
+    @Inject(INFERENCE_HEALTH_TRACKER)
+    inferenceTracker?: InferenceHealthTrackerService,
   ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.metricsService = metricsService ?? new AiMetricsService();
+    this.tracingService = tracingService ?? new AiTracingService();
+    this.inferenceTracker = inferenceTracker;
     this.failureThreshold = this.config.failureThreshold ?? 3;
     this.cooldownPeriodMs = this.config.retrievalRerankerRecoveryIntervalMs ?? 15000;
     this.validateConfiguration();
@@ -156,6 +175,32 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
   }
 
   public async generateText(
+    prompt: string,
+    options?: LLMGenerationOptions,
+  ): Promise<LLMGenerationResult> {
+    return this.tracingService.startSpan(
+      {
+        name: 'ai.generation',
+        kind: 'CLIENT',
+        attributes: {
+          component: OllamaLLMAdapter.name,
+          operation: 'llm.generate',
+          'ai.provider': 'ollama',
+          'ai.model': this.config.llmModel,
+          'ai.generation.streaming': false,
+        },
+      },
+      async (span) => {
+        span.addEvent('ai.generation.started');
+        const result = await this.executeGenerateText(prompt, options);
+        span.addEvent('ai.generation.completed');
+        span.setOutcome('SUCCESS');
+        return result;
+      },
+    );
+  }
+
+  private async executeGenerateText(
     prompt: string,
     options?: LLMGenerationOptions,
   ): Promise<LLMGenerationResult> {
@@ -315,9 +360,29 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
       if (!response.ok) {
         this.recordFailure();
         const durationMs = performance.now() - startPerf;
+        const bodyText =
+          typeof response.text === 'function'
+            ? await Promise.resolve(response.text()).catch(() => '')
+            : '';
         const isAuthFailure = response.status === 401 || response.status === 403;
-        const errorCategory = isAuthFailure ? 'AUTHENTICATION' : 'GENERATION_FAILED';
-        const errorCode = isAuthFailure ? 'PROVIDER_AUTH_FAILED' : 'GENERATION_FAILED';
+        const inferenceClass = classifyOllamaInferenceError({
+          httpStatus: response.status,
+          bodyText,
+        });
+        const errorCategory = isAuthFailure
+          ? 'AUTHENTICATION'
+          : inferenceClass === 'MODEL_LOAD_FAILURE'
+            ? 'MODEL_UNAVAILABLE'
+            : inferenceClass === 'RESOURCE_EXHAUSTION'
+              ? 'RATE_LIMITED'
+              : 'GENERATION_FAILED';
+        const errorCode = isAuthFailure
+          ? 'PROVIDER_AUTH_FAILED'
+          : inferenceClass === 'MODEL_LOAD_FAILURE'
+            ? 'MODEL_LOAD_FAILURE'
+            : inferenceClass === 'RESOURCE_EXHAUSTION'
+              ? 'RESOURCE_EXHAUSTION'
+              : 'GENERATION_FAILED';
         this.structuredLogger.error({
           event: 'ai.provider.request_failed',
           component: OllamaLLMAdapter.name,
@@ -551,6 +616,19 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
     let tokenUsageRecorded = false;
     let terminalRecorded = false;
 
+    const activeTrace = this.tracingService.beginSpan({
+      name: 'ai.generation.stream',
+      kind: 'CLIENT',
+      attributes: {
+        component: OllamaLLMAdapter.name,
+        operation: 'llm.generate_stream',
+        'ai.provider': 'ollama',
+        'ai.model': this.config.llmModel,
+        'ai.generation.streaming': true,
+      },
+    });
+    activeTrace.span.addEvent('ai.generation.started');
+
     const recordStreamTerminal = (
       status: 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'TIMEOUT',
       outcome:
@@ -579,6 +657,24 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
         outcome,
         durationMs,
       });
+      activeTrace.span.setAttribute('ai.generation.streaming_outcome', outcome);
+      if (errorCategory) {
+        activeTrace.span.setAttribute('error.category', errorCategory);
+      }
+      if (errorCode) {
+        activeTrace.span.setAttribute('error.code', errorCode);
+      }
+      if (status === 'SUCCESS') {
+        activeTrace.span.addEvent('ai.generation.completed');
+        activeTrace.span.setOutcome('SUCCESS');
+      } else if (status === 'CANCELLED') {
+        activeTrace.span.setOutcome('CANCELLED');
+      } else if (status === 'TIMEOUT') {
+        activeTrace.span.setOutcome('TIMEOUT');
+      } else {
+        activeTrace.span.setOutcome('FAILED');
+      }
+      activeTrace.end();
     };
 
     const recordStreamTokensOnce = (outcome: string): void => {
@@ -867,6 +963,9 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
             if (typeof parsed.response === 'string' && parsed.response.length > 0) {
               if (ttftMs === undefined) {
                 ttftMs = performance.now() - streamStart;
+                activeTrace.span.addEvent('ai.generation.first_token', {
+                  'ai.generation.ttft_ms': ttftMs,
+                });
                 this.metricsService.recordTimeToFirstToken({
                   provider: 'ollama',
                   model: this.config.llmModel,
@@ -1082,6 +1181,45 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
         model: this.config.llmModel,
         errorCategory: params.errorCategory,
         errorCode: params.errorCode,
+      });
+    }
+    if (this.inferenceTracker) {
+      const nowIso = new Date().toISOString();
+      const mappedCategory: InferenceErrorCategory | null =
+        params.status === 'SUCCESS'
+          ? null
+          : params.errorCode === 'MODEL_LOAD_FAILURE'
+            ? 'MODEL_LOAD_FAILURE'
+            : params.errorCode === 'MODEL_NOT_FOUND'
+              ? 'MODEL_NOT_FOUND'
+              : params.errorCode === 'RESOURCE_EXHAUSTION'
+                ? 'RESOURCE_EXHAUSTION'
+                : params.errorCode === 'INVALID_PROVIDER_RESPONSE'
+                  ? 'INVALID_PROVIDER_RESPONSE'
+                  : params.status === 'TIMEOUT'
+                    ? 'INFERENCE_TIMEOUT'
+                    : params.status === 'CANCELLED'
+                      ? 'CANCELLED'
+                      : params.errorCategory === 'PROVIDER_UNAVAILABLE'
+                        ? 'PROVIDER_UNAVAILABLE'
+                        : 'INFERENCE_EXECUTION_FAILURE';
+      this.inferenceTracker.recordExecution({
+        provider: 'ollama',
+        model: this.config.llmModel,
+        role: 'LLM',
+        operation: params.operation,
+        startedAt: nowIso,
+        endedAt: nowIso,
+        durationMs: params.durationMs,
+        outcome:
+          params.status === 'SUCCESS'
+            ? 'SUCCESS'
+            : params.status === 'TIMEOUT'
+              ? 'TIMEOUT'
+              : params.status === 'CANCELLED'
+                ? 'CANCELLED'
+                : 'FAILURE',
+        errorCategory: mappedCategory,
       });
     }
   }

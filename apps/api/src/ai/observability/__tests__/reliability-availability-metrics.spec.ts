@@ -269,7 +269,10 @@ describe('AI-11.2.07 — Ingestion Reliability and Provider Availability Metrics
     ).toBe(true);
     expect(
       failSnap?.scalarSeries.some(
-        (s) => s.labels.stage === 'PERSISTENCE' && s.labels.is_terminal === 'true' && s.value === 1,
+        (s) =>
+          s.labels.stage === 'DOCUMENT_PERSISTENCE' &&
+          s.labels.is_terminal === 'true' &&
+          s.value === 1,
       ),
     ).toBe(true);
 

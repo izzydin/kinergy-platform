@@ -18,6 +18,7 @@ import {
 import { AI_CONFIG_TOKEN, AI_LLM_PROVIDER_TOKEN } from '../../ai.tokens';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
 import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -39,6 +40,7 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
   private readonly logger = new Logger(GroundedGenerationService.name);
   private readonly config: AiConfiguration;
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly tracingService: AiTracingService;
 
   constructor(
     @Inject(AI_LLM_PROVIDER_TOKEN)
@@ -49,13 +51,45 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
   ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.tracingService = tracingService ?? new AiTracingService();
   }
 
   public async generateGroundedAnswer(
     command: GenerateGroundedPromptCommand,
+  ): Promise<StructuredGenerationResult> {
+    const modelIdentifier = this.llmProvider.getModelIdentifier();
+    const provider = this.config.llmProvider;
+
+    return this.tracingService.startSpan(
+      {
+        name: 'ai.grounded_generation',
+        kind: 'INTERNAL',
+        attributes: {
+          component: GroundedGenerationService.name,
+          operation: 'rag.grounded_generation',
+          'ai.provider': provider,
+          'ai.model': modelIdentifier,
+        },
+      },
+      async (span) => {
+        const res = await this.executeGroundedAnswer(command, span);
+        if (!res.grounded) {
+          span.setOutcome('ABSTAINED');
+        }
+        return res;
+      },
+    );
+  }
+
+  private async executeGroundedAnswer(
+    command: GenerateGroundedPromptCommand,
+    activeSpan?: { setAttribute(key: string, value: string | number | boolean): void },
   ): Promise<StructuredGenerationResult> {
     const startPerf = performance.now();
     const promptVersion = KINERGY_RAG_PROMPT_VERSION;
@@ -143,6 +177,7 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
 
       try {
         // 5. Invoke LLM provider with JSON structure enforcement
+        activeSpan?.setAttribute('ai.retry.attempt', attempt + 1);
         const result = await this.llmProvider.generateText(userPrompt, {
           systemPrompt,
           temperature,

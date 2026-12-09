@@ -12,6 +12,9 @@ export type AiStructuredLogEventName =
   | 'ai.ingestion.started'
   | 'ai.ingestion.stage_completed'
   | 'ai.ingestion.retry_scheduled'
+  | 'ai.ingestion.retry_started'
+  | 'ai.ingestion.retry_completed'
+  | 'ai.ingestion.retry_exhausted'
   | 'ai.ingestion.completed'
   | 'ai.ingestion.failed'
   | 'ai.document.processing.started'
@@ -35,6 +38,11 @@ export type AiStructuredLogEventName =
   | 'ai.provider.model_unavailable'
   | 'ai.provider.request_failed'
   | 'ai.provider.recovered'
+  | 'ai.provider.health_transition'
+  | 'ai.model.availability_transition'
+  | 'ai.model.lifecycle_observed'
+  | 'ai.resource.telemetry_unavailable'
+  | 'ai.resource.pressure_transition'
   | 'ai.worker.retry_scheduled'
   | 'ai.worker.recovery_completed'
   | 'ai.health.checked';
@@ -62,6 +70,8 @@ export interface AiStructuredLogEvent {
   readonly correlationId?: string;
   readonly requestId?: string;
   readonly traceId?: string;
+  readonly spanId?: string;
+  readonly parentSpanId?: string;
   readonly operation: string;
   readonly provider?: string;
   readonly model?: string;
@@ -72,6 +82,10 @@ export interface AiStructuredLogEvent {
   readonly streamingOutcome?: 'COMPLETED' | 'INTERRUPTED' | 'CANCELLED' | 'FAILED';
   readonly stage?: string;
   readonly attempt?: number;
+  readonly attemptId?: string;
+  readonly ingestionJobId?: string;
+  readonly documentId?: string;
+  readonly documentVersionId?: string;
   readonly isTerminal?: boolean;
   readonly batchSize?: number;
   readonly itemCount?: number;
@@ -98,6 +112,8 @@ export interface RecordStructuredAiLogInput {
   readonly correlationId?: string;
   readonly requestId?: string;
   readonly traceId?: string;
+  readonly spanId?: string;
+  readonly parentSpanId?: string;
   readonly provider?: string;
   readonly model?: string;
   readonly status?: AiLogStatus;
@@ -107,6 +123,10 @@ export interface RecordStructuredAiLogInput {
   readonly streamingOutcome?: 'COMPLETED' | 'INTERRUPTED' | 'CANCELLED' | 'FAILED';
   readonly stage?: string;
   readonly attempt?: number;
+  readonly attemptId?: string;
+  readonly ingestionJobId?: string;
+  readonly documentId?: string;
+  readonly documentVersionId?: string;
   readonly isTerminal?: boolean;
   readonly batchSize?: number;
   readonly itemCount?: number;
