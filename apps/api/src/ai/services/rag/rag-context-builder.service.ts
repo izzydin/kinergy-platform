@@ -14,6 +14,7 @@ import {
 } from '@kinergy-platform/core';
 import { AI_CONFIG_TOKEN, KNOWLEDGE_DOCUMENT_REPOSITORY, TOKENIZER_TOKEN } from '../../ai.tokens';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
 
 /**
  * Production implementation of IRAGContextBuilderPort.
@@ -31,6 +32,7 @@ import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
 export class RAGContextBuilderService implements IRAGContextBuilderPort {
   private readonly logger = new Logger(RAGContextBuilderService.name);
   private readonly config: AiConfiguration;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Optional()
@@ -42,104 +44,149 @@ export class RAGContextBuilderService implements IRAGContextBuilderPort {
     @Optional()
     @Inject(KNOWLEDGE_DOCUMENT_REPOSITORY)
     private readonly documentRepo?: IKnowledgeDocumentRepositoryPort,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   public async buildContext(command: BuildContextCommand): Promise<RAGConstructedContext> {
+    const startPerf = performance.now();
+    const tokenizerKind: 'bpe_adapter' | 'heuristic_estimate' = this.tokenizer
+      ? 'bpe_adapter'
+      : 'heuristic_estimate';
     const opts = command.options ?? {};
 
-    // 1. Resolve token allocation budgets
-    const maxTotalTokens = opts.maxTotalContextTokens ?? this.config.chatContextWindow ?? 4096;
-    const reservedCompletionTokens =
-      opts.reservedCompletionTokens ?? this.config.chatMaxTokens ?? 512;
-    const systemPromptTokens = opts.systemPromptEstimatedTokens ?? 450;
-    const safetyMarginTokens = opts.safetyMarginTokens ?? 200;
-    const maxHistoryTokens = opts.maxHistoryTokens ?? 500;
+    try {
+      // 1. Resolve token allocation budgets
+      const maxTotalTokens = opts.maxTotalContextTokens ?? this.config.chatContextWindow ?? 4096;
+      const reservedCompletionTokens =
+        opts.reservedCompletionTokens ?? this.config.chatMaxTokens ?? 512;
+      const systemPromptTokens = opts.systemPromptEstimatedTokens ?? 450;
+      const safetyMarginTokens = opts.safetyMarginTokens ?? 200;
+      const maxHistoryTokens = opts.maxHistoryTokens ?? 500;
 
-    // 2. Estimate query tokens
-    const queryTokens = this.countTokens(command.query);
+      // 2. Estimate query tokens
+      const queryTokens = this.countTokens(command.query);
 
-    // 3. Process conversation history (budgeted backwards from most recent turn)
-    const { historyTokens } = this.budgetConversationHistory(
-      command.conversationHistory ?? [],
-      maxHistoryTokens,
-    );
-
-    // 4. Calculate available token budget for retrieved evidence
-    const staticOverhead =
-      reservedCompletionTokens +
-      systemPromptTokens +
-      safetyMarginTokens +
-      queryTokens +
-      historyTokens;
-
-    const availableEvidenceTokens = Math.max(
-      0,
-      opts.maxEvidenceTokens !== undefined
-        ? Math.min(opts.maxEvidenceTokens, maxTotalTokens - staticOverhead)
-        : maxTotalTokens - staticOverhead,
-    );
-
-    // 5. Deduplicate and normalize evidence chunks
-    let normalizedEvidence = this.normalizeAndDeduplicate(command.evidenceChunks, opts);
-
-    // 5b. Authoritative pre-context verification (fail closed if deleted/archived/stale version)
-    if (this.documentRepo && opts.tenantId && normalizedEvidence.length > 0) {
-      normalizedEvidence = await this.verifyAuthoritativeEligibility(
-        opts.tenantId,
-        normalizedEvidence,
-        opts.allowedVisibilityScopes,
+      // 3. Process conversation history (budgeted backwards from most recent turn)
+      const { historyTokens } = this.budgetConversationHistory(
+        command.conversationHistory ?? [],
+        maxHistoryTokens,
       );
-    }
 
-    if (normalizedEvidence.length === 0) {
-      return RAGConstructedContext.empty(systemPromptTokens + queryTokens, maxTotalTokens);
-    }
+      // 4. Calculate available token budget for retrieved evidence
+      const staticOverhead =
+        reservedCompletionTokens +
+        systemPromptTokens +
+        safetyMarginTokens +
+        queryTokens +
+        historyTokens;
 
-    // 6. Assemble evidence context within available token budget
-    const includedChunks: RAGEvidenceChunk[] = [];
-    const excludedChunks: RAGEvidenceChunk[] = [];
-    const formattedBlocks: string[] = [];
-    let currentEvidenceTokens = this.countTokens('<retrieved_evidence>\n</retrieved_evidence>\n');
+      const availableEvidenceTokens = Math.max(
+        0,
+        opts.maxEvidenceTokens !== undefined
+          ? Math.min(opts.maxEvidenceTokens, maxTotalTokens - staticOverhead)
+          : maxTotalTokens - staticOverhead,
+      );
 
-    for (const chunk of normalizedEvidence) {
-      const formattedBlock = this.formatChunkXml(chunk, opts.escapeUntrustedDelimiters !== false);
-      const chunkTokens = this.countTokens(formattedBlock);
+      // 5. Deduplicate and normalize evidence chunks
+      let normalizedEvidence = this.normalizeAndDeduplicate(command.evidenceChunks, opts);
 
-      if (currentEvidenceTokens + chunkTokens <= availableEvidenceTokens) {
-        includedChunks.push(chunk);
-        formattedBlocks.push(formattedBlock);
-        currentEvidenceTokens += chunkTokens;
-      } else {
-        // Complete chunk dropping policy: never truncate mid-text to preserve negations
-        excludedChunks.push(chunk);
+      // 5b. Authoritative pre-context verification (fail closed if deleted/archived/stale version)
+      if (this.documentRepo && opts.tenantId && normalizedEvidence.length > 0) {
+        normalizedEvidence = await this.verifyAuthoritativeEligibility(
+          opts.tenantId,
+          normalizedEvidence,
+          opts.allowedVisibilityScopes,
+        );
       }
+
+      if (normalizedEvidence.length === 0) {
+        const emptyResult = RAGConstructedContext.empty(
+          systemPromptTokens + queryTokens,
+          maxTotalTokens,
+        );
+        this.metricsService.recordContextConstruction({
+          status: 'EMPTY',
+          tokenizerKind,
+          durationMs: performance.now() - startPerf,
+          totalContextTokens: emptyResult.totalContextTokens,
+          characterCount: emptyResult.formattedContext.length,
+          includedChunkCount: 0,
+          omittedChunkCount: 0,
+        });
+        return emptyResult;
+      }
+
+      // 6. Assemble evidence context within available token budget
+      const includedChunks: RAGEvidenceChunk[] = [];
+      const excludedChunks: RAGEvidenceChunk[] = [];
+      const formattedBlocks: string[] = [];
+      let currentEvidenceTokens = this.countTokens('<retrieved_evidence>\n</retrieved_evidence>\n');
+
+      for (const chunk of normalizedEvidence) {
+        const formattedBlock = this.formatChunkXml(chunk, opts.escapeUntrustedDelimiters !== false);
+        const chunkTokens = this.countTokens(formattedBlock);
+
+        if (currentEvidenceTokens + chunkTokens <= availableEvidenceTokens) {
+          includedChunks.push(chunk);
+          formattedBlocks.push(formattedBlock);
+          currentEvidenceTokens += chunkTokens;
+        } else {
+          // Complete chunk dropping policy: never truncate mid-text to preserve negations
+          excludedChunks.push(chunk);
+        }
+      }
+
+      const formattedContext =
+        formattedBlocks.length > 0
+          ? `<retrieved_evidence>\n${formattedBlocks.join('\n')}\n</retrieved_evidence>`
+          : '<retrieved_evidence>\n</retrieved_evidence>';
+
+      const totalContextTokens =
+        systemPromptTokens + queryTokens + historyTokens + currentEvidenceTokens;
+      const budgetRemaining = Math.max(
+        0,
+        maxTotalTokens - totalContextTokens - reservedCompletionTokens,
+      );
+
+      const constructed = RAGConstructedContext.create({
+        formattedContext,
+        includedChunks,
+        excludedChunks,
+        totalContextTokens,
+        evidenceTokens: currentEvidenceTokens,
+        historyTokens,
+        systemPromptTokens,
+        budgetRemaining,
+        omittedChunkCount: excludedChunks.length,
+      });
+
+      const status =
+        excludedChunks.length > 0 ? 'TRUNCATED' : includedChunks.length === 0 ? 'EMPTY' : 'SUCCESS';
+
+      this.metricsService.recordContextConstruction({
+        status,
+        tokenizerKind,
+        durationMs: performance.now() - startPerf,
+        totalContextTokens: constructed.totalContextTokens,
+        characterCount: formattedContext.length,
+        includedChunkCount: includedChunks.length,
+        omittedChunkCount: excludedChunks.length,
+      });
+
+      return constructed;
+    } catch (err: unknown) {
+      this.metricsService.recordContextConstruction({
+        status: 'FAILED',
+        tokenizerKind,
+        durationMs: performance.now() - startPerf,
+      });
+      throw err;
     }
-
-    const formattedContext =
-      formattedBlocks.length > 0
-        ? `<retrieved_evidence>\n${formattedBlocks.join('\n')}\n</retrieved_evidence>`
-        : '<retrieved_evidence>\n</retrieved_evidence>';
-
-    const totalContextTokens =
-      systemPromptTokens + queryTokens + historyTokens + currentEvidenceTokens;
-    const budgetRemaining = Math.max(
-      0,
-      maxTotalTokens - totalContextTokens - reservedCompletionTokens,
-    );
-
-    return RAGConstructedContext.create({
-      formattedContext,
-      includedChunks,
-      excludedChunks,
-      totalContextTokens,
-      evidenceTokens: currentEvidenceTokens,
-      historyTokens,
-      systemPromptTokens,
-      budgetRemaining,
-      omittedChunkCount: excludedChunks.length,
-    });
   }
 
   /**

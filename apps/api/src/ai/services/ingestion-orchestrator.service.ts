@@ -28,6 +28,7 @@ import {
 } from '../ai.tokens';
 import { IngestionRetryPolicy, IngestionErrorCode } from './ingestion-retry.policy';
 import { classifyAiException } from '../observability/ai-exception-classifier';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../observability/ai-metrics.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -52,6 +53,7 @@ export class IngestionOrchestratorService {
   private readonly logger = new Logger(IngestionOrchestratorService.name);
   private readonly inFlightJobs = new Set<string>();
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Inject(KNOWLEDGE_DOCUMENT_REPOSITORY)
@@ -79,8 +81,12 @@ export class IngestionOrchestratorService {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   /**
@@ -558,17 +564,24 @@ export class IngestionOrchestratorService {
       this.logger.warn(
         `Job '${jobId}' transient failure (${classification.code}). Scheduled retry ${saved.attemptCount}/${saved.maxAttempts} for ${nextRetryAt.toISOString()}.`,
       );
+      const failureStage = this.resolveFailureStage(currentJob.status, error);
       this.structuredLogger.warn({
         event: 'ai.ingestion.retry_scheduled',
         component: IngestionOrchestratorService.name,
         operation: 'ingestion.job',
-        stage: currentJob.status,
+        stage: failureStage,
         status: 'RETRY_SCHEDULED',
         attempt: saved.attemptCount,
         isTerminal: false,
         durationMs,
         errorCategory: classified.errorCategory,
         errorCode: classification.code,
+      });
+      this.metricsService.recordIngestionFailure({
+        stage: failureStage,
+        errorCategory: classified.errorCategory,
+        errorCode: classification.code,
+        isTerminal: false,
       });
       return saved;
     }
@@ -584,6 +597,7 @@ export class IngestionOrchestratorService {
         ? `Exceeded maximum retry attempts (${currentJob.maxAttempts}). Last error: ${classification.message}`
         : classification.message;
 
+    const failureStage = this.resolveFailureStage(currentJob.status, error);
     currentJob.fail(finalCode, finalMessage);
     const failedJob = await this.jobRepo.save(currentJob);
 
@@ -591,13 +605,19 @@ export class IngestionOrchestratorService {
       event: 'ai.ingestion.failed',
       component: IngestionOrchestratorService.name,
       operation: 'ingestion.job',
-      stage: currentJob.status,
+      stage: failureStage,
       status: 'FAILED',
       attempt: currentJob.attemptCount,
       isTerminal: true,
       durationMs,
       errorCategory: classified.errorCategory,
       errorCode: finalCode,
+    });
+    this.metricsService.recordIngestionFailure({
+      stage: failureStage,
+      errorCategory: classified.errorCategory,
+      errorCode: finalCode,
+      isTerminal: true,
     });
 
     await this.safeRecordWorkerAudit({
@@ -616,6 +636,34 @@ export class IngestionOrchestratorService {
     );
 
     return failedJob;
+  }
+
+  private resolveFailureStage(jobStatus: IngestionStatus, error: unknown): string {
+    const name = error instanceof Error ? error.name : '';
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (name.includes('DocumentExtraction') || msg.includes('extract') || msg.includes('parse')) {
+      return 'PARSING';
+    }
+    if (name.includes('Chunk') || msg.includes('chunk')) {
+      return 'CHUNKING';
+    }
+    if (
+      name.includes('Embedding') ||
+      msg.includes('embedding') ||
+      msg.includes('vector dimension')
+    ) {
+      return 'EMBEDDING';
+    }
+    if (
+      name.includes('Persistence') ||
+      name.includes('Transaction') ||
+      msg.includes('prisma') ||
+      msg.includes('persist') ||
+      msg.includes('database')
+    ) {
+      return 'PERSISTENCE';
+    }
+    return jobStatus;
   }
 
   private async safeRecordWorkerAudit(params: {

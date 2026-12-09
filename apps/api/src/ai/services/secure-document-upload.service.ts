@@ -1,6 +1,8 @@
 import * as path from 'path';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { CorrelationContext } from '../../platform/audit/correlation-context';
+import { classifyAiException } from '../observability/ai-exception-classifier';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../observability/ai-metrics.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -80,6 +82,7 @@ export interface UploadDocumentResult {
 export class SecureDocumentUploadService {
   private readonly logger = new Logger(SecureDocumentUploadService.name);
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Inject(OBJECT_STORAGE_PORT)
@@ -98,8 +101,12 @@ export class SecureDocumentUploadService {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   /**
@@ -114,96 +121,110 @@ export class SecureDocumentUploadService {
   public async uploadDocument(input: UploadDocumentDto): Promise<UploadDocumentResult> {
     const { tenantId, uploadedBy, file, documentId } = input;
 
-    // 1. Identity & Tenant isolation enforcement
-    if (!tenantId || tenantId.trim().length === 0) {
-      throw new UnauthorizedDocumentAccessException('Tenant ID is required for document upload.');
-    }
-    if (!uploadedBy || uploadedBy.trim().length === 0) {
-      throw new UnauthorizedDocumentAccessException(
-        'UploadedBy identity is required for document upload.',
-      );
-    }
-
+    let validated: ReturnType<DocumentContentValidatorService['validate']>;
+    let existingDoc: KnowledgeDocument | null = null;
     const resolvedCategory = input.category ?? InitialKnowledgeCategory.BUSINESS_PROCEDURES;
-    if (!PERMITTED_INITIAL_CATEGORIES.has(String(resolvedCategory))) {
-      throw new DocumentValidationException(
-        `Category '${String(resolvedCategory)}' is not permitted in the initial Kynergy Intelligence release.`,
-      );
-    }
-
     const resolvedClassification = input.dataClassification ?? DataClassification.INTERNAL;
-    if (!PERMITTED_INITIAL_CLASSIFICATIONS.has(resolvedClassification as DataClassification)) {
-      throw new DocumentSecurityRiskException(
-        `Data classification '${String(resolvedClassification)}' is prohibited in the initial Kynergy Intelligence release.`,
-      );
-    }
 
-    // 2. Content validation & deep inspection
-    const validated = this.contentValidator.validate({
-      buffer: file.buffer,
-      originalFileName: file.originalFileName,
-      declaredMimeType: file.mimeType,
-    });
+    try {
+      // 1. Identity & Tenant isolation enforcement
+      if (!tenantId || tenantId.trim().length === 0) {
+        throw new UnauthorizedDocumentAccessException('Tenant ID is required for document upload.');
+      }
+      if (!uploadedBy || uploadedBy.trim().length === 0) {
+        throw new UnauthorizedDocumentAccessException(
+          'UploadedBy identity is required for document upload.',
+        );
+      }
 
-    // 2.5 Malware and threat scanning
-    if (this.malwareScanner) {
-      const scanResult = await this.malwareScanner.scanBuffer(file.buffer, {
-        documentId,
-        tenantId,
-        checksum: validated.checksum,
+      if (!PERMITTED_INITIAL_CATEGORIES.has(String(resolvedCategory))) {
+        throw new DocumentValidationException(
+          `Category '${String(resolvedCategory)}' is not permitted in the initial Kynergy Intelligence release.`,
+        );
+      }
+
+      if (!PERMITTED_INITIAL_CLASSIFICATIONS.has(resolvedClassification as DataClassification)) {
+        throw new DocumentSecurityRiskException(
+          `Data classification '${String(resolvedClassification)}' is prohibited in the initial Kynergy Intelligence release.`,
+        );
+      }
+
+      // 2. Content validation & deep inspection
+      validated = this.contentValidator.validate({
+        buffer: file.buffer,
+        originalFileName: file.originalFileName,
+        declaredMimeType: file.mimeType,
       });
 
-      if (scanResult.status === MalwareScanStatus.INFECTED) {
-        throw new DocumentSecurityRiskException(
-          `Malware threat detected in document: '${scanResult.threatFound}'. Upload rejected.`,
-        );
-      }
-      if (scanResult.status === MalwareScanStatus.SUSPICIOUS) {
-        throw new DocumentSecurityRiskException(
-          `Suspicious content detected: '${scanResult.threatFound}'. Upload rejected.`,
-        );
-      }
-      if (
-        scanResult.status === MalwareScanStatus.UNSCANNABLE ||
-        scanResult.status === MalwareScanStatus.ERROR
-      ) {
-        throw new DocumentSecurityRiskException(
-          `Malware scan failed (${scanResult.status}): ${scanResult.threatFound || 'Scanner unavailable'}. Upload rejected fail-closed.`,
-        );
-      }
-    }
+      // 2.5 Malware and threat scanning
+      if (this.malwareScanner) {
+        const scanResult = await this.malwareScanner.scanBuffer(file.buffer, {
+          documentId,
+          tenantId,
+          checksum: validated.checksum,
+        });
 
-    // 3. Pre-check existing document if adding a version OR prevent duplicate active document in tenant
-    let existingDoc: KnowledgeDocument | null = null;
-    if (documentId) {
-      existingDoc = await this.documentRepo.findById(tenantId, documentId);
-      if (!existingDoc) {
-        throw new DocumentNotFoundException(documentId);
+        if (scanResult.status === MalwareScanStatus.INFECTED) {
+          throw new DocumentSecurityRiskException(
+            `Malware threat detected in document: '${scanResult.threatFound}'. Upload rejected.`,
+          );
+        }
+        if (scanResult.status === MalwareScanStatus.SUSPICIOUS) {
+          throw new DocumentSecurityRiskException(
+            `Suspicious content detected: '${scanResult.threatFound}'. Upload rejected.`,
+          );
+        }
+        if (
+          scanResult.status === MalwareScanStatus.UNSCANNABLE ||
+          scanResult.status === MalwareScanStatus.ERROR
+        ) {
+          throw new DocumentSecurityRiskException(
+            `Malware scan failed (${scanResult.status}): ${scanResult.threatFound || 'Scanner unavailable'}. Upload rejected fail-closed.`,
+          );
+        }
       }
-      // Domain invariant: checks if checksum already exists in any version of this document
-      const versions = existingDoc.getAllVersions();
-      const alreadyHasVersion = versions.some(
-        (v: DocumentVersion) => v.checksum === validated.checksum,
-      );
-      if (alreadyHasVersion) {
-        const existingVer = versions.find(
+
+      // 3. Pre-check existing document if adding a version OR prevent duplicate active document in tenant
+      if (documentId) {
+        existingDoc = await this.documentRepo.findById(tenantId, documentId);
+        if (!existingDoc) {
+          throw new DocumentNotFoundException(documentId);
+        }
+        // Domain invariant: checks if checksum already exists in any version of this document
+        const versions = existingDoc.getAllVersions();
+        const alreadyHasVersion = versions.some(
           (v: DocumentVersion) => v.checksum === validated.checksum,
         );
-        throw new DuplicateDocumentVersionException(validated.checksum, existingVer!.versionNumber);
-      }
-    } else {
-      // Prevent accidental duplicate records: check if active document with identical checksum exists in tenant
-      const existingChecksumDoc = await this.documentRepo.findByChecksum(
-        tenantId,
-        validated.checksum,
-      );
-      if (existingChecksumDoc && !existingChecksumDoc.isDeleted()) {
-        throw new DuplicateDocumentContentException(
+        if (alreadyHasVersion) {
+          const existingVer = versions.find(
+            (v: DocumentVersion) => v.checksum === validated.checksum,
+          );
+          throw new DuplicateDocumentVersionException(
+            validated.checksum,
+            existingVer!.versionNumber,
+          );
+        }
+      } else {
+        // Prevent accidental duplicate records: check if active document with identical checksum exists in tenant
+        const existingChecksumDoc = await this.documentRepo.findByChecksum(
+          tenantId,
           validated.checksum,
-          existingChecksumDoc.id.toString(),
-          existingChecksumDoc.title,
         );
+        if (existingChecksumDoc && !existingChecksumDoc.isDeleted()) {
+          throw new DuplicateDocumentContentException(
+            validated.checksum,
+            existingChecksumDoc.id.toString(),
+            existingChecksumDoc.title,
+          );
+        }
       }
+    } catch (validationErr: unknown) {
+      const classified = classifyAiException(validationErr);
+      this.metricsService.recordIngestionValidationRejection({
+        errorCategory: classified.errorCategory,
+        errorCode: classified.errorCode,
+      });
+      throw validationErr;
     }
 
     // 4. Phase 1: Upload to backing store with tenant partition using opaque synthetic identifier
@@ -323,6 +344,13 @@ export class SecureDocumentUploadService {
         createdAt: targetVersion.createdAt,
       };
     } catch (persistError) {
+      const classified = classifyAiException(persistError);
+      this.metricsService.recordIngestionFailure({
+        stage: 'PERSISTENCE',
+        errorCategory: classified.errorCategory,
+        errorCode: classified.errorCode,
+        isTerminal: true,
+      });
       // Compensating Transaction: Cleanup orphan storage file on DB persistence failure
       this.logger.warn(
         `Database persistence failed after storing object '${storageKey}'. Triggering compensating storage deletion.`,

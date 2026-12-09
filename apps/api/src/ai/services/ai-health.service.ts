@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ILLMProviderPort, IEmbeddingProviderPort } from '@kinergy-platform/core';
 import { AI_LLM_PROVIDER_TOKEN, AI_EMBEDDING_PROVIDER_TOKEN, AI_CONFIG_TOKEN } from '../ai.tokens';
 import { AiConfiguration } from '../config/ai.config';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../observability/ai-metrics.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -52,6 +53,10 @@ interface OllamaPsModel {
 export class AiHealthService {
   private readonly logger = new Logger(AiHealthService.name);
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly metricsService: AiMetricsService;
+  private readonly availabilityTtlMs = 60_000;
+  private lastCheckedAtMs?: number;
+  private lastSuccessfulCheckAtMs?: number;
 
   constructor(
     @Inject(AI_CONFIG_TOKEN) private readonly config: AiConfiguration,
@@ -60,14 +65,21 @@ export class AiHealthService {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.metricsService = metricsService ?? new AiMetricsService();
+    // Conservative startup state: unavailable (0) until an actual check succeeds.
+    this.updateAvailabilityGauges(false, false);
   }
 
   public async getHealthReport(): Promise<AiSubsystemHealth> {
     const timestamp = new Date().toISOString();
 
     if (!this.config.enabled || !this.config.healthCheckEnabled) {
+      this.updateAvailabilityGauges(false, false);
       this.structuredLogger.info({
         event: 'ai.provider.availability_check.completed',
         component: AiHealthService.name,
@@ -126,6 +138,12 @@ export class AiHealthService {
       } else {
         overallStatus = 'OFFLINE';
       }
+
+      this.lastCheckedAtMs = Date.now();
+      if (llmHealth.isHealthy || embeddingHealth.isHealthy) {
+        this.lastSuccessfulCheckAtMs = this.lastCheckedAtMs;
+      }
+      this.updateAvailabilityGauges(llmHealth.isHealthy, embeddingHealth.isHealthy);
 
       this.structuredLogger.emit({
         level: overallStatus === 'OPERATIONAL' ? 'INFO' : 'WARN',
@@ -269,6 +287,12 @@ export class AiHealthService {
       });
     }
 
+    this.lastCheckedAtMs = Date.now();
+    if (chatCapable || embedCapable) {
+      this.lastSuccessfulCheckAtMs = this.lastCheckedAtMs;
+    }
+    this.updateAvailabilityGauges(chatCapable, embedCapable);
+
     this.structuredLogger.emit({
       level: overallStatus === 'OPERATIONAL' ? 'INFO' : 'WARN',
       event: 'ai.provider.availability_check.completed',
@@ -307,5 +331,37 @@ export class AiHealthService {
       embedding: embeddingHealth,
       timestamp,
     };
+  }
+
+  public refreshStaleAvailability(nowMs = Date.now()): {
+    isStale: boolean;
+    lastCheckedAtMs?: number;
+    lastSuccessfulCheckAtMs?: number;
+  } {
+    const isStale =
+      this.lastCheckedAtMs === undefined || nowMs - this.lastCheckedAtMs > this.availabilityTtlMs;
+    if (isStale) {
+      this.updateAvailabilityGauges(false, false);
+    }
+    return {
+      isStale,
+      lastCheckedAtMs: this.lastCheckedAtMs,
+      lastSuccessfulCheckAtMs: this.lastSuccessfulCheckAtMs,
+    };
+  }
+
+  private updateAvailabilityGauges(chatAvailable: boolean, embeddingAvailable: boolean): void {
+    this.metricsService.setProviderAvailability({
+      provider: this.config.llmProvider,
+      model: this.config.chatModel,
+      role: 'chat',
+      available: chatAvailable,
+    });
+    this.metricsService.setProviderAvailability({
+      provider: this.config.embeddingProvider,
+      model: this.config.embeddingModel,
+      role: 'embedding',
+      available: embeddingAvailable,
+    });
   }
 }

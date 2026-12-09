@@ -15,6 +15,7 @@ import {
 import { AI_EMBEDDING_PROVIDER_TOKEN, AI_CONFIG_TOKEN } from '../ai.tokens';
 import { AiConfiguration } from '../config/ai.config';
 import { classifyAiException } from '../observability/ai-exception-classifier';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../observability/ai-metrics.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -76,6 +77,7 @@ export interface EmbeddingPipelineResult {
 export class EmbeddingGenerationPipelineService {
   private readonly logger = new Logger(EmbeddingGenerationPipelineService.name);
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Inject(AI_EMBEDDING_PROVIDER_TOKEN)
@@ -85,8 +87,12 @@ export class EmbeddingGenerationPipelineService {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   /**
@@ -119,6 +125,7 @@ export class EmbeddingGenerationPipelineService {
       this.validateSourceChunks(chunks, documentId, documentVersionId);
 
       if (chunks.length === 0) {
+        const emptyElapsedMs = performance.now() - startPerf;
         this.structuredLogger.info({
           event: 'ai.embedding.completed',
           component: EmbeddingGenerationPipelineService.name,
@@ -126,11 +133,18 @@ export class EmbeddingGenerationPipelineService {
           provider,
           model,
           status: 'EMPTY',
-          durationMs: performance.now() - startPerf,
+          durationMs: emptyElapsedMs,
           batchSize,
           batchCount: 0,
           itemCount: 0,
           retryCount: 0,
+        });
+        this.metricsService.recordEmbeddingDuration({
+          operation: 'document',
+          provider,
+          model,
+          status: 'EMPTY',
+          durationMs: emptyElapsedMs,
         });
 
         return {
@@ -308,6 +322,13 @@ export class EmbeddingGenerationPipelineService {
           errorCategory: 'EMBEDDING_FAILED',
           errorCode: firstFailure?.errorCode ?? 'EMBEDDING_BATCH_FAILED',
         });
+        this.metricsService.recordEmbeddingDuration({
+          operation: 'document',
+          provider,
+          model,
+          status: 'EMBEDDING_FAILED',
+          durationMs: elapsedPerfMs,
+        });
       } else {
         this.structuredLogger.info({
           event: 'ai.embedding.completed',
@@ -321,6 +342,13 @@ export class EmbeddingGenerationPipelineService {
           batchCount: totalBatches,
           itemCount: successfulEmbeddings.length,
           retryCount: totalRetries,
+        });
+        this.metricsService.recordEmbeddingDuration({
+          operation: 'document',
+          provider,
+          model,
+          status: 'SUCCESS',
+          durationMs: elapsedPerfMs,
         });
       }
 
@@ -338,6 +366,7 @@ export class EmbeddingGenerationPipelineService {
         retryCount: totalRetries,
       };
     } catch (err: unknown) {
+      const elapsedPerfMs = performance.now() - startPerf;
       const classified = classifyAiException(err);
       const isCancelled = classified.errorCategory === 'CANCELLED';
       this.structuredLogger.emit({
@@ -348,11 +377,18 @@ export class EmbeddingGenerationPipelineService {
         provider,
         model,
         status: isCancelled ? 'CANCELLED' : 'FAILED',
-        durationMs: performance.now() - startPerf,
+        durationMs: elapsedPerfMs,
         batchSize,
         itemCount: chunks.length,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordEmbeddingDuration({
+        operation: 'document',
+        provider,
+        model,
+        status: classified.errorCategory,
+        durationMs: elapsedPerfMs,
       });
       throw err;
     }

@@ -21,6 +21,7 @@ import {
 import { AI_EMBEDDING_PROVIDER_TOKEN, AI_CONFIG_TOKEN } from '../../ai.tokens';
 import { AiConfiguration } from '../../config/ai.config';
 import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -46,6 +47,7 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
   public static readonly DEFAULT_DIMENSIONS = 1024;
 
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Inject(AI_EMBEDDING_PROVIDER_TOKEN)
@@ -55,8 +57,12 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   public async generateQueryEmbedding(
@@ -125,6 +131,7 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
         `Generated query embedding in ${durationMs}ms (dims: ${vector.dimensions}, model: ${modelIdentifier})`,
       );
 
+      const elapsedPerfMs = performance.now() - startPerf;
       this.structuredLogger.info({
         event: 'ai.embedding.completed',
         component: QueryEmbeddingService.name,
@@ -132,8 +139,15 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
         provider,
         model: modelIdentifier,
         status: 'SUCCESS',
-        durationMs: performance.now() - startPerf,
+        durationMs: elapsedPerfMs,
         itemCount: 1,
+      });
+      this.metricsService.recordEmbeddingDuration({
+        operation: 'query',
+        provider,
+        model: modelIdentifier,
+        status: 'SUCCESS',
+        durationMs: elapsedPerfMs,
       });
 
       return {
@@ -145,6 +159,7 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
         normalizedQuery,
       };
     } catch (err: unknown) {
+      const elapsedPerfMs = performance.now() - startPerf;
       const classified = classifyAiException(err);
       const isCancelled = classified.errorCategory === 'CANCELLED';
       this.structuredLogger.emit({
@@ -155,10 +170,17 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
         provider,
         model: configuredModel,
         status: isCancelled ? 'CANCELLED' : 'FAILED',
-        durationMs: performance.now() - startPerf,
+        durationMs: elapsedPerfMs,
         itemCount: 1,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordEmbeddingDuration({
+        operation: 'query',
+        provider,
+        model: configuredModel,
+        status: classified.errorCategory,
+        durationMs: elapsedPerfMs,
       });
       throw err;
     }

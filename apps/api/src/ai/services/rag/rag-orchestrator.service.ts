@@ -1,6 +1,8 @@
 import { Injectable, Inject, Optional, Logger } from '@nestjs/common';
 import { CorrelationContext } from '../../../platform/audit/correlation-context';
 import {
+  AI_METRICS_SERVICE,
+  AiMetricsService,
   classifyAiException,
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -59,6 +61,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
   private readonly observability: GenerationObservabilityService;
   private readonly privacyGuard: ConversationPrivacyGuardService;
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Inject(SEMANTIC_SEARCH_USE_CASE_PORT)
@@ -84,6 +87,9 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     const isCitationValidator = (val: unknown): val is ICitationValidatorPort =>
       typeof val === 'object' &&
@@ -137,6 +143,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     this.config = { ...DEFAULT_AI_CONFIG, ...passedConfig };
     this.privacyGuard = privacyGuard ?? new ConversationPrivacyGuardService();
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   public async execute(command: GenerateGroundedAnswerCommand): Promise<RAGAnswer> {
@@ -176,8 +183,12 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
       model: this.config.chatModel,
     });
 
+    const recordMetrics = !this.metricsService.isInsideRequestMetricsScope();
+
     try {
       const answer = await this.runPipeline(command, requestId, correlationId, startTime);
+      const durationMs = performance.now() - startTime;
+      const terminalStatus = answer.grounded ? 'SUCCESS' : 'ABSTAINED';
       this.structuredLogger.info({
         event: 'ai.request.completed',
         component: 'RAGOrchestratorService',
@@ -186,13 +197,27 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
         requestId,
         provider: this.config.llmProvider,
         model: answer.metadata.model,
-        status: answer.grounded ? 'SUCCESS' : 'ABSTAINED',
-        durationMs: performance.now() - startTime,
+        status: terminalStatus,
+        durationMs,
       });
+      if (recordMetrics) {
+        this.metricsService.recordRequestCompleted({
+          operation: 'rag.query',
+          provider: this.config.llmProvider,
+          model: this.config.chatModel,
+          status: terminalStatus,
+          durationMs,
+        });
+      }
       return answer;
     } catch (err: unknown) {
       const durationMs = performance.now() - startTime;
       const classified = classifyAiException(err);
+      const isPreAcceptanceRejection =
+        classified.errorCategory === 'VALIDATION' ||
+        classified.errorCategory === 'AUTHORIZATION' ||
+        classified.errorCategory === 'AUTHENTICATION';
+
       if (classified.errorCategory === 'CANCELLED') {
         this.structuredLogger.warn({
           event: 'ai.request.cancelled',
@@ -207,6 +232,15 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
           errorCategory: classified.errorCategory,
           errorCode: classified.errorCode,
         });
+        if (recordMetrics) {
+          this.metricsService.recordRequestCompleted({
+            operation: 'rag.query',
+            provider: this.config.llmProvider,
+            model: this.config.chatModel,
+            status: 'CANCELLED',
+            durationMs,
+          });
+        }
       } else {
         this.structuredLogger.emit({
           level: classified.isExpected ? 'WARN' : 'ERROR',
@@ -223,6 +257,17 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
           errorCode: classified.errorCode,
           message: classified.safeMessage,
         });
+        if (recordMetrics && !isPreAcceptanceRejection) {
+          this.metricsService.recordRequestFailed({
+            operation: 'rag.query',
+            provider: this.config.llmProvider,
+            model: this.config.chatModel,
+            status: classified.errorCategory === 'PROVIDER_TIMEOUT' ? 'TIMEOUT' : 'FAILED',
+            errorCategory: classified.errorCategory,
+            errorCode: classified.errorCode,
+            durationMs,
+          });
+        }
       }
       throw err;
     }

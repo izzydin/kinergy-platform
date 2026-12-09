@@ -8,7 +8,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggingModule } from '../platform/logging/logging.module';
-import { STRUCTURED_AI_LOGGER, StructuredAiLoggerService } from './observability';
+import {
+  AI_METRICS_SERVICE,
+  AiMetricsService,
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from './observability';
 import {
   AI_LLM_PROVIDER_TOKEN,
   AI_EMBEDDING_PROVIDER_TOKEN,
@@ -491,13 +496,17 @@ export class AiModule implements OnApplicationBootstrap {
 
     const llmProvider = {
       provide: AI_LLM_PROVIDER_TOKEN,
-      useFactory: (aiConfig: AiConfiguration) => {
+      useFactory: (
+        aiConfig: AiConfiguration,
+        structuredLogger: StructuredAiLoggerService,
+        metricsService: AiMetricsService,
+      ) => {
         if (!aiConfig.enabled || options.useMocks || aiConfig.llmProvider === 'mock') {
           return new MockLLMAdapter();
         }
-        return new OllamaLLMAdapter(aiConfig);
+        return new OllamaLLMAdapter(aiConfig, structuredLogger, metricsService);
       },
-      inject: [AI_CONFIG_TOKEN],
+      inject: [AI_CONFIG_TOKEN, STRUCTURED_AI_LOGGER, AI_METRICS_SERVICE],
     };
 
     const embeddingProvider = {
@@ -1028,6 +1037,11 @@ export class AiModule implements OnApplicationBootstrap {
           provide: STRUCTURED_AI_LOGGER,
           useExisting: StructuredAiLoggerService,
         },
+        AiMetricsService,
+        {
+          provide: AI_METRICS_SERVICE,
+          useExisting: AiMetricsService,
+        },
       ],
       exports: [
         AI_CONFIG_TOKEN,
@@ -1036,6 +1050,8 @@ export class AiModule implements OnApplicationBootstrap {
         AiHealthService,
         StructuredAiLoggerService,
         STRUCTURED_AI_LOGGER,
+        AiMetricsService,
+        AI_METRICS_SERVICE,
         KNOWLEDGE_DOCUMENT_REPOSITORY,
         KNOWLEDGE_DOCUMENT_REPOSITORY_PORT,
         INGESTION_JOB_REPOSITORY,

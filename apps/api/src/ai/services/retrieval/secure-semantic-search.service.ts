@@ -33,6 +33,7 @@ import { RetrievalSecurityPolicyService } from './retrieval-security-policy.serv
 import { RetrievalObservabilityService, RetrievalOutcome } from './retrieval-observability.service';
 import { RetrievalCircuitBreaker } from './retrieval-circuit-breaker';
 import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -50,6 +51,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
   private readonly observability: RetrievalObservabilityService;
   private readonly circuitBreaker: RetrievalCircuitBreaker;
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Inject(QUERY_EMBEDDING_USE_CASE_PORT)
@@ -73,9 +75,13 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.observability = observability || new RetrievalObservabilityService();
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.metricsService = metricsService ?? new AiMetricsService();
     this.circuitBreaker = new RetrievalCircuitBreaker({
       failureThreshold:
         aiConfig?.retrievalRerankerFailureThreshold ??
@@ -129,6 +135,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       );
       const authErr = new UnauthorizedRetrievalException('Tenant identification is required.');
       const classified = classifyAiException(authErr);
+      const failDurationMs = performance.now() - startTime;
       this.structuredLogger.warn({
         event: 'ai.retrieval.failed',
         component: SecureSemanticSearchService.name,
@@ -137,10 +144,16 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         requestId: command.requestId,
         strategy: resolvedStrategy,
         status: 'FAILED',
-        durationMs: performance.now() - startTime,
+        durationMs: failDurationMs,
         rerankingEnabled: isRerankerConfigured,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: resolvedStrategy,
+        status: classified.errorCategory,
+        durationMs: failDurationMs,
       });
       throw authErr;
     }
@@ -157,6 +170,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       );
       const authErr = new UnauthorizedRetrievalException('Tenant identification cannot be empty.');
       const classified = classifyAiException(authErr);
+      const failDurationMs = performance.now() - startTime;
       this.structuredLogger.warn({
         event: 'ai.retrieval.failed',
         component: SecureSemanticSearchService.name,
@@ -165,10 +179,16 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         requestId: command.requestId,
         strategy: resolvedStrategy,
         status: 'FAILED',
-        durationMs: performance.now() - startTime,
+        durationMs: failDurationMs,
         rerankingEnabled: isRerankerConfigured,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: resolvedStrategy,
+        status: classified.errorCategory,
+        durationMs: failDurationMs,
       });
       throw authErr;
     }
@@ -184,6 +204,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       );
       const valErr = new EmptyRetrievalQueryException('Query string must be non-empty.');
       const classified = classifyAiException(valErr);
+      const valDurationMs = performance.now() - startTime;
       this.structuredLogger.warn({
         event: 'ai.retrieval.failed',
         component: SecureSemanticSearchService.name,
@@ -192,10 +213,16 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         requestId: command.requestId,
         strategy: resolvedStrategy,
         status: 'FAILED',
-        durationMs: performance.now() - startTime,
+        durationMs: valDurationMs,
         rerankingEnabled: isRerankerConfigured,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: resolvedStrategy,
+        status: classified.errorCategory,
+        durationMs: valDurationMs,
       });
       throw valErr;
     }
@@ -260,6 +287,17 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         isEmpty: true,
         rerankingEnabled: false,
       });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: resolvedStrategy,
+        status: 'DENIED',
+        durationMs,
+      });
+      this.metricsService.recordRetrievedChunks({
+        stage: 'final',
+        strategy: resolvedStrategy,
+        count: 0,
+      });
 
       return RetrievalResult.empty(emptyQuery, 'none', durationMs);
     }
@@ -316,6 +354,17 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         resultCount: 0,
         isEmpty: true,
         rerankingEnabled: false,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: resolvedStrategy,
+        status: 'DENIED',
+        durationMs,
+      });
+      this.metricsService.recordRetrievedChunks({
+        stage: 'final',
+        strategy: resolvedStrategy,
+        count: 0,
       });
 
       return RetrievalResult.empty(emptyQuery, 'none', durationMs);
@@ -425,6 +474,18 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         isEmpty: true,
         rerankingEnabled: false,
       });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: RetrievalSearchMode.SEMANTIC,
+        provider: 'pgvector',
+        status: 'EMPTY',
+        durationMs,
+      });
+      this.metricsService.recordRetrievedChunks({
+        stage: 'final',
+        strategy: RetrievalSearchMode.SEMANTIC,
+        count: 0,
+      });
 
       return RetrievalResult.empty(emptyQuery, 'none', durationMs);
     }
@@ -456,6 +517,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         embErr,
       );
       const classified = classifyAiException(embErr);
+      const totalFailMs = performance.now() - startTime;
       this.structuredLogger.emit({
         level: classified.isExpected ? 'WARN' : 'ERROR',
         event: 'ai.retrieval.failed',
@@ -467,10 +529,17 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         provider: this.aiConfig?.embeddingProvider,
         model: activeGen.profile.modelName,
         status: classified.errorCategory === 'CANCELLED' ? 'CANCELLED' : 'FAILED',
-        durationMs: performance.now() - startTime,
+        durationMs: totalFailMs,
         rerankingEnabled: false,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: RetrievalSearchMode.SEMANTIC,
+        provider: 'pgvector',
+        status: classified.errorCategory,
+        durationMs: totalFailMs,
       });
       throw providerErr;
     }
@@ -543,6 +612,8 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       );
       const dbException = new RetrievalDatabaseException(sanitized.safeMessage, dbErr);
       const classified = classifyAiException(dbException);
+      const semFailMs = performance.now() - searchStart;
+      const totalFailMs = performance.now() - startTime;
       this.structuredLogger.error({
         event: 'ai.retrieval.failed',
         component: SecureSemanticSearchService.name,
@@ -553,7 +624,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         provider: 'pgvector',
         model: activeGen.profile.modelName,
         status: 'FAILED',
-        durationMs: performance.now() - searchStart,
+        durationMs: semFailMs,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
       });
@@ -567,10 +638,24 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         provider: 'pgvector',
         model: activeGen.profile.modelName,
         status: 'FAILED',
-        durationMs: performance.now() - startTime,
+        durationMs: totalFailMs,
         rerankingEnabled: false,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'semantic',
+        strategy: RetrievalSearchMode.SEMANTIC,
+        provider: 'pgvector',
+        status: classified.errorCategory,
+        durationMs: semFailMs,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: RetrievalSearchMode.SEMANTIC,
+        provider: 'pgvector',
+        status: classified.errorCategory,
+        durationMs: totalFailMs,
       });
       throw dbException;
     }
@@ -621,6 +706,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       topSimilarityScore: chunks.length > 0 && chunks[0] ? chunks[0].similarity.value : undefined,
     });
 
+    const semanticStatus = chunks.length > 0 ? 'SUCCESS' : 'EMPTY';
     this.structuredLogger.info({
       event: 'ai.retrieval.completed',
       component: SecureSemanticSearchService.name,
@@ -630,7 +716,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       strategy: RetrievalSearchMode.SEMANTIC,
       provider: 'pgvector',
       model: activeGen.profile.modelName,
-      status: chunks.length > 0 ? 'SUCCESS' : 'EMPTY',
+      status: semanticStatus,
       durationMs: searchDurationMs,
       resultCount: chunks.length,
       isEmpty: chunks.length === 0,
@@ -645,11 +731,31 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       strategy: RetrievalSearchMode.SEMANTIC,
       provider: 'pgvector',
       model: activeGen.profile.modelName,
-      status: chunks.length > 0 ? 'SUCCESS' : 'EMPTY',
+      status: semanticStatus,
       durationMs: totalDurationMs,
       resultCount: chunks.length,
       isEmpty: chunks.length === 0,
       rerankingEnabled: false,
+    });
+
+    this.metricsService.recordRetrievalDuration({
+      stage: 'semantic',
+      strategy: RetrievalSearchMode.SEMANTIC,
+      provider: 'pgvector',
+      status: semanticStatus,
+      durationMs: searchDurationMs,
+    });
+    this.metricsService.recordRetrievalDuration({
+      stage: 'total',
+      strategy: RetrievalSearchMode.SEMANTIC,
+      provider: 'pgvector',
+      status: semanticStatus,
+      durationMs: totalDurationMs,
+    });
+    this.metricsService.recordRetrievedChunks({
+      stage: 'final',
+      strategy: RetrievalSearchMode.SEMANTIC,
+      count: chunks.length,
     });
 
     return RetrievalResult.create({
@@ -678,6 +784,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         'Lexical retrieval repository is not configured.',
       );
       const classified = classifyAiException(dbErr);
+      const lexMissingMs = performance.now() - startTime;
       this.structuredLogger.error({
         event: 'ai.retrieval.failed',
         component: SecureSemanticSearchService.name,
@@ -687,9 +794,16 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         strategy: RetrievalSearchMode.KEYWORD,
         provider: 'postgresql',
         status: 'FAILED',
-        durationMs: performance.now() - startTime,
+        durationMs: lexMissingMs,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: RetrievalSearchMode.KEYWORD,
+        provider: 'postgresql',
+        status: classified.errorCategory,
+        durationMs: lexMissingMs,
       });
       throw dbErr;
     }
@@ -743,6 +857,8 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       );
       const dbException = new RetrievalDatabaseException(sanitized.safeMessage, dbErr);
       const classified = classifyAiException(dbException);
+      const lexFailMs = performance.now() - searchStart;
+      const totalLexFailMs = performance.now() - startTime;
       this.structuredLogger.error({
         event: 'ai.retrieval.failed',
         component: SecureSemanticSearchService.name,
@@ -752,7 +868,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         strategy: RetrievalSearchMode.KEYWORD,
         provider: 'postgresql',
         status: 'FAILED',
-        durationMs: performance.now() - searchStart,
+        durationMs: lexFailMs,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
       });
@@ -765,10 +881,24 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         strategy: RetrievalSearchMode.KEYWORD,
         provider: 'postgresql',
         status: 'FAILED',
-        durationMs: performance.now() - startTime,
+        durationMs: totalLexFailMs,
         rerankingEnabled: false,
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'lexical',
+        strategy: RetrievalSearchMode.KEYWORD,
+        provider: 'postgresql',
+        status: classified.errorCategory,
+        durationMs: lexFailMs,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: RetrievalSearchMode.KEYWORD,
+        provider: 'postgresql',
+        status: classified.errorCategory,
+        durationMs: totalLexFailMs,
       });
       throw dbException;
     }
@@ -816,6 +946,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       topSimilarityScore: chunks.length > 0 && chunks[0] ? chunks[0].similarity.value : undefined,
     });
 
+    const lexicalStatus = chunks.length > 0 ? 'SUCCESS' : 'EMPTY';
     this.structuredLogger.info({
       event: 'ai.retrieval.completed',
       component: SecureSemanticSearchService.name,
@@ -824,7 +955,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       requestId: command.requestId,
       strategy: RetrievalSearchMode.KEYWORD,
       provider: 'postgresql',
-      status: chunks.length > 0 ? 'SUCCESS' : 'EMPTY',
+      status: lexicalStatus,
       durationMs: searchDurationMs,
       resultCount: chunks.length,
       isEmpty: chunks.length === 0,
@@ -838,11 +969,31 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       requestId: command.requestId,
       strategy: RetrievalSearchMode.KEYWORD,
       provider: 'postgresql',
-      status: chunks.length > 0 ? 'SUCCESS' : 'EMPTY',
+      status: lexicalStatus,
       durationMs: totalDurationMs,
       resultCount: chunks.length,
       isEmpty: chunks.length === 0,
       rerankingEnabled: false,
+    });
+
+    this.metricsService.recordRetrievalDuration({
+      stage: 'lexical',
+      strategy: RetrievalSearchMode.KEYWORD,
+      provider: 'postgresql',
+      status: lexicalStatus,
+      durationMs: searchDurationMs,
+    });
+    this.metricsService.recordRetrievalDuration({
+      stage: 'total',
+      strategy: RetrievalSearchMode.KEYWORD,
+      provider: 'postgresql',
+      status: lexicalStatus,
+      durationMs: totalDurationMs,
+    });
+    this.metricsService.recordRetrievedChunks({
+      stage: 'final',
+      strategy: RetrievalSearchMode.KEYWORD,
+      count: chunks.length,
     });
 
     return RetrievalResult.create({
@@ -943,6 +1094,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         vectorSearchDurationMs = performance.now() - vecStart;
         semanticArmDurationMs = performance.now() - armStart;
 
+        const armSemStatus = chunks.length > 0 ? 'SUCCESS' : 'EMPTY';
         this.structuredLogger.info({
           event: 'ai.retrieval.completed',
           component: SecureSemanticSearchService.name,
@@ -952,10 +1104,22 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
           strategy: RetrievalSearchMode.HYBRID,
           provider: 'pgvector',
           model: activeGen.profile.modelName,
-          status: chunks.length > 0 ? 'SUCCESS' : 'EMPTY',
+          status: armSemStatus,
           durationMs: vectorSearchDurationMs,
           resultCount: chunks.length,
           isEmpty: chunks.length === 0,
+        });
+        this.metricsService.recordRetrievalDuration({
+          stage: 'semantic',
+          strategy: RetrievalSearchMode.HYBRID,
+          provider: 'pgvector',
+          status: armSemStatus,
+          durationMs: vectorSearchDurationMs,
+        });
+        this.metricsService.recordRetrievedChunks({
+          stage: 'semantic_candidates',
+          strategy: RetrievalSearchMode.HYBRID,
+          count: chunks.length,
         });
 
         return chunks;
@@ -978,6 +1142,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         lexicalSearchDurationMs = performance.now() - lexStart;
         lexicalArmDurationMs = lexicalSearchDurationMs;
 
+        const armLexStatus = chunks.length > 0 ? 'SUCCESS' : 'EMPTY';
         this.structuredLogger.info({
           event: 'ai.retrieval.completed',
           component: SecureSemanticSearchService.name,
@@ -986,10 +1151,22 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
           requestId: command.requestId,
           strategy: RetrievalSearchMode.HYBRID,
           provider: 'postgresql',
-          status: chunks.length > 0 ? 'SUCCESS' : 'EMPTY',
+          status: armLexStatus,
           durationMs: lexicalSearchDurationMs,
           resultCount: chunks.length,
           isEmpty: chunks.length === 0,
+        });
+        this.metricsService.recordRetrievalDuration({
+          stage: 'lexical',
+          strategy: RetrievalSearchMode.HYBRID,
+          provider: 'postgresql',
+          status: armLexStatus,
+          durationMs: lexicalSearchDurationMs,
+        });
+        this.metricsService.recordRetrievedChunks({
+          stage: 'lexical_candidates',
+          strategy: RetrievalSearchMode.HYBRID,
+          count: chunks.length,
         });
 
         return chunks;
@@ -1029,6 +1206,13 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
       });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'semantic',
+        strategy: RetrievalSearchMode.HYBRID,
+        provider: 'pgvector',
+        status: classified.errorCategory,
+        durationMs: semanticArmDurationMs,
+      });
     }
 
     if (lexArmResult.status === 'fulfilled') {
@@ -1053,6 +1237,13 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
       });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'lexical',
+        strategy: RetrievalSearchMode.HYBRID,
+        provider: 'postgresql',
+        status: classified.errorCategory,
+        durationMs: lexicalArmDurationMs,
+      });
     }
 
     // Fail closed if both arms failed
@@ -1069,6 +1260,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         'Both semantic and lexical retrieval arms failed during hybrid retrieval.',
       );
       const classified = classifyAiException(dbErr);
+      const bothFailMs = performance.now() - startTime;
       this.structuredLogger.error({
         event: 'ai.retrieval.failed',
         component: SecureSemanticSearchService.name,
@@ -1077,13 +1269,20 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
         requestId: command.requestId,
         strategy: RetrievalSearchMode.HYBRID,
         status: 'FAILED',
-        durationMs: performance.now() - startTime,
+        durationMs: bothFailMs,
         rerankingEnabled: Boolean(
           (this.aiConfig?.retrievalRerankerEnabled ?? DEFAULT_AI_CONFIG.retrievalRerankerEnabled) &&
           this.rerankerPort,
         ),
         errorCategory: classified.errorCategory,
         errorCode: classified.errorCode,
+      });
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
+        strategy: RetrievalSearchMode.HYBRID,
+        provider: 'hybrid',
+        status: classified.errorCategory,
+        durationMs: bothFailMs,
       });
       throw dbErr;
     }
@@ -1132,6 +1331,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     }
     const fusionDurationMs = performance.now() - fuseStart;
 
+    const fusionStatus = fusedChunks.length > 0 ? 'SUCCESS' : 'EMPTY';
     this.structuredLogger.info({
       event: 'ai.retrieval.completed',
       component: SecureSemanticSearchService.name,
@@ -1139,10 +1339,21 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       correlationId: command.correlationId,
       requestId: command.requestId,
       strategy: RetrievalSearchMode.HYBRID,
-      status: fusedChunks.length > 0 ? 'SUCCESS' : 'EMPTY',
+      status: fusionStatus,
       durationMs: fusionDurationMs,
       resultCount: fusedChunks.length,
       isEmpty: fusedChunks.length === 0,
+    });
+    this.metricsService.recordRetrievalDuration({
+      stage: 'fusion',
+      strategy: RetrievalSearchMode.HYBRID,
+      status: fusionStatus,
+      durationMs: fusionDurationMs,
+    });
+    this.metricsService.recordRetrievedChunks({
+      stage: 'fusion_candidates',
+      strategy: RetrievalSearchMode.HYBRID,
+      count: fusedChunks.length,
     });
 
     this.observability.recordSpan({
@@ -1218,6 +1429,7 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
           });
         }
 
+        const rerankStatus = finalChunks.length > 0 ? 'SUCCESS' : 'EMPTY';
         this.structuredLogger.info({
           event: 'ai.retrieval.completed',
           component: SecureSemanticSearchService.name,
@@ -1227,11 +1439,18 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
           strategy: RetrievalSearchMode.HYBRID,
           provider: rerankerProvider,
           model: rerankerModel,
-          status: finalChunks.length > 0 ? 'SUCCESS' : 'EMPTY',
+          status: rerankStatus,
           durationMs: rerankingDurationMs,
           resultCount: finalChunks.length,
           isEmpty: finalChunks.length === 0,
           rerankingEnabled: true,
+        });
+        this.metricsService.recordRetrievalDuration({
+          stage: 'rerank',
+          strategy: RetrievalSearchMode.HYBRID,
+          provider: rerankerProvider,
+          status: rerankStatus,
+          durationMs: rerankingDurationMs,
         });
       } catch (err: unknown) {
         rerankingDurationMs = performance.now() - rerankStart;
@@ -1265,6 +1484,13 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
           degraded: true,
           errorCategory: classified.errorCategory,
           errorCode: classified.errorCode,
+        });
+        this.metricsService.recordRetrievalDuration({
+          stage: 'rerank',
+          strategy: RetrievalSearchMode.HYBRID,
+          provider: rerankerProvider,
+          status: 'FALLBACK',
+          durationMs: rerankingDurationMs,
         });
         finalChunks = fusedChunks.slice(0, boundedTopK);
       }
@@ -1318,6 +1544,12 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     const hasDegradedFallback =
       semArmResult.status === 'rejected' || lexArmResult.status === 'rejected' || rerankFailed;
 
+    const hybridMetricStatus = hasDegradedFallback
+      ? 'PARTIAL_FALLBACK'
+      : finalChunks.length > 0
+        ? 'SUCCESS'
+        : 'EMPTY';
+
     this.structuredLogger.emit({
       level: hasDegradedFallback ? 'WARN' : 'INFO',
       event: 'ai.retrieval.completed',
@@ -1332,6 +1564,19 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
       isEmpty: finalChunks.length === 0,
       rerankingEnabled: rerankingActive,
       degraded: hasDegradedFallback ? true : undefined,
+    });
+
+    this.metricsService.recordRetrievalDuration({
+      stage: 'total',
+      strategy: RetrievalSearchMode.HYBRID,
+      provider: 'hybrid',
+      status: hybridMetricStatus,
+      durationMs: totalDurationMs,
+    });
+    this.metricsService.recordRetrievedChunks({
+      stage: 'final',
+      strategy: RetrievalSearchMode.HYBRID,
+      count: finalChunks.length,
     });
 
     return RetrievalResult.create({

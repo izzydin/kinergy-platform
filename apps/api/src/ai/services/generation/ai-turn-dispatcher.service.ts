@@ -1,6 +1,8 @@
 import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
 import { CorrelationContext } from '../../../platform/audit/correlation-context';
 import {
+  AI_METRICS_SERVICE,
+  AiMetricsService,
   classifyAiException,
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -41,6 +43,7 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
   private readonly activeExecutions = new Map<string, ActiveExecutionRecord>();
 
   private readonly structuredLogger: StructuredAiLoggerService;
+  private readonly metricsService: AiMetricsService;
 
   constructor(
     @Inject(AI_CONVERSATION_TURN_REPOSITORY_PORT)
@@ -49,8 +52,12 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
     @Optional()
     @Inject(STRUCTURED_AI_LOGGER)
     structuredLogger?: StructuredAiLoggerService,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
+    this.metricsService = metricsService ?? new AiMetricsService();
   }
 
   public async dispatchTurn(command: TurnDispatchCommand): Promise<TurnDispatchResult> {
@@ -158,6 +165,7 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
           });
           if (!terminalEmitted) {
             terminalEmitted = true;
+            const durationMs = performance.now() - startTime;
             if (abortController.signal.aborted) {
               this.structuredLogger.warn({
                 event: 'ai.request.cancelled',
@@ -166,9 +174,14 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
                 correlationId: resolvedCorrelationId,
                 requestId: resolvedRequestId,
                 status: 'CANCELLED',
-                durationMs: performance.now() - startTime,
+                durationMs,
                 errorCategory: 'CANCELLED',
                 errorCode: 'GENERATION_CANCELLED',
+              });
+              this.metricsService.recordRequestCompleted({
+                operation: 'conversation.turn.execute',
+                status: 'CANCELLED',
+                durationMs,
               });
             } else {
               this.structuredLogger.info({
@@ -178,7 +191,12 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
                 correlationId: resolvedCorrelationId,
                 requestId: resolvedRequestId,
                 status: 'SUCCESS',
-                durationMs: performance.now() - startTime,
+                durationMs,
+              });
+              this.metricsService.recordRequestCompleted({
+                operation: 'conversation.turn.execute',
+                status: 'SUCCESS',
+                durationMs,
               });
             }
           }
@@ -190,6 +208,7 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
           );
           if (!terminalEmitted) {
             terminalEmitted = true;
+            const durationMs = performance.now() - startTime;
             if (abortController.signal.aborted || obsClassified.errorCategory === 'CANCELLED') {
               this.structuredLogger.warn({
                 event: 'ai.request.cancelled',
@@ -198,9 +217,14 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
                 correlationId: resolvedCorrelationId,
                 requestId: resolvedRequestId,
                 status: 'CANCELLED',
-                durationMs: performance.now() - startTime,
+                durationMs,
                 errorCategory: 'CANCELLED',
                 errorCode: obsClassified.errorCode,
+              });
+              this.metricsService.recordRequestCompleted({
+                operation: 'conversation.turn.execute',
+                status: 'CANCELLED',
+                durationMs,
               });
             } else {
               this.structuredLogger.emit({
@@ -211,10 +235,17 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
                 correlationId: resolvedCorrelationId,
                 requestId: resolvedRequestId,
                 status: 'FAILED',
-                durationMs: performance.now() - startTime,
+                durationMs,
                 errorCategory: obsClassified.errorCategory,
                 errorCode: obsClassified.errorCode,
                 message: obsClassified.safeMessage,
+              });
+              this.metricsService.recordRequestFailed({
+                operation: 'conversation.turn.execute',
+                status: obsClassified.errorCategory === 'PROVIDER_TIMEOUT' ? 'TIMEOUT' : 'FAILED',
+                errorCategory: obsClassified.errorCategory,
+                errorCode: obsClassified.errorCode,
+                durationMs,
               });
             }
           }
@@ -223,6 +254,9 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
           executionResolve();
         }
       };
+
+      const executeScopedTurn = (): Promise<void> =>
+        this.metricsService.runInRequestMetricsScope(runTurn);
 
       if (resolvedCorrelationId) {
         await CorrelationContext.run(
@@ -233,10 +267,10 @@ export class AiTurnDispatcherService implements IAiTurnDispatcherPort {
             userAgent: null,
             sourceChannel: 'WORKER',
           },
-          runTurn,
+          executeScopedTurn,
         );
       } else {
-        await runTurn();
+        await executeScopedTurn();
       }
     });
 
