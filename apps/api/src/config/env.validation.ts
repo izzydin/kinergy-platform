@@ -110,6 +110,14 @@ export const envSchema = z
     AI_OLLAMA_HEALTH_TIMEOUT_MS: z.coerce.number().positive().default(3000),
     AI_HEALTH_CACHE_TTL_MS: z.coerce.number().min(0).default(0),
     AI_HEALTH_POLL_INTERVAL_MS: z.coerce.number().min(0).default(0),
+    AI_ALERT_DISABLED_RULES: z.string().optional(),
+    AI_ALERT_EVALUATOR_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    AI_ALERT_WEBHOOK_URL: z.string().url().optional(),
+    AI_ALERT_WEBHOOK_SECRET: z.string().min(16).optional(),
+    AI_ALERT_DASHBOARD_PATH: z.string().default('/admin/ai-operations'),
     AI_RESOURCE_TELEMETRY_ENABLED: z
       .enum(['true', 'false'])
       .default('true')

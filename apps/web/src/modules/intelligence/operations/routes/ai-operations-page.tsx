@@ -9,10 +9,12 @@ import { IngestionPipelineSection } from '../components/ingestion-pipeline-secti
 import { ProviderModelHealthSection } from '../components/provider-model-health-section';
 import { InfrastructureGpuSection } from '../components/infrastructure-gpu-section';
 import { RecentErrorsSection } from '../components/recent-errors-section';
+import { OperationalAlertsSection } from '../components/operational-alerts-section';
 import { useAiOperationsOverview } from '../hooks/use-ai-operations';
 import type { MonitoringWindowOption } from '../types/ai-operations.types';
 
 const SECTION_LINKS = [
+  { href: '#ai-operational-alerts', label: 'Operational Alerts' },
   { href: '#ai-request-performance', label: 'AI Request Performance' },
   { href: '#retrieval-embedding', label: 'Retrieval & Embedding' },
   { href: '#generation-performance', label: 'Generation' },
@@ -298,6 +300,13 @@ export const AiOperationsPage: React.FC = () => {
           No AI request or RAG observations have been recorded in the current API process yet.
         </div>
       )}
+
+      {/* Operational Alerts Overview & Lifecycle */}
+      <OperationalAlertsSection
+        windowOption={windowOption}
+        refreshIntervalMs={hasAuditPermission ? refreshIntervalMs : false}
+        canManageAlerts={hasAuditPermission}
+      />
 
       {/* Primary KPI Overview Cards */}
       <section id="ai-request-performance" aria-label="Primary AI operational indicators">

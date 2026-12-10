@@ -45,7 +45,8 @@ export type AiStructuredLogEventName =
   | 'ai.resource.pressure_transition'
   | 'ai.worker.retry_scheduled'
   | 'ai.worker.recovery_completed'
-  | 'ai.health.checked';
+  | 'ai.health.checked'
+  | 'ai.alert.state_transition';
 
 export type AiServiceName = 'kinergy-api' | 'kinergy-worker';
 

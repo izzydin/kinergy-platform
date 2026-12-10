@@ -1475,3 +1475,107 @@ model SecurityAuditEvent {
   @@map("security_audit_events")
 }
 
+enum AiAlertState {
+  INACTIVE
+  PENDING
+  FIRING
+  ACKNOWLEDGED
+  RESOLVED
+  SUPPRESSED
+}
+
+enum AiAlertSeverity {
+  INFO
+  WARNING
+  ERROR
+  CRITICAL
+}
+
+model AiAlertInstance {
+  id                  String          @id @default(uuid()) @map("id")
+  ruleId              String          @map("rule_id") @db.VarChar(64)
+  fingerprint         String          @map("fingerprint") @db.VarChar(128)
+  state               AiAlertState    @default(INACTIVE) @map("state")
+  severity            AiAlertSeverity @map("severity")
+  consecutiveBreaches Int             @default(0) @map("consecutive_breaches")
+  consecutiveHealthy  Int             @default(0) @map("consecutive_healthy")
+  reopenCount         Int             @default(0) @map("reopen_count")
+  summary             String          @map("summary") @db.VarChar(512)
+  lastObservedValue   String?         @map("last_observed_value") @db.VarChar(128)
+  lastEvaluationStatus String         @default("OK") @map("last_evaluation_status") @db.VarChar(48)
+  lastEvaluatedAt     DateTime?       @map("last_evaluated_at") @db.Timestamptz(3)
+  firedAt             DateTime?       @map("fired_at") @db.Timestamptz(3)
+  acknowledgedAt      DateTime?       @map("acknowledged_at") @db.Timestamptz(3)
+  acknowledgedBy      String?         @map("acknowledged_by") @db.VarChar(128)
+  resolvedAt          DateTime?       @map("resolved_at") @db.Timestamptz(3)
+  lastNotifiedAt      DateTime?       @map("last_notified_at") @db.Timestamptz(3)
+  version             Int             @default(1) @map("version")
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  transitions AiAlertTransition[] @relation("AlertInstanceToTransitions")
+
+  @@index([fingerprint], name: "idx_ai_alert_fingerprint")
+  @@index([ruleId, state], name: "idx_ai_alert_rule_state")
+  @@index([state, updatedAt(sort: Desc)], name: "idx_ai_alert_state_updated")
+  @@map("ai_alert_instances")
+}
+
+model AiAlertTransition {
+  id              String          @id @default(uuid()) @map("id")
+  alertInstanceId String          @map("alert_instance_id")
+  ruleId          String          @map("rule_id") @db.VarChar(64)
+  fingerprint     String          @map("fingerprint") @db.VarChar(128)
+  fromState       AiAlertState    @map("from_state")
+  toState         AiAlertState    @map("to_state")
+  severity        AiAlertSeverity @map("severity")
+  reasonCode      String          @map("reason_code") @db.VarChar(64)
+  summary         String          @map("summary") @db.VarChar(512)
+  notifyEligible  Boolean         @default(false) @map("notify_eligible")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  instance AiAlertInstance @relation("AlertInstanceToTransitions", fields: [alertInstanceId], references: [id], onDelete: Cascade)
+
+  @@index([alertInstanceId, createdAt(sort: Desc)], name: "idx_ai_alert_trans_instance")
+  @@index([fingerprint, createdAt(sort: Desc)], name: "idx_ai_alert_trans_fp")
+  @@map("ai_alert_transitions")
+}
+
+model AiAlertEvaluatorLease {
+  leaseKey   String   @id @map("lease_key") @db.VarChar(64)
+  ownerId    String   @map("owner_id") @db.VarChar(128)
+  acquiredAt DateTime @map("acquired_at") @db.Timestamptz(3)
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@map("ai_alert_evaluator_leases")
+}
+
+enum AiAlertDeliveryStatus {
+  PENDING
+  SENT
+  RETRYABLE_FAILED
+  TERMINAL_FAILED
+  SUPPRESSED
+}
+
+model AiAlertNotificationAttempt {
+  id            String                @id @default(uuid()) @map("id")
+  transitionId  String                @map("transition_id")
+  alertInstanceId String              @map("alert_instance_id")
+  ruleId        String                @map("rule_id") @db.VarChar(64)
+  channel       String                @map("channel") @db.VarChar(32)
+  status        AiAlertDeliveryStatus @map("status")
+  attemptCount  Int                   @default(1) @map("attempt_count")
+  maxAttempts   Int                   @default(3) @map("max_attempts")
+  errorCategory String?               @map("error_category") @db.VarChar(64)
+  nextRetryAt   DateTime?             @map("next_retry_at") @db.Timestamptz(3)
+  sentAt        DateTime?             @map("sent_at") @db.Timestamptz(3)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([transitionId, channel], name: "uq_ai_alert_notif_transition_channel")
+  @@index([status, nextRetryAt], name: "idx_ai_alert_notif_retry")
+  @@index([alertInstanceId], name: "idx_ai_alert_notif_instance")
+  @@map("ai_alert_notification_attempts")
+}
+

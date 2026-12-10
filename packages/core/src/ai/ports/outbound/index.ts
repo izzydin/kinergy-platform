@@ -25,3 +25,4 @@ export * from './ai-conversation-citation-repository.port';
 export * from './ai-message-feedback-repository.port';
 export * from './document-storage.port';
 export * from './security-audit-event-repository.port';
+export * from './ai-alert-repository.port';

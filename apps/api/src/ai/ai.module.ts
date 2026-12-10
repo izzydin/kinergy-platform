@@ -31,6 +31,16 @@ import {
   StructuredAiLoggerService,
 } from './observability';
 import {
+  AI_ALERT_NOTIFICATION_CHANNELS_PORT,
+  AiAlertEvaluatorService,
+  AiAlertLifecycleService,
+  AiAlertNotificationRouterService,
+  AiAlertRuleRegistryService,
+  AiMetricWindowSamplerService,
+} from './alerting';
+import { InAppAlertFeedChannelAdapter } from './adapters/alerting/in-app-alert-feed.adapter';
+import { SignedWebhookAlertChannelAdapter } from './adapters/alerting/signed-webhook-alert.adapter';
+import {
   AI_LLM_PROVIDER_TOKEN,
   AI_EMBEDDING_PROVIDER_TOKEN,
   AI_CONFIG_TOKEN,
@@ -89,6 +99,7 @@ import { DeletionReconciliationService } from './services/deletion-reconciliatio
 import { PrismaDocumentDeletionJobRepository } from '@kinergy-platform/core/server';
 import {
   INGESTION_JOB_REPOSITORY_PORT,
+  AI_ALERT_REPOSITORY_PORT,
   DOCUMENT_INDEXING_PORT,
   INDEX_GENERATION_REPOSITORY_PORT,
   VECTOR_STORE_PORT,
@@ -177,6 +188,7 @@ import { MockEmbeddingAdapter } from './adapters/mocks/mock-embedding.adapter';
 import { AiHealthService } from './services/ai-health.service';
 import { AiHealthController } from './controllers/ai-health.controller';
 import { AiMonitoringController } from './controllers/ai-monitoring.controller';
+import { AiAlertingController } from './controllers/ai-alerting.controller';
 import { AiMonitoringService } from './services/ai-monitoring.service';
 import { DocumentContentValidatorService } from './services/document-content-validator.service';
 import { SensitiveContentDetectorService } from './services/sensitive-content-detector.service';
@@ -202,6 +214,7 @@ import {
   PrismaVectorIndexingJobRepository,
   PrismaSemanticRetrievalRepository,
   PrismaLexicalRetrievalRepository,
+  PrismaAiAlertRepository,
 } from '@kinergy-platform/core/server';
 
 export interface AiModuleOptions {
@@ -224,6 +237,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
       .forRoutes(
         AiHealthController,
         AiMonitoringController,
+        AiAlertingController,
         AiDocumentController,
         AiIngestionController,
         AiRAGController,
@@ -1005,6 +1019,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
       controllers: [
         AiHealthController,
         AiMonitoringController,
+        AiAlertingController,
         AiDocumentController,
         AiIngestionController,
         AiRAGController,
@@ -1047,6 +1062,26 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         },
         InferenceHealthTrackerService,
         ResourcePressureAnalyzerService,
+        AiAlertRuleRegistryService,
+        AiMetricWindowSamplerService,
+        {
+          provide: AI_ALERT_REPOSITORY_PORT,
+          inject: [PrismaService],
+          useFactory: (prisma: PrismaService) => new PrismaAiAlertRepository(prisma),
+        },
+        InAppAlertFeedChannelAdapter,
+        SignedWebhookAlertChannelAdapter,
+        {
+          provide: AI_ALERT_NOTIFICATION_CHANNELS_PORT,
+          inject: [InAppAlertFeedChannelAdapter, SignedWebhookAlertChannelAdapter],
+          useFactory: (
+            inApp: InAppAlertFeedChannelAdapter,
+            webhook: SignedWebhookAlertChannelAdapter,
+          ) => [inApp, webhook],
+        },
+        AiAlertNotificationRouterService,
+        AiAlertLifecycleService,
+        AiAlertEvaluatorService,
         {
           provide: INFERENCE_HEALTH_TRACKER,
           useExisting: InferenceHealthTrackerService,
@@ -1199,6 +1234,12 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         INFERENCE_HEALTH_TRACKER,
         InferenceHealthTrackerService,
         ResourcePressureAnalyzerService,
+        AiAlertRuleRegistryService,
+        AiMetricWindowSamplerService,
+        AI_ALERT_REPOSITORY_PORT,
+        AiAlertNotificationRouterService,
+        AiAlertLifecycleService,
+        AiAlertEvaluatorService,
         AiHealthService,
         AiMonitoringService,
         StructuredAiLoggerService,
@@ -1211,6 +1252,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         KNOWLEDGE_DOCUMENT_REPOSITORY_PORT,
         INGESTION_JOB_REPOSITORY,
         INGESTION_JOB_REPOSITORY_PORT,
+        AI_ALERT_REPOSITORY_PORT,
         DOCUMENT_CONTENT_VALIDATOR,
         SECURE_DOCUMENT_UPLOAD_SERVICE,
         SecureDocumentUploadService,

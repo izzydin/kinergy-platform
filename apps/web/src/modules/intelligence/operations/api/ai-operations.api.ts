@@ -1,5 +1,10 @@
 import { httpClient } from '../../../../shared/api/http-client';
-import type { AiOperationsOverview, MonitoringWindowOption } from '../types/ai-operations.types';
+import type {
+  AiAlertDetail,
+  AiAlertsOverview,
+  AiOperationsOverview,
+  MonitoringWindowOption,
+} from '../types/ai-operations.types';
 
 export interface FetchAiOperationsParams {
   readonly window?: MonitoringWindowOption;
@@ -49,4 +54,36 @@ export async function fetchAiOperationsOverview(
       signal,
     },
   );
+}
+
+export async function fetchAiAlertsOverview(
+  window: MonitoringWindowOption = '1h',
+  signal?: AbortSignal,
+): Promise<AiAlertsOverview> {
+  const bounds = computeUtcWindowBounds(window);
+  const search = new URLSearchParams({
+    startAt: bounds.startAt,
+    endAt: bounds.endAt,
+  });
+  return httpClient.get<AiAlertsOverview>(`/api/v1/ai/monitoring/alerts?${search.toString()}`, {
+    signal,
+  });
+}
+
+export async function fetchAiAlertDetail(
+  alertId: string,
+  signal?: AbortSignal,
+): Promise<AiAlertDetail> {
+  return httpClient.get<AiAlertDetail>(`/api/v1/ai/monitoring/alerts/${alertId}`, { signal });
+}
+
+export async function acknowledgeAiAlert(
+  alertId: string,
+  note?: string,
+): Promise<{
+  readonly previousState: string;
+  readonly newState: string;
+  readonly alreadyAcknowledged: boolean;
+}> {
+  return httpClient.post(`/api/v1/ai/monitoring/alerts/${alertId}/acknowledge`, { note });
 }

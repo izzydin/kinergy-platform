@@ -125,6 +125,25 @@ function renderWithQueryClient(ui: React.ReactElement) {
 }
 
 describe('AI-11.7.4 — Kynergy AI Operations Dashboard Foundation', () => {
+  beforeEach(() => {
+    jest.spyOn(api, 'fetchAiAlertsOverview').mockResolvedValue({
+      evaluatorStatus: 'AVAILABLE',
+      generatedAt: '2026-12-09T12:00:00.000Z',
+      windowStartAt: '2026-12-09T11:00:00.000Z',
+      windowEndAt: '2026-12-09T12:00:00.000Z',
+      summary: {
+        activeCount: 0,
+        criticalCount: 0,
+        errorCount: 0,
+        warningCount: 0,
+        acknowledgedCount: 0,
+        recentlyResolvedCount: 0,
+      },
+      activeAlerts: [],
+      historicalAlerts: [],
+    });
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
   });

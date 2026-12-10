@@ -14,3 +14,4 @@ export * from './prisma-ai-conversation-audit.repository';
 export * from './prisma-ai-conversation-citation.repository';
 export * from './prisma-ai-message-feedback.repository';
 export * from './prisma-security-audit-event.repository';
+export * from './prisma-ai-alert.repository';

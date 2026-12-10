@@ -224,3 +224,93 @@ export interface AiOperationsOverview {
   };
   readonly generatedAt: string;
 }
+
+export type AiAlertLifecycleState =
+  'INACTIVE' | 'PENDING' | 'FIRING' | 'ACKNOWLEDGED' | 'RESOLVED' | 'SUPPRESSED';
+
+export type AiAlertSeverity = 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
+
+export interface AiAlertView {
+  readonly id: string;
+  readonly ruleId: string;
+  readonly alertName: string;
+  readonly description: string;
+  readonly category: string;
+  readonly fingerprint: string;
+  readonly state: AiAlertLifecycleState;
+  readonly severity: AiAlertSeverity;
+  readonly triggeringCondition: string;
+  readonly configuredThreshold: string;
+  readonly observationWindowMs: number | null;
+  readonly summary: string;
+  readonly lastObservedValue: string | null;
+  readonly lastEvaluationStatus: string;
+  readonly firstObservedAt: string;
+  readonly lastEvaluatedAt: string | null;
+  readonly firedAt: string | null;
+  readonly acknowledgedAt: string | null;
+  readonly acknowledgedBy: string | null;
+  readonly resolvedAt: string | null;
+  readonly lastNotifiedAt: string | null;
+  readonly reopenCount: number;
+  readonly dashboardSectionHref: string;
+  readonly runbookSection: string;
+  readonly notificationSummary: {
+    readonly sentCount: number;
+    readonly failedCount: number;
+    readonly suppressedCount: number;
+    readonly pendingRetryCount: number;
+  };
+}
+
+export interface AiAlertsOverview {
+  readonly evaluatorStatus: 'AVAILABLE' | 'UNAVAILABLE';
+  readonly generatedAt: string;
+  readonly windowStartAt: string;
+  readonly windowEndAt: string;
+  readonly summary: {
+    readonly activeCount: number;
+    readonly criticalCount: number;
+    readonly errorCount: number;
+    readonly warningCount: number;
+    readonly acknowledgedCount: number;
+    readonly recentlyResolvedCount: number;
+  };
+  readonly activeAlerts: readonly AiAlertView[];
+  readonly historicalAlerts: readonly AiAlertView[];
+}
+
+export interface AiAlertTransitionView {
+  readonly id: string;
+  readonly alertInstanceId: string;
+  readonly ruleId: string;
+  readonly fingerprint: string;
+  readonly fromState: AiAlertLifecycleState;
+  readonly toState: AiAlertLifecycleState;
+  readonly severity: AiAlertSeverity;
+  readonly reasonCode: string;
+  readonly summary: string;
+  readonly notifyEligible: boolean;
+  readonly createdAt: string;
+}
+
+export interface AiAlertNotificationAttemptView {
+  readonly id: string;
+  readonly transitionId: string;
+  readonly alertInstanceId: string;
+  readonly ruleId: string;
+  readonly channel: string;
+  readonly status: 'PENDING' | 'SENT' | 'RETRYABLE_FAILED' | 'TERMINAL_FAILED' | 'SUPPRESSED';
+  readonly attemptCount: number;
+  readonly maxAttempts: number;
+  readonly errorCategory: string | null;
+  readonly nextRetryAt: string | null;
+  readonly sentAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface AiAlertDetail {
+  readonly alert: AiAlertView;
+  readonly transitions: readonly AiAlertTransitionView[];
+  readonly notificationAttempts: readonly AiAlertNotificationAttemptView[];
+}
