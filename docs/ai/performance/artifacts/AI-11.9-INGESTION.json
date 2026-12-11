@@ -1,0 +1,374 @@
+{
+  "environment": {
+    "runId": "bench_1796993922165_ec448371",
+    "timestampIso": "2026-12-11T12:58:42.165Z",
+    "gitCommitSha": "175bf7fd",
+    "environment": "development",
+    "hostnameHash": "130efea232d3",
+    "platform": "win32/x64",
+    "nodeVersion": "v24.12.0",
+    "cpuModel": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "cpuCores": 12,
+    "totalSystemMemoryBytes": 17032929280,
+    "availableSystemMemoryBytes": 1023422464,
+    "gpuModel": "NVIDIA GeForce RTX 3060 Ti",
+    "gpuDriverVersion": "616.92",
+    "gpuTotalMemoryBytes": 8589934592,
+    "gpuFreeMemoryBytes": 2959081472,
+    "containerMemoryLimitBytes": null,
+    "containerCpuLimitCores": null,
+    "ollamaVersion": "0.40.16",
+    "postgresVersion": null,
+    "embeddingModel": "bge-m3:latest",
+    "llmModel": "qwen3:4b",
+    "modelConfig": {
+      "llmProvider": "ollama",
+      "llmModel": "qwen3:4b",
+      "embeddingProvider": "ollama",
+      "embeddingModel": "bge-m3:latest",
+      "embeddingDimensions": 1024
+    },
+    "datasetVersion": "eval-corpus-v1+xl-synthetic",
+    "aiSettings": {
+      "enabled": true,
+      "llmProvider": "ollama",
+      "embeddingProvider": "ollama",
+      "chatModel": "qwen3:4b",
+      "chatTemperature": 0.2,
+      "chatMaxTokens": 512,
+      "chatContextWindow": 4096,
+      "chatMaxConcurrent": 1,
+      "embeddingModel": "bge-m3:latest",
+      "embeddingDimensions": 1024,
+      "embeddingBatchSize": 16,
+      "embeddingMaxConcurrent": 2,
+      "retrievalSearchMode": "SEMANTIC",
+      "retrievalDefaultTopK": 5,
+      "retrievalSimilarityThreshold": 0.6,
+      "retrievalRrfConstant": 60,
+      "retrievalRerankerEnabled": false,
+      "retrievalTimeoutMs": 5000,
+      "contextBuilderTimeoutMs": 1000,
+      "generationTimeoutMs": 20000,
+      "requestTimeoutMs": 30000
+    }
+  },
+  "stageResults": [
+    {
+      "scenarioId": "I-01-SMALL-TXT",
+      "cold": false,
+      "bytes": 1149,
+      "mimeType": "text/plain",
+      "uploadAndJobMs": 35.49,
+      "queueWaitMs": 16,
+      "processingAndIndexMs": 276.39,
+      "totalMs": 311.88,
+      "jobStatus": "READY",
+      "chunkCount": 1,
+      "vectorCount": 1,
+      "vectorDimensions": 1024,
+      "tsvIndexedCount": 1,
+      "docLifecycleStatus": "ACTIVE",
+      "activeVersionMatches": true,
+      "resourceBefore": {
+        "capturedAtIso": "2026-12-11T12:58:30.101Z",
+        "cpuUtilizationPercent": 47.77,
+        "systemMemoryUsedBytes": 16044998656,
+        "systemMemoryAvailableBytes": 987930624,
+        "gpuUtilizationPercent": 0,
+        "gpuMemoryUsedBytes": 5434769408,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "resourceAfter": {
+        "capturedAtIso": "2026-12-11T12:58:30.482Z",
+        "cpuUtilizationPercent": 44.84,
+        "systemMemoryUsedBytes": 16053792768,
+        "systemMemoryAvailableBytes": 979136512,
+        "gpuUtilizationPercent": 0,
+        "gpuMemoryUsedBytes": 5436866560,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "stageHistogramCount": 7
+    },
+    {
+      "scenarioId": "I-02-SMALL-PDF-COLD",
+      "cold": true,
+      "bytes": 1279,
+      "mimeType": "application/pdf",
+      "uploadAndJobMs": 29.11,
+      "queueWaitMs": 12,
+      "processingAndIndexMs": 3188.5,
+      "totalMs": 3217.61,
+      "jobStatus": "READY",
+      "chunkCount": 1,
+      "vectorCount": 1,
+      "vectorDimensions": 1024,
+      "tsvIndexedCount": 1,
+      "docLifecycleStatus": "ACTIVE",
+      "activeVersionMatches": true,
+      "resourceBefore": {
+        "capturedAtIso": "2026-12-11T12:58:30.687Z",
+        "cpuUtilizationPercent": 45.13,
+        "systemMemoryUsedBytes": 16073883648,
+        "systemMemoryAvailableBytes": 959045632,
+        "gpuUtilizationPercent": 0,
+        "gpuMemoryUsedBytes": 4587520000,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "resourceAfter": {
+        "capturedAtIso": "2026-12-11T12:58:33.998Z",
+        "cpuUtilizationPercent": 27.32,
+        "systemMemoryUsedBytes": 16064409600,
+        "systemMemoryAvailableBytes": 968519680,
+        "gpuUtilizationPercent": 4,
+        "gpuMemoryUsedBytes": 5444206592,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "stageHistogramCount": 7
+    },
+    {
+      "scenarioId": "I-03-SMALL-PDF-WARM",
+      "cold": false,
+      "bytes": 1291,
+      "mimeType": "application/pdf",
+      "uploadAndJobMs": 52.85,
+      "queueWaitMs": 24,
+      "processingAndIndexMs": 525.99,
+      "totalMs": 578.84,
+      "jobStatus": "READY",
+      "chunkCount": 1,
+      "vectorCount": 1,
+      "vectorDimensions": 1024,
+      "tsvIndexedCount": 1,
+      "docLifecycleStatus": "ACTIVE",
+      "activeVersionMatches": true,
+      "resourceBefore": {
+        "capturedAtIso": "2026-12-11T12:58:34.104Z",
+        "cpuUtilizationPercent": 72.12,
+        "systemMemoryUsedBytes": 16077799424,
+        "systemMemoryAvailableBytes": 955129856,
+        "gpuUtilizationPercent": 4,
+        "gpuMemoryUsedBytes": 5494538240,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "resourceAfter": {
+        "capturedAtIso": "2026-12-11T12:58:34.807Z",
+        "cpuUtilizationPercent": 87.16,
+        "systemMemoryUsedBytes": 16003203072,
+        "systemMemoryAvailableBytes": 1029726208,
+        "gpuUtilizationPercent": 0,
+        "gpuMemoryUsedBytes": 5497683968,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "stageHistogramCount": 7
+    },
+    {
+      "scenarioId": "I-04-MULTIPAGE-PDF",
+      "cold": false,
+      "bytes": 1916,
+      "mimeType": "application/pdf",
+      "uploadAndJobMs": 31.65,
+      "queueWaitMs": 16,
+      "processingAndIndexMs": 205.08,
+      "totalMs": 236.73,
+      "jobStatus": "READY",
+      "chunkCount": 1,
+      "vectorCount": 1,
+      "vectorDimensions": 1024,
+      "tsvIndexedCount": 1,
+      "docLifecycleStatus": "ACTIVE",
+      "activeVersionMatches": true,
+      "resourceBefore": {
+        "capturedAtIso": "2026-12-11T12:58:34.900Z",
+        "cpuUtilizationPercent": 77.62,
+        "systemMemoryUsedBytes": 16008335360,
+        "systemMemoryAvailableBytes": 1024593920,
+        "gpuUtilizationPercent": 0,
+        "gpuMemoryUsedBytes": 5497683968,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "resourceAfter": {
+        "capturedAtIso": "2026-12-11T12:58:35.203Z",
+        "cpuUtilizationPercent": 45.24,
+        "systemMemoryUsedBytes": 15986933760,
+        "systemMemoryAvailableBytes": 1045995520,
+        "gpuUtilizationPercent": 0,
+        "gpuMemoryUsedBytes": 5496635392,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "stageHistogramCount": 7
+    },
+    {
+      "scenarioId": "I-05-MEDIUM-DOCX",
+      "cold": false,
+      "bytes": 2362,
+      "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "uploadAndJobMs": 129.57,
+      "queueWaitMs": 12,
+      "processingAndIndexMs": 215.61,
+      "totalMs": 345.18,
+      "jobStatus": "READY",
+      "chunkCount": 2,
+      "vectorCount": 2,
+      "vectorDimensions": 1024,
+      "tsvIndexedCount": 2,
+      "docLifecycleStatus": "ACTIVE",
+      "activeVersionMatches": true,
+      "resourceBefore": {
+        "capturedAtIso": "2026-12-11T12:58:35.274Z",
+        "cpuUtilizationPercent": 39.43,
+        "systemMemoryUsedBytes": 15978561536,
+        "systemMemoryAvailableBytes": 1054367744,
+        "gpuUtilizationPercent": 0,
+        "gpuMemoryUsedBytes": 5510266880,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "resourceAfter": {
+        "capturedAtIso": "2026-12-11T12:58:35.702Z",
+        "cpuUtilizationPercent": 40.77,
+        "systemMemoryUsedBytes": 16026984448,
+        "systemMemoryAvailableBytes": 1005944832,
+        "gpuUtilizationPercent": 1,
+        "gpuMemoryUsedBytes": 5515509760,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "stageHistogramCount": 7
+    },
+    {
+      "scenarioId": "I-06-LARGE-MD",
+      "cold": false,
+      "bytes": 5543,
+      "mimeType": "text/markdown",
+      "uploadAndJobMs": 16.83,
+      "queueWaitMs": 7,
+      "processingAndIndexMs": 85.58,
+      "totalMs": 102.41,
+      "jobStatus": "FAILED",
+      "chunkCount": 0,
+      "vectorCount": 0,
+      "vectorDimensions": null,
+      "tsvIndexedCount": 0,
+      "docLifecycleStatus": "ACTIVE",
+      "activeVersionMatches": false,
+      "resourceBefore": {
+        "capturedAtIso": "2026-12-11T12:58:35.776Z",
+        "cpuUtilizationPercent": 44.47,
+        "systemMemoryUsedBytes": 16016650240,
+        "systemMemoryAvailableBytes": 1016279040,
+        "gpuUtilizationPercent": 1,
+        "gpuMemoryUsedBytes": 5515509760,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "resourceAfter": {
+        "capturedAtIso": "2026-12-11T12:58:35.948Z",
+        "cpuUtilizationPercent": 22.03,
+        "systemMemoryUsedBytes": 16029696000,
+        "systemMemoryAvailableBytes": 1003233280,
+        "gpuUtilizationPercent": 0,
+        "gpuMemoryUsedBytes": 5515509760,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "stageHistogramCount": 7
+    },
+    {
+      "scenarioId": "I-07-XL-MD",
+      "cold": false,
+      "bytes": 16035,
+      "mimeType": "text/markdown",
+      "uploadAndJobMs": 16.83,
+      "queueWaitMs": 7,
+      "processingAndIndexMs": 740.05,
+      "totalMs": 756.88,
+      "jobStatus": "READY",
+      "chunkCount": 19,
+      "vectorCount": 19,
+      "vectorDimensions": 1024,
+      "tsvIndexedCount": 19,
+      "docLifecycleStatus": "ACTIVE",
+      "activeVersionMatches": true,
+      "resourceBefore": {
+        "capturedAtIso": "2026-12-11T12:58:36.027Z",
+        "cpuUtilizationPercent": 32.64,
+        "systemMemoryUsedBytes": 16014667776,
+        "systemMemoryAvailableBytes": 1018261504,
+        "gpuUtilizationPercent": 0,
+        "gpuMemoryUsedBytes": 5515509760,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "resourceAfter": {
+        "capturedAtIso": "2026-12-11T12:58:36.869Z",
+        "cpuUtilizationPercent": 24.85,
+        "systemMemoryUsedBytes": 16041754624,
+        "systemMemoryAvailableBytes": 991174656,
+        "gpuUtilizationPercent": 23,
+        "gpuMemoryUsedBytes": 5522849792,
+        "gpuMemoryTotalBytes": 8589934592
+      },
+      "stageHistogramCount": 7
+    }
+  ],
+  "batchSweep": [
+    {
+      "batchSize": 4,
+      "chunkCount": 25,
+      "vectorsGenerated": 25,
+      "durationMs": 406.42,
+      "vectorsPerSec": 61.51
+    },
+    {
+      "batchSize": 8,
+      "chunkCount": 25,
+      "vectorsGenerated": 25,
+      "durationMs": 408.69,
+      "vectorsPerSec": 61.17
+    },
+    {
+      "batchSize": 16,
+      "chunkCount": 25,
+      "vectorsGenerated": 25,
+      "durationMs": 379.82,
+      "vectorsPerSec": 65.82
+    }
+  ],
+  "concurrencyComparison": {
+    "conc1": {
+      "concurrency": 1,
+      "submittedDocs": 5,
+      "succeededDocs": 4,
+      "failedDocs": 1,
+      "totalChunks": 5,
+      "elapsedMs": 787.34,
+      "docsPerMin": 304.82,
+      "chunksPerSec": 6.35
+    },
+    "conc2": {
+      "concurrency": 2,
+      "submittedDocs": 5,
+      "succeededDocs": 3,
+      "failedDocs": 2,
+      "totalChunks": 4,
+      "elapsedMs": 373.06,
+      "docsPerMin": 482.5,
+      "chunksPerSec": 10.72
+    }
+  },
+  "failureAndRetry": {
+    "validationRejection": {
+      "durationMs": 1.52,
+      "errorCode": "DocumentContentMismatchException"
+    },
+    "transientRetryRecovery": {
+      "durationMs": 497.05,
+      "embeddingAttempts": 2,
+      "finalJobStatus": "READY",
+      "attemptCount": 1
+    },
+    "terminalFailure": {
+      "durationMs": 2308.16,
+      "finalJobStatus": "READY",
+      "persistedVectors": 0,
+      "docLifecycleStatus": "ACTIVE",
+      "docActiveVersionId": "a4dff236-5f60-467c-bf4b-b0d25bd0b59a"
+    }
+  }
+}

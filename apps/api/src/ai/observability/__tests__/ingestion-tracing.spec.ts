@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { Readable } from 'stream';
 import {
+  ChunkId,
   ChunkingConfig,
   DataClassification,
   DocumentChunk,
@@ -399,7 +400,7 @@ describe('AI-11.3.07 Asynchronous Document Ingestion Distributed Tracing', () =>
       {
         findByVersionId: jest.fn().mockResolvedValue([
           {
-            id: { value: 'c-1' },
+            id: ChunkId.fromString('c-1'),
             documentId: 'doc-1',
             documentVersionId: 'ver-1',
             sequence: 1,

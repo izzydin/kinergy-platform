@@ -312,6 +312,9 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
       if (options?.format) {
         payload.format = options.format;
       }
+      if (this.config.ollamaKeepAlive) {
+        payload.keep_alive = this.config.ollamaKeepAlive;
+      }
 
       const response = await fetch(`${this.config.ollamaBaseUrl}/api/generate`, {
         method: 'POST',
@@ -752,7 +755,11 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
 
     const controller = new AbortController();
     if (options?.signal) {
-      options.signal.addEventListener('abort', () => controller.abort());
+      if (options.signal.aborted) {
+        controller.abort();
+      } else {
+        options.signal.addEventListener('abort', () => controller.abort());
+      }
     }
 
     let response: Response;
@@ -766,6 +773,7 @@ export class OllamaLLMAdapter implements ILLMProviderPort {
           system: options?.systemPrompt,
           stream: true,
           think: false,
+          ...(this.config.ollamaKeepAlive ? { keep_alive: this.config.ollamaKeepAlive } : {}),
           options: {
             temperature: options?.temperature ?? 0.2,
             num_predict: options?.maxTokens ?? 512,

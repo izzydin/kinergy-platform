@@ -1,0 +1,4770 @@
+{
+  "schemaVersion": "1.0.0",
+  "environment": {
+    "runId": "bench_1796995808291_ad7a62a5",
+    "timestampIso": "2026-12-11T13:30:08.386Z",
+    "gitCommitSha": "175bf7fd",
+    "environment": "development",
+    "hostnameHash": "130efea232d3",
+    "platform": "win32/x64",
+    "nodeVersion": "v24.12.0",
+    "cpuModel": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "cpuCores": 12,
+    "totalSystemMemoryBytes": 17032929280,
+    "availableSystemMemoryBytes": 1423388672,
+    "gpuModel": "NVIDIA GeForce RTX 3060 Ti",
+    "gpuDriverVersion": "616.92",
+    "gpuTotalMemoryBytes": 8589934592,
+    "gpuFreeMemoryBytes": 2739929088,
+    "containerMemoryLimitBytes": null,
+    "containerCpuLimitCores": null,
+    "ollamaVersion": "0.40.16",
+    "postgresVersion": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) (pgvector 0.8.7)",
+    "embeddingModel": "bge-m3:latest",
+    "llmModel": "qwen3:4b",
+    "modelConfig": {
+      "llmProvider": "ollama",
+      "llmModel": "qwen3:4b",
+      "embeddingProvider": "ollama",
+      "embeddingModel": "bge-m3:latest",
+      "embeddingDimensions": 1024
+    },
+    "datasetVersion": "synthetic-context-v1,synthetic-context-v1,synthetic-context-v1,eval-corpus-v1-11docs,eval-corpus-v1-11docs,eval-corpus-v1-11docs,eval-corpus-v1-11docs,eval-corpus-v1-11docs,eval-corpus-v1-11docs,eval-corpus-v1-11docs,eval-corpus-v1-11docs,synthetic-context-v1,synthetic-context-v1,synthetic-context-v1,synthetic-context-v1,eval-corpus-v1-11docs,eval-corpus-v1-11docs,eval-corpus-v1-11docs",
+    "aiSettings": {
+      "enabled": true,
+      "llmProvider": "ollama",
+      "embeddingProvider": "ollama",
+      "chatModel": "qwen3:4b",
+      "chatTemperature": 0.2,
+      "chatMaxTokens": 512,
+      "chatContextWindow": 4096,
+      "chatMaxConcurrent": 2,
+      "embeddingModel": "bge-m3:latest",
+      "embeddingDimensions": 1024,
+      "embeddingBatchSize": 16,
+      "embeddingMaxConcurrent": 2,
+      "retrievalSearchMode": "SEMANTIC",
+      "retrievalDefaultTopK": 5,
+      "retrievalSimilarityThreshold": 0.4,
+      "retrievalRrfConstant": 60,
+      "retrievalRerankerEnabled": false,
+      "retrievalTimeoutMs": 5000,
+      "contextBuilderTimeoutMs": 1000,
+      "generationTimeoutMs": 20000,
+      "requestTimeoutMs": 30000
+    }
+  },
+  "results": [
+    {
+      "scenario": {
+        "scenarioId": "C-01-SMALL",
+        "description": "Isolated context construction with 2 chunks, 0 history turns.",
+        "stage": "CONTEXT_CONSTRUCTION",
+        "inputFixtureRef": "SYNTHETIC_CONTEXT_MEDIUM_5CHUNKS",
+        "datasetVersion": "synthetic-context-v1",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "contextParams": {
+          "maxTotalContextTokens": 4096,
+          "reservedCompletionTokens": 512,
+          "maxHistoryTurns": 0,
+          "maxHistoryTokens": 500,
+          "candidateChunkCount": 2
+        },
+        "concurrency": 1,
+        "warmUpCount": 3,
+        "measuredCount": 30,
+        "timeoutMs": 10000,
+        "resourceConstraints": {
+          "maxConcurrency": 1
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "5e0d0d0a1b7f7690",
+      "summary": {
+        "warmUpCount": 3,
+        "sampleCount": 30,
+        "successCount": 30,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 0.04,
+        "maxMs": 0.2,
+        "meanMs": 0.06,
+        "medianMs": 0.04,
+        "p90Ms": 0.1,
+        "p95Ms": 0.15,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 30 < 100)",
+        "stdDevMs": 0.04,
+        "elapsedWallMs": 2.19,
+        "throughputPerSec": 13699.8813,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.459Z",
+          "durationMs": 2.29,
+          "stageDurationsMs": {
+            "contextConstructionMs": 2.17
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.461Z",
+          "durationMs": 0.2,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.19
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.461Z",
+          "durationMs": 0.12,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.11
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.462Z",
+          "durationMs": 0.15,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.14
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.462Z",
+          "durationMs": 0.2,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.19
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.462Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.462Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.462Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.462Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.07
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.462Z",
+          "durationMs": 0.14,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.07,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.06
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.05,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.05,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.05
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.05,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.05
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.05,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.05,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 15,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.05,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 16,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.05,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 17,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 18,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 19,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 20,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 21,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 22,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 23,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 24,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 25,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.463Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 26,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.464Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 27,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.464Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 28,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.464Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        },
+        {
+          "iterationIndex": 29,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.464Z",
+          "durationMs": 0.04,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.04
+          },
+          "promptTokens": 832,
+          "retrievedChunkCount": 2,
+          "includedChunkCount": 2
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:08.459Z",
+          "cpuUtilizationPercent": 49.87,
+          "systemMemoryUsedBytes": 15627804672,
+          "systemMemoryAvailableBytes": 1405124608,
+          "gpuUtilizationPercent": 39,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:08.530Z",
+          "cpuUtilizationPercent": 24.91,
+          "systemMemoryUsedBytes": 15604359168,
+          "systemMemoryAvailableBytes": 1428570112,
+          "gpuUtilizationPercent": 1,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 30 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "C-02-MEDIUM",
+        "description": "Isolated RAGContextBuilderService assembly with 5 medium chunks and 4-turn conversation history.",
+        "stage": "CONTEXT_CONSTRUCTION",
+        "inputFixtureRef": "SYNTHETIC_CONTEXT_MEDIUM_5CHUNKS",
+        "datasetVersion": "synthetic-context-v1",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "contextParams": {
+          "maxTotalContextTokens": 4096,
+          "reservedCompletionTokens": 512,
+          "maxHistoryTurns": 4,
+          "maxHistoryTokens": 500,
+          "candidateChunkCount": 5
+        },
+        "concurrency": 1,
+        "warmUpCount": 3,
+        "measuredCount": 30,
+        "timeoutMs": 10000,
+        "resourceConstraints": {
+          "maxConcurrency": 1
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "c6602149c797f980",
+      "summary": {
+        "warmUpCount": 3,
+        "sampleCount": 30,
+        "successCount": 30,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 0.07,
+        "maxMs": 0.17,
+        "meanMs": 0.09,
+        "medianMs": 0.08,
+        "p90Ms": 0.1,
+        "p95Ms": 0.13,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 30 < 100)",
+        "stdDevMs": 0.02,
+        "elapsedWallMs": 2.9,
+        "throughputPerSec": 10334.1371,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.601Z",
+          "durationMs": 0.17,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.16
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.601Z",
+          "durationMs": 0.14,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.12
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.601Z",
+          "durationMs": 0.1,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.1
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.601Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.11,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.602Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 15,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 16,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 17,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.1,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 18,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 19,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 20,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 21,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.17,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.16
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 22,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.603Z",
+          "durationMs": 0.15,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.15
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 23,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.604Z",
+          "durationMs": 0.08,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.08
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 24,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.604Z",
+          "durationMs": 0.07,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.07
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 25,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.604Z",
+          "durationMs": 0.1,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.1
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 26,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.604Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 27,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.604Z",
+          "durationMs": 0.07,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.07
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 28,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.604Z",
+          "durationMs": 0.07,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.07
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        },
+        {
+          "iterationIndex": 29,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.604Z",
+          "durationMs": 0.09,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.09
+          },
+          "promptTokens": 1477,
+          "retrievedChunkCount": 5,
+          "includedChunkCount": 5
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:08.601Z",
+          "cpuUtilizationPercent": 42.68,
+          "systemMemoryUsedBytes": 15611719680,
+          "systemMemoryAvailableBytes": 1421209600,
+          "gpuUtilizationPercent": 1,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:08.669Z",
+          "cpuUtilizationPercent": 38.06,
+          "systemMemoryUsedBytes": 15589904384,
+          "systemMemoryAvailableBytes": 1443024896,
+          "gpuUtilizationPercent": 1,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 30 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "C-03-OVERFLOW",
+        "description": "Isolated RAGContextBuilderService assembly with 12 candidate chunks exceeding evidence budget (whole-chunk drop).",
+        "stage": "CONTEXT_CONSTRUCTION",
+        "inputFixtureRef": "SYNTHETIC_CONTEXT_LARGE_12CHUNKS",
+        "datasetVersion": "synthetic-context-v1",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "contextParams": {
+          "maxTotalContextTokens": 4096,
+          "reservedCompletionTokens": 512,
+          "maxHistoryTurns": 10,
+          "maxHistoryTokens": 500,
+          "candidateChunkCount": 12
+        },
+        "concurrency": 1,
+        "warmUpCount": 3,
+        "measuredCount": 30,
+        "timeoutMs": 10000,
+        "resourceConstraints": {
+          "maxConcurrency": 1
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "d16ed686ba24ebbd",
+      "summary": {
+        "warmUpCount": 3,
+        "sampleCount": 30,
+        "successCount": 30,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 0.12,
+        "maxMs": 0.54,
+        "meanMs": 0.19,
+        "medianMs": 0.15,
+        "p90Ms": 0.3,
+        "p95Ms": 0.31,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 30 < 100)",
+        "stdDevMs": 0.09,
+        "elapsedWallMs": 6.14,
+        "throughputPerSec": 4882.4946,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.737Z",
+          "durationMs": 0.35,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.33
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.738Z",
+          "durationMs": 0.17,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.17
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.738Z",
+          "durationMs": 0.15,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.15
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.738Z",
+          "durationMs": 0.15,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.15
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.738Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.738Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.738Z",
+          "durationMs": 0.23,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.22
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.739Z",
+          "durationMs": 0.26,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.26
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.739Z",
+          "durationMs": 0.23,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.22
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.739Z",
+          "durationMs": 0.15,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.15
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.739Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.739Z",
+          "durationMs": 0.12,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.12
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.740Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.740Z",
+          "durationMs": 0.14,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.14
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.740Z",
+          "durationMs": 0.14,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.14
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.740Z",
+          "durationMs": 0.12,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.12
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.740Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.740Z",
+          "durationMs": 0.14,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.14
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 15,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.740Z",
+          "durationMs": 0.15,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.15
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 16,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.741Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 17,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.741Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 18,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.741Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 19,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.741Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 20,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.741Z",
+          "durationMs": 0.31,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.3
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 21,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.741Z",
+          "durationMs": 0.3,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.29
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 22,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.742Z",
+          "durationMs": 0.21,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.21
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 23,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.742Z",
+          "durationMs": 0.23,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.23
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 24,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.742Z",
+          "durationMs": 0.54,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.54
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 25,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.743Z",
+          "durationMs": 0.26,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.25
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 26,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.743Z",
+          "durationMs": 0.31,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.31
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 27,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.744Z",
+          "durationMs": 0.19,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.19
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 28,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.744Z",
+          "durationMs": 0.15,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.14
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        },
+        {
+          "iterationIndex": 29,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.744Z",
+          "durationMs": 0.13,
+          "stageDurationsMs": {
+            "contextConstructionMs": 0.13
+          },
+          "promptTokens": 2530,
+          "retrievedChunkCount": 12,
+          "includedChunkCount": 10
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:08.737Z",
+          "cpuUtilizationPercent": 21.41,
+          "systemMemoryUsedBytes": 15590436864,
+          "systemMemoryAvailableBytes": 1442492416,
+          "gpuUtilizationPercent": 1,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:08.830Z",
+          "cpuUtilizationPercent": 38.83,
+          "systemMemoryUsedBytes": 15595913216,
+          "systemMemoryAvailableBytes": 1437016064,
+          "gpuUtilizationPercent": 1,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 30 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "QE-01-SHORT",
+        "description": "Short query embedding (Q-01) via bge-m3.",
+        "stage": "EMBEDDING",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-01",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "concurrency": 1,
+        "warmUpCount": 3,
+        "measuredCount": 15,
+        "timeoutMs": 10000,
+        "resourceConstraints": {
+          "maxConcurrency": 2
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "9de6f5a1f4b0fb40",
+      "summary": {
+        "warmUpCount": 3,
+        "sampleCount": 15,
+        "successCount": 15,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 12.05,
+        "maxMs": 14.44,
+        "meanMs": 12.89,
+        "medianMs": 12.61,
+        "p90Ms": 13.84,
+        "p95Ms": 14.1,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 15 < 100)",
+        "stdDevMs": 0.73,
+        "elapsedWallMs": 194.08,
+        "throughputPerSec": 77.2876,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.911Z",
+          "durationMs": 37.68,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 37.5
+          }
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.948Z",
+          "durationMs": 18.71,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 18.69
+          }
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.967Z",
+          "durationMs": 16.59,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 16.55
+          }
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.984Z",
+          "durationMs": 12.61,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.59
+          }
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:08.996Z",
+          "durationMs": 14.44,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 14.4
+          }
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.011Z",
+          "durationMs": 13.95,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 13.92
+          }
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.025Z",
+          "durationMs": 12.05,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.04
+          }
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.037Z",
+          "durationMs": 12.12,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.11
+          }
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.049Z",
+          "durationMs": 12.38,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.36
+          }
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.062Z",
+          "durationMs": 13.66,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 13.64
+          }
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.075Z",
+          "durationMs": 12.91,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.9
+          }
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.088Z",
+          "durationMs": 13.68,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 13.66
+          }
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.102Z",
+          "durationMs": 13.34,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 13.33
+          }
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.115Z",
+          "durationMs": 12.95,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.94
+          }
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.128Z",
+          "durationMs": 12.25,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.24
+          }
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.141Z",
+          "durationMs": 12.31,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.3
+          }
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.153Z",
+          "durationMs": 12.27,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.26
+          }
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.165Z",
+          "durationMs": 12.4,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.39
+          }
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:08.911Z",
+          "cpuUtilizationPercent": 58.13,
+          "systemMemoryUsedBytes": 15623503872,
+          "systemMemoryAvailableBytes": 1409425408,
+          "gpuUtilizationPercent": 1,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:09.252Z",
+          "cpuUtilizationPercent": 50.61,
+          "systemMemoryUsedBytes": 15640125440,
+          "systemMemoryAvailableBytes": 1392803840,
+          "gpuUtilizationPercent": 6,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 15 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "QE-02-MEDIUM",
+        "description": "Medium query embedding (Q-02) via bge-m3.",
+        "stage": "EMBEDDING",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-02",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "concurrency": 1,
+        "warmUpCount": 3,
+        "measuredCount": 15,
+        "timeoutMs": 10000,
+        "resourceConstraints": {
+          "maxConcurrency": 2
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "3d6d9c03b784c9d5",
+      "summary": {
+        "warmUpCount": 3,
+        "sampleCount": 15,
+        "successCount": 15,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 12.22,
+        "maxMs": 18.14,
+        "meanMs": 14.27,
+        "medianMs": 13.45,
+        "p90Ms": 16.78,
+        "p95Ms": 17.47,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 15 < 100)",
+        "stdDevMs": 1.86,
+        "elapsedWallMs": 214.82,
+        "throughputPerSec": 69.8267,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.329Z",
+          "durationMs": 25.32,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.29
+          }
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.354Z",
+          "durationMs": 19.88,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 19.87
+          }
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.374Z",
+          "durationMs": 17.55,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 17.53
+          }
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.392Z",
+          "durationMs": 18.14,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 18.12
+          }
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.410Z",
+          "durationMs": 17.18,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 17.16
+          }
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.428Z",
+          "durationMs": 15.24,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 15.22
+          }
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.443Z",
+          "durationMs": 16.17,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 16.16
+          }
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.459Z",
+          "durationMs": 12.33,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.32
+          }
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.471Z",
+          "durationMs": 12.8,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.79
+          }
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.484Z",
+          "durationMs": 12.81,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.8
+          }
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.497Z",
+          "durationMs": 13.45,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 13.44
+          }
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.511Z",
+          "durationMs": 16.03,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 16.02
+          }
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.527Z",
+          "durationMs": 14.42,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 14.41
+          }
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.541Z",
+          "durationMs": 15.11,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 15.1
+          }
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.556Z",
+          "durationMs": 12.83,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.82
+          }
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.569Z",
+          "durationMs": 12.85,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.84
+          }
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.582Z",
+          "durationMs": 12.53,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.52
+          }
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.595Z",
+          "durationMs": 12.22,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.21
+          }
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:09.329Z",
+          "cpuUtilizationPercent": 29.49,
+          "systemMemoryUsedBytes": 15628443648,
+          "systemMemoryAvailableBytes": 1404485632,
+          "gpuUtilizationPercent": 6,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:09.676Z",
+          "cpuUtilizationPercent": 45.18,
+          "systemMemoryUsedBytes": 15629029376,
+          "systemMemoryAvailableBytes": 1403899904,
+          "gpuUtilizationPercent": 25,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 15 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "QE-03-LONG",
+        "description": "Long multi-clause query embedding (Q-03) via bge-m3.",
+        "stage": "EMBEDDING",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-03",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "concurrency": 1,
+        "warmUpCount": 3,
+        "measuredCount": 15,
+        "timeoutMs": 10000,
+        "resourceConstraints": {
+          "maxConcurrency": 2
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "3c7cea2a532fcfe8",
+      "summary": {
+        "warmUpCount": 3,
+        "sampleCount": 15,
+        "successCount": 15,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 12.85,
+        "maxMs": 19.73,
+        "meanMs": 15.64,
+        "medianMs": 15.27,
+        "p90Ms": 17.85,
+        "p95Ms": 18.48,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 15 < 100)",
+        "stdDevMs": 1.84,
+        "elapsedWallMs": 235.45,
+        "throughputPerSec": 63.7077,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.746Z",
+          "durationMs": 18.35,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 18.34
+          }
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.764Z",
+          "durationMs": 22.01,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 21.99
+          }
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.786Z",
+          "durationMs": 14.88,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 14.87
+          }
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.801Z",
+          "durationMs": 13.69,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 13.68
+          }
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.815Z",
+          "durationMs": 14.89,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 14.88
+          }
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.830Z",
+          "durationMs": 12.85,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 12.83
+          }
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.843Z",
+          "durationMs": 13.68,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 13.67
+          }
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.857Z",
+          "durationMs": 13.62,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 13.6
+          }
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.870Z",
+          "durationMs": 17.69,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 17.67
+          }
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.888Z",
+          "durationMs": 15.01,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 14.99
+          }
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.903Z",
+          "durationMs": 15.27,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 15.25
+          }
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.918Z",
+          "durationMs": 16.73,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 16.69
+          }
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.935Z",
+          "durationMs": 15.79,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 15.78
+          }
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.951Z",
+          "durationMs": 15.07,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 15.06
+          }
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.966Z",
+          "durationMs": 17.16,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 17.14
+          }
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:09.983Z",
+          "durationMs": 17.95,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 17.93
+          }
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.001Z",
+          "durationMs": 15.43,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 15.42
+          }
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.017Z",
+          "durationMs": 19.73,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 19.71
+          }
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:09.746Z",
+          "cpuUtilizationPercent": 38.73,
+          "systemMemoryUsedBytes": 15622643712,
+          "systemMemoryAvailableBytes": 1410285568,
+          "gpuUtilizationPercent": 25,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:10.102Z",
+          "cpuUtilizationPercent": 51.69,
+          "systemMemoryUsedBytes": 15640875008,
+          "systemMemoryAvailableBytes": 1392054272,
+          "gpuUtilizationPercent": 34,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 15 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "R-01-SEM-K3",
+        "description": "Semantic retrieval at topK=5 with bge-m3 query embedding and pgvector HNSW.",
+        "stage": "RETRIEVAL",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-01,Q-02,Q-09",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "retrievalParams": {
+          "searchMode": "SEMANTIC",
+          "topK": 3,
+          "minSimilarity": 0.4,
+          "rerankerEnabled": false
+        },
+        "concurrency": 1,
+        "warmUpCount": 2,
+        "measuredCount": 15,
+        "timeoutMs": 15000,
+        "resourceConstraints": {
+          "maxConcurrency": 4,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "93e54bf0b42b14ac",
+      "summary": {
+        "warmUpCount": 2,
+        "sampleCount": 15,
+        "successCount": 15,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 44,
+        "maxMs": 51.89,
+        "meanMs": 46.94,
+        "medianMs": 46.13,
+        "p90Ms": 50.3,
+        "p95Ms": 50.84,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 15 < 100)",
+        "stdDevMs": 2.58,
+        "elapsedWallMs": 704.8,
+        "throughputPerSec": 21.2825,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.175Z",
+          "durationMs": 72.2,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 39.93470000000161,
+            "retrievalMs": 70.34469999999965
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.247Z",
+          "durationMs": 48.38,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 28.038899999999558,
+            "retrievalMs": 48.01260000000002
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.296Z",
+          "durationMs": 44.57,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 28.048499999998967,
+            "retrievalMs": 44.23730000000069
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.340Z",
+          "durationMs": 44.05,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 28.6903999999995,
+            "retrievalMs": 43.702800000000934
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.385Z",
+          "durationMs": 45.32,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.562400000000707,
+            "retrievalMs": 44.92320000000109
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.430Z",
+          "durationMs": 46.13,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 24.62169999999969,
+            "retrievalMs": 45.41610000000037
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.476Z",
+          "durationMs": 50.39,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 28.110099999999875,
+            "retrievalMs": 50.02039999999943
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.527Z",
+          "durationMs": 51.89,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.565200000000914,
+            "retrievalMs": 51.28139999999985
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.579Z",
+          "durationMs": 50.17,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 29.17029999999977,
+            "retrievalMs": 49.779599999999846
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.629Z",
+          "durationMs": 45.65,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.973400000000765,
+            "retrievalMs": 45.16030000000137
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.674Z",
+          "durationMs": 46.96,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.970900000000256,
+            "retrievalMs": 46.339099999999235
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.721Z",
+          "durationMs": 48.34,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.49250000000029,
+            "retrievalMs": 48.04479999999967
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.770Z",
+          "durationMs": 48.73,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 29.092400000001362,
+            "retrievalMs": 48.46969999999965
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.819Z",
+          "durationMs": 44.4,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.731300000001283,
+            "retrievalMs": 44.13750000000073
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.863Z",
+          "durationMs": 44,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 24.822299999999814,
+            "retrievalMs": 43.723400000000765
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.907Z",
+          "durationMs": 49.38,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 29.323300000000017,
+            "retrievalMs": 49.10620000000017
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:10.957Z",
+          "durationMs": 44.09,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 26.29780000000028,
+            "retrievalMs": 43.79790000000139
+          },
+          "retrievedChunkCount": 0
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:10.175Z",
+          "cpuUtilizationPercent": 20.26,
+          "systemMemoryUsedBytes": 15628304384,
+          "systemMemoryAvailableBytes": 1404624896,
+          "gpuUtilizationPercent": 34,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:11.074Z",
+          "cpuUtilizationPercent": 34.15,
+          "systemMemoryUsedBytes": 15621029888,
+          "systemMemoryAvailableBytes": 1411899392,
+          "gpuUtilizationPercent": 12,
+          "gpuMemoryUsedBytes": 5675941888,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": [
+        "Cross-encoder reranking is disabled (retrievalRerankerEnabled=false).",
+        "N/A (insufficient sample size: 15 < 100)"
+      ],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "R-02-SEM-K5",
+        "description": "Semantic retrieval at topK=5 with bge-m3 query embedding and pgvector HNSW.",
+        "stage": "RETRIEVAL",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-01,Q-02,Q-09",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "retrievalParams": {
+          "searchMode": "SEMANTIC",
+          "topK": 5,
+          "minSimilarity": 0.4,
+          "rerankerEnabled": false
+        },
+        "concurrency": 1,
+        "warmUpCount": 2,
+        "measuredCount": 15,
+        "timeoutMs": 15000,
+        "resourceConstraints": {
+          "maxConcurrency": 4,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "e218348f503950e0",
+      "summary": {
+        "warmUpCount": 2,
+        "sampleCount": 15,
+        "successCount": 15,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 45.55,
+        "maxMs": 61.59,
+        "meanMs": 51.52,
+        "medianMs": 51.15,
+        "p90Ms": 58.05,
+        "p95Ms": 60.97,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 15 < 100)",
+        "stdDevMs": 4.6,
+        "elapsedWallMs": 773.55,
+        "throughputPerSec": 19.3911,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.135Z",
+          "durationMs": 50.77,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.215399999999136,
+            "retrievalMs": 50.35660000000098
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.186Z",
+          "durationMs": 51.08,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 28.608099999999467,
+            "retrievalMs": 50.68839999999909
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.237Z",
+          "durationMs": 45.55,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 23.844100000000253,
+            "retrievalMs": 45.29980000000069
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.283Z",
+          "durationMs": 60.71,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 29.3091000000004,
+            "retrievalMs": 60.44460000000072
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.343Z",
+          "durationMs": 47.26,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.811400000000503,
+            "retrievalMs": 47.013600000000224
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.391Z",
+          "durationMs": 46.6,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 24.423000000000684,
+            "retrievalMs": 46.31810000000041
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.437Z",
+          "durationMs": 52.24,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.362100000000282,
+            "retrievalMs": 51.92669999999998
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.490Z",
+          "durationMs": 47.19,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 24.961299999999028,
+            "retrievalMs": 46.83020000000033
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.537Z",
+          "durationMs": 52.63,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 30.398800000000847,
+            "retrievalMs": 52.38100000000122
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.590Z",
+          "durationMs": 51.15,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 26.89050000000134,
+            "retrievalMs": 50.87799999999879
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.641Z",
+          "durationMs": 54.07,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 30.287099999999555,
+            "retrievalMs": 53.80969999999979
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.695Z",
+          "durationMs": 48.58,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 26.04529999999977,
+            "retrievalMs": 48.30579999999827
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.744Z",
+          "durationMs": 50.46,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.794600000001083,
+            "retrievalMs": 50.14079999999922
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.794Z",
+          "durationMs": 53.43,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.47359999999935,
+            "retrievalMs": 53.122300000000905
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.848Z",
+          "durationMs": 48.32,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.171699999998964,
+            "retrievalMs": 48.06700000000092
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.896Z",
+          "durationMs": 61.59,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 31.119699999999284,
+            "retrievalMs": 61.098400000000765
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:11.958Z",
+          "durationMs": 53.01,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.509799999999814,
+            "retrievalMs": 52.51550000000134
+          },
+          "retrievedChunkCount": 0
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:11.135Z",
+          "cpuUtilizationPercent": 49.87,
+          "systemMemoryUsedBytes": 15623929856,
+          "systemMemoryAvailableBytes": 1408999424,
+          "gpuUtilizationPercent": 12,
+          "gpuMemoryUsedBytes": 5674893312,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:12.088Z",
+          "cpuUtilizationPercent": 32.41,
+          "systemMemoryUsedBytes": 15643381760,
+          "systemMemoryAvailableBytes": 1389547520,
+          "gpuUtilizationPercent": 14,
+          "gpuMemoryUsedBytes": 5687476224,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": [
+        "Cross-encoder reranking is disabled (retrievalRerankerEnabled=false).",
+        "N/A (insufficient sample size: 15 < 100)"
+      ],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "R-03-SEM-K10",
+        "description": "Semantic retrieval at topK=5 with bge-m3 query embedding and pgvector HNSW.",
+        "stage": "RETRIEVAL",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-01,Q-02,Q-09",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "retrievalParams": {
+          "searchMode": "SEMANTIC",
+          "topK": 10,
+          "minSimilarity": 0.4,
+          "rerankerEnabled": false
+        },
+        "concurrency": 1,
+        "warmUpCount": 2,
+        "measuredCount": 15,
+        "timeoutMs": 15000,
+        "resourceConstraints": {
+          "maxConcurrency": 4,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "f95591f7f7a70875",
+      "summary": {
+        "warmUpCount": 2,
+        "sampleCount": 15,
+        "successCount": 15,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 56.26,
+        "maxMs": 91.09,
+        "meanMs": 64.75,
+        "medianMs": 60.37,
+        "p90Ms": 80.9,
+        "p95Ms": 87.23,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 15 < 100)",
+        "stdDevMs": 10.46,
+        "elapsedWallMs": 971.89,
+        "throughputPerSec": 15.4339,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.172Z",
+          "durationMs": 82.6,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 40.70610000000124,
+            "retrievalMs": 82.29739999999947
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.255Z",
+          "durationMs": 74.75,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.77480000000105,
+            "retrievalMs": 74.42619999999988
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.330Z",
+          "durationMs": 73.89,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 29.745999999999185,
+            "retrievalMs": 73.52160000000003
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.404Z",
+          "durationMs": 58.43,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 28.357299999999668,
+            "retrievalMs": 58.17540000000008
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.462Z",
+          "durationMs": 61.23,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.21520000000055,
+            "retrievalMs": 60.92959999999948
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.523Z",
+          "durationMs": 59.3,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 26.999799999999595,
+            "retrievalMs": 59.01339999999982
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.583Z",
+          "durationMs": 58.41,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 26.6304999999993,
+            "retrievalMs": 58.162099999999555
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.641Z",
+          "durationMs": 60.37,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 26.724100000001272,
+            "retrievalMs": 60.1132000000016
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.702Z",
+          "durationMs": 58.6,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.792199999999866,
+            "retrievalMs": 58.3169999999991
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.760Z",
+          "durationMs": 85.58,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.59190000000126,
+            "retrievalMs": 85.16910000000098
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.846Z",
+          "durationMs": 91.09,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 34.71309999999903,
+            "retrievalMs": 90.66569999999956
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.937Z",
+          "durationMs": 57.94,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 24.388100000000122,
+            "retrievalMs": 57.610499999998865
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:12.995Z",
+          "durationMs": 60.54,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 29.525800000001254,
+            "retrievalMs": 60.17840000000069
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.056Z",
+          "durationMs": 56.26,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 26.313500000000204,
+            "retrievalMs": 55.99120000000039
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.112Z",
+          "durationMs": 60.85,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 29.672300000000178,
+            "retrievalMs": 60.58820000000014
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.173Z",
+          "durationMs": 71.36,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 35.95789999999943,
+            "retrievalMs": 71.09180000000015
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.244Z",
+          "durationMs": 57.33,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.4966000000004,
+            "retrievalMs": 57.0679999999993
+          },
+          "retrievedChunkCount": 0
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:12.172Z",
+          "cpuUtilizationPercent": 49.87,
+          "systemMemoryUsedBytes": 15651119104,
+          "systemMemoryAvailableBytes": 1381810176,
+          "gpuUtilizationPercent": 14,
+          "gpuMemoryUsedBytes": 5679087616,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:13.372Z",
+          "cpuUtilizationPercent": 42.04,
+          "systemMemoryUsedBytes": 15672078336,
+          "systemMemoryAvailableBytes": 1360850944,
+          "gpuUtilizationPercent": 6,
+          "gpuMemoryUsedBytes": 5688524800,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": [
+        "Cross-encoder reranking is disabled (retrievalRerankerEnabled=false).",
+        "N/A (insufficient sample size: 15 < 100)"
+      ],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "R-05-LEX-K5",
+        "description": "Semantic retrieval at topK=5 with bge-m3 query embedding and pgvector HNSW.",
+        "stage": "RETRIEVAL",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-08",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "retrievalParams": {
+          "searchMode": "KEYWORD",
+          "topK": 5,
+          "minSimilarity": 0.4,
+          "rerankerEnabled": false
+        },
+        "concurrency": 1,
+        "warmUpCount": 2,
+        "measuredCount": 15,
+        "timeoutMs": 15000,
+        "resourceConstraints": {
+          "maxConcurrency": 4,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "a933017cbc003133",
+      "summary": {
+        "warmUpCount": 2,
+        "sampleCount": 15,
+        "successCount": 15,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 2.24,
+        "maxMs": 3.44,
+        "meanMs": 2.78,
+        "medianMs": 2.56,
+        "p90Ms": 3.36,
+        "p95Ms": 3.43,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 15 < 100)",
+        "stdDevMs": 0.43,
+        "elapsedWallMs": 42.21,
+        "throughputPerSec": 355.334,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.443Z",
+          "durationMs": 7.34,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 6.942900000000009
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.450Z",
+          "durationMs": 3.41,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 3.157099999998536
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.454Z",
+          "durationMs": 3.16,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.9400000000005093
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.457Z",
+          "durationMs": 3.44,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 3.214700000000448
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.461Z",
+          "durationMs": 3.18,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.967399999999543
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.464Z",
+          "durationMs": 3.11,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.8876000000000204
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.467Z",
+          "durationMs": 2.32,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.112199999999575
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.469Z",
+          "durationMs": 2.8,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.546199999998862
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.472Z",
+          "durationMs": 3.42,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 3.031199999999444
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.476Z",
+          "durationMs": 3.28,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 3.0038000000004104
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.479Z",
+          "durationMs": 2.54,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.3302999999996246
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.482Z",
+          "durationMs": 2.31,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.1304000000000087
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.484Z",
+          "durationMs": 2.24,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.0679000000000087
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.486Z",
+          "durationMs": 2.56,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.3536999999996624
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.489Z",
+          "durationMs": 2.33,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.110500000000684
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.491Z",
+          "durationMs": 2.55,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.34559999999874
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.494Z",
+          "durationMs": 2.41,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 0,
+            "retrievalMs": 2.2101999999995314
+          },
+          "retrievedChunkCount": 0
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:13.443Z",
+          "cpuUtilizationPercent": 26.04,
+          "systemMemoryUsedBytes": 15668305920,
+          "systemMemoryAvailableBytes": 1364623360,
+          "gpuUtilizationPercent": 6,
+          "gpuMemoryUsedBytes": 5688524800,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:13.563Z",
+          "cpuUtilizationPercent": 37.02,
+          "systemMemoryUsedBytes": 15665520640,
+          "systemMemoryAvailableBytes": 1367408640,
+          "gpuUtilizationPercent": 1,
+          "gpuMemoryUsedBytes": 5688524800,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": [
+        "Cross-encoder reranking is disabled (retrievalRerankerEnabled=false).",
+        "N/A (insufficient sample size: 15 < 100)"
+      ],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "R-06-HYBRID-K5",
+        "description": "Hybrid semantic + lexical retrieval with RRF fusion (k=60) at topK=5.",
+        "stage": "RETRIEVAL",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-01,Q-08,Q-09",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "retrievalParams": {
+          "searchMode": "HYBRID",
+          "topK": 5,
+          "minSimilarity": 0.4,
+          "rerankerEnabled": false
+        },
+        "concurrency": 1,
+        "warmUpCount": 2,
+        "measuredCount": 15,
+        "timeoutMs": 15000,
+        "resourceConstraints": {
+          "maxConcurrency": 4,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "88a2525d4664e998",
+      "summary": {
+        "warmUpCount": 2,
+        "sampleCount": 15,
+        "successCount": 15,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 40.56,
+        "maxMs": 56.54,
+        "meanMs": 46.96,
+        "medianMs": 46.26,
+        "p90Ms": 49.53,
+        "p95Ms": 51.76,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 15 < 100)",
+        "stdDevMs": 3.4,
+        "elapsedWallMs": 705.54,
+        "throughputPerSec": 21.2602,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.631Z",
+          "durationMs": 52.26,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 31.049800000000687,
+            "retrievalMs": 51.86249999999927
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.684Z",
+          "durationMs": 56.39,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 37.71260000000075,
+            "retrievalMs": 56.118099999999686
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.740Z",
+          "durationMs": 40.56,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 24.289499999998952,
+            "retrievalMs": 40.30359999999928
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.781Z",
+          "durationMs": 44.46,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 26.48790000000008,
+            "retrievalMs": 44.1291999999994
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.825Z",
+          "durationMs": 48.02,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.302099999998973,
+            "retrievalMs": 47.65140000000065
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.874Z",
+          "durationMs": 45.5,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 24.559800000000905,
+            "retrievalMs": 45.233799999999974
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.919Z",
+          "durationMs": 47.27,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.258600000001024,
+            "retrievalMs": 47.01809999999932
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 5,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:13.967Z",
+          "durationMs": 44.51,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.56919999999991,
+            "retrievalMs": 44.250300000001516
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 6,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.011Z",
+          "durationMs": 49.71,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 26.505699999999706,
+            "retrievalMs": 49.43819999999869
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 7,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.061Z",
+          "durationMs": 46.12,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 25.88850000000093,
+            "retrievalMs": 45.80619999999908
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 8,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.107Z",
+          "durationMs": 46.45,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.542600000000675,
+            "retrievalMs": 46.055200000000696
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 9,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.154Z",
+          "durationMs": 45.02,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 24.080799999999726,
+            "retrievalMs": 44.73829999999907
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 10,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.199Z",
+          "durationMs": 49.25,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 29.033400000000256,
+            "retrievalMs": 48.845000000001164
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 11,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.248Z",
+          "durationMs": 45.57,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 27.139600000000428,
+            "retrievalMs": 45.32850000000144
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 12,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.294Z",
+          "durationMs": 46.26,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 24.312200000000303,
+            "retrievalMs": 46.014100000000326
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 13,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.340Z",
+          "durationMs": 49.2,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 28.716300000000047,
+            "retrievalMs": 48.880700000001525
+          },
+          "retrievedChunkCount": 0
+        },
+        {
+          "iterationIndex": 14,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.389Z",
+          "durationMs": 56.54,
+          "stageDurationsMs": {
+            "queryEmbeddingMs": 35.1963999999989,
+            "retrievalMs": 56.29869999999937
+          },
+          "retrievedChunkCount": 0
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:13.631Z",
+          "cpuUtilizationPercent": 41.64,
+          "systemMemoryUsedBytes": 15684079616,
+          "systemMemoryAvailableBytes": 1348849664,
+          "gpuUtilizationPercent": 1,
+          "gpuMemoryUsedBytes": 5688524800,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:14.512Z",
+          "cpuUtilizationPercent": 32.06,
+          "systemMemoryUsedBytes": 15645839360,
+          "systemMemoryAvailableBytes": 1387089920,
+          "gpuUtilizationPercent": 15,
+          "gpuMemoryUsedBytes": 5686427648,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": [
+        "Cross-encoder reranking is disabled (retrievalRerankerEnabled=false).",
+        "N/A (insufficient sample size: 15 < 100)"
+      ],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "G-01-SHORT",
+        "description": "Warm steady-state grounded generation (qwen3:4b, num_predict=256, JSON format).",
+        "stage": "GENERATION",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-02",
+        "datasetVersion": "synthetic-context-v1",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "generationParams": {
+          "temperature": 0.2,
+          "maxTokens": 128,
+          "contextWindow": 4096,
+          "streaming": false,
+          "executionState": "WARM"
+        },
+        "concurrency": 1,
+        "warmUpCount": 2,
+        "measuredCount": 5,
+        "timeoutMs": 30000,
+        "resourceConstraints": {
+          "maxConcurrency": 2,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "7a390734ad6c0413",
+      "summary": {
+        "warmUpCount": 2,
+        "sampleCount": 5,
+        "successCount": 5,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 1077.37,
+        "maxMs": 1401.03,
+        "meanMs": 1261.32,
+        "medianMs": 1277.23,
+        "p90Ms": 1379.15,
+        "p95Ms": 1390.09,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 5 < 100)",
+        "stdDevMs": 113.18,
+        "elapsedWallMs": 6306.97,
+        "throughputPerSec": 0.7928,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:14.585Z",
+          "durationMs": 1288.41,
+          "stageDurationsMs": {
+            "generationMs": 1288.25
+          },
+          "promptTokens": 81,
+          "completionTokens": 128
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:15.874Z",
+          "durationMs": 1262.19,
+          "stageDurationsMs": {
+            "generationMs": 1262.16
+          },
+          "promptTokens": 81,
+          "completionTokens": 128
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:17.136Z",
+          "durationMs": 1401.03,
+          "stageDurationsMs": {
+            "generationMs": 1401.01
+          },
+          "promptTokens": 81,
+          "completionTokens": 128
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:18.537Z",
+          "durationMs": 1204.64,
+          "stageDurationsMs": {
+            "generationMs": 1204.61
+          },
+          "promptTokens": 81,
+          "completionTokens": 128
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:19.742Z",
+          "durationMs": 1077.37,
+          "stageDurationsMs": {
+            "generationMs": 1077.36
+          },
+          "promptTokens": 81,
+          "completionTokens": 113
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:20.819Z",
+          "durationMs": 1277.23,
+          "stageDurationsMs": {
+            "generationMs": 1277.21
+          },
+          "promptTokens": 81,
+          "completionTokens": 128
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:22.097Z",
+          "durationMs": 1346.34,
+          "stageDurationsMs": {
+            "generationMs": 1346.3
+          },
+          "promptTokens": 81,
+          "completionTokens": 128
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:14.585Z",
+          "cpuUtilizationPercent": 30.67,
+          "systemMemoryUsedBytes": 15628730368,
+          "systemMemoryAvailableBytes": 1404198912,
+          "gpuUtilizationPercent": 15,
+          "gpuMemoryUsedBytes": 5689573376,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:23.545Z",
+          "cpuUtilizationPercent": 47.25,
+          "systemMemoryUsedBytes": 16082460672,
+          "systemMemoryAvailableBytes": 950468608,
+          "gpuUtilizationPercent": 79,
+          "gpuMemoryUsedBytes": 5787090944,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 5 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "G-02-MEDIUM",
+        "description": "Warm steady-state grounded generation (qwen3:4b, num_predict=256, JSON format).",
+        "stage": "GENERATION",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-02",
+        "datasetVersion": "synthetic-context-v1",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "generationParams": {
+          "temperature": 0.2,
+          "maxTokens": 256,
+          "contextWindow": 4096,
+          "streaming": false,
+          "executionState": "WARM"
+        },
+        "concurrency": 1,
+        "warmUpCount": 2,
+        "measuredCount": 5,
+        "timeoutMs": 30000,
+        "resourceConstraints": {
+          "maxConcurrency": 2,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "ee5956b390ac899c",
+      "summary": {
+        "warmUpCount": 2,
+        "sampleCount": 5,
+        "successCount": 5,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 1071.39,
+        "maxMs": 1552.38,
+        "meanMs": 1256.58,
+        "medianMs": 1230.01,
+        "p90Ms": 1432.34,
+        "p95Ms": 1492.36,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 5 < 100)",
+        "stdDevMs": 160.55,
+        "elapsedWallMs": 6283.33,
+        "throughputPerSec": 0.7958,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:23.662Z",
+          "durationMs": 1582.3,
+          "stageDurationsMs": {
+            "generationMs": 1582.27
+          },
+          "promptTokens": 81,
+          "completionTokens": 139
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:25.244Z",
+          "durationMs": 1577.25,
+          "stageDurationsMs": {
+            "generationMs": 1577.22
+          },
+          "promptTokens": 81,
+          "completionTokens": 164
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:26.821Z",
+          "durationMs": 1071.39,
+          "stageDurationsMs": {
+            "generationMs": 1071.34
+          },
+          "promptTokens": 81,
+          "completionTokens": 109
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:27.893Z",
+          "durationMs": 1252.29,
+          "stageDurationsMs": {
+            "generationMs": 1252.28
+          },
+          "promptTokens": 81,
+          "completionTokens": 128
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:29.145Z",
+          "durationMs": 1176.85,
+          "stageDurationsMs": {
+            "generationMs": 1176.83
+          },
+          "promptTokens": 81,
+          "completionTokens": 125
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:30.322Z",
+          "durationMs": 1230.01,
+          "stageDurationsMs": {
+            "generationMs": 1229.99
+          },
+          "promptTokens": 81,
+          "completionTokens": 130
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:31.552Z",
+          "durationMs": 1552.38,
+          "stageDurationsMs": {
+            "generationMs": 1552.36
+          },
+          "promptTokens": 81,
+          "completionTokens": 164
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:23.662Z",
+          "cpuUtilizationPercent": 53.92,
+          "systemMemoryUsedBytes": 16261185536,
+          "systemMemoryAvailableBytes": 771743744,
+          "gpuUtilizationPercent": 79,
+          "gpuMemoryUsedBytes": 5787090944,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:33.174Z",
+          "cpuUtilizationPercent": 36.55,
+          "systemMemoryUsedBytes": 15984447488,
+          "systemMemoryAvailableBytes": 1048481792,
+          "gpuUtilizationPercent": 92,
+          "gpuMemoryUsedBytes": 5884608512,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 5 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "G-03-LONG",
+        "description": "Warm steady-state grounded generation (qwen3:4b, num_predict=256, JSON format).",
+        "stage": "GENERATION",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-02",
+        "datasetVersion": "synthetic-context-v1",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "generationParams": {
+          "temperature": 0.2,
+          "maxTokens": 512,
+          "contextWindow": 4096,
+          "streaming": false,
+          "executionState": "WARM"
+        },
+        "concurrency": 1,
+        "warmUpCount": 2,
+        "measuredCount": 5,
+        "timeoutMs": 30000,
+        "resourceConstraints": {
+          "maxConcurrency": 2,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "2f757cf4949819c9",
+      "summary": {
+        "warmUpCount": 2,
+        "sampleCount": 5,
+        "successCount": 5,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 1127.12,
+        "maxMs": 1943.98,
+        "meanMs": 1542.54,
+        "medianMs": 1704.12,
+        "p90Ms": 1869.89,
+        "p95Ms": 1906.93,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 5 < 100)",
+        "stdDevMs": 328.31,
+        "elapsedWallMs": 7713.01,
+        "throughputPerSec": 0.6483,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:33.242Z",
+          "durationMs": 1574.33,
+          "stageDurationsMs": {
+            "generationMs": 1574.28
+          },
+          "promptTokens": 81,
+          "completionTokens": 167
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:34.816Z",
+          "durationMs": 1235.4,
+          "stageDurationsMs": {
+            "generationMs": 1235.38
+          },
+          "promptTokens": 81,
+          "completionTokens": 128
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:36.052Z",
+          "durationMs": 1943.98,
+          "stageDurationsMs": {
+            "generationMs": 1943.96
+          },
+          "promptTokens": 81,
+          "completionTokens": 178
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:37.996Z",
+          "durationMs": 1704.12,
+          "stageDurationsMs": {
+            "generationMs": 1704.09
+          },
+          "promptTokens": 81,
+          "completionTokens": 165
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:39.700Z",
+          "durationMs": 1758.75,
+          "stageDurationsMs": {
+            "generationMs": 1758.73
+          },
+          "promptTokens": 81,
+          "completionTokens": 165
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:41.459Z",
+          "durationMs": 1127.12,
+          "stageDurationsMs": {
+            "generationMs": 1127.1
+          },
+          "promptTokens": 81,
+          "completionTokens": 113
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:42.586Z",
+          "durationMs": 1178.74,
+          "stageDurationsMs": {
+            "generationMs": 1178.71
+          },
+          "promptTokens": 81,
+          "completionTokens": 124
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:33.242Z",
+          "cpuUtilizationPercent": 35.78,
+          "systemMemoryUsedBytes": 15989960704,
+          "systemMemoryAvailableBytes": 1042968576,
+          "gpuUtilizationPercent": 92,
+          "gpuMemoryUsedBytes": 5884608512,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:43.836Z",
+          "cpuUtilizationPercent": 44.28,
+          "systemMemoryUsedBytes": 15952625664,
+          "systemMemoryAvailableBytes": 1080303616,
+          "gpuUtilizationPercent": 92,
+          "gpuMemoryUsedBytes": 5896142848,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 5 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "G-05-COLD",
+        "description": "Cold-start generation with unloaded model prior to each measured iteration.",
+        "stage": "GENERATION",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-02",
+        "datasetVersion": "synthetic-context-v1",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "generationParams": {
+          "temperature": 0.2,
+          "maxTokens": 256,
+          "contextWindow": 4096,
+          "streaming": false,
+          "executionState": "COLD"
+        },
+        "concurrency": 1,
+        "warmUpCount": 0,
+        "measuredCount": 3,
+        "timeoutMs": 45000,
+        "resourceConstraints": {
+          "maxConcurrency": 1,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "217e16ea1dbe0bae",
+      "summary": {
+        "warmUpCount": 0,
+        "sampleCount": 3,
+        "successCount": 3,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 1823.96,
+        "maxMs": 5609.77,
+        "meanMs": 3699.37,
+        "medianMs": 3664.38,
+        "p90Ms": 5220.69,
+        "p95Ms": 5415.23,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 3 < 100)",
+        "stdDevMs": 1545.75,
+        "elapsedWallMs": 11098.42,
+        "throughputPerSec": 0.2703,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:43.912Z",
+          "durationMs": 5609.77,
+          "stageDurationsMs": {
+            "generationMs": 5521.27
+          },
+          "promptTokens": 81,
+          "completionTokens": 136
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:49.522Z",
+          "durationMs": 3664.38,
+          "stageDurationsMs": {
+            "generationMs": 3586.4
+          },
+          "promptTokens": 81,
+          "completionTokens": 173
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:53.187Z",
+          "durationMs": 1823.96,
+          "stageDurationsMs": {
+            "generationMs": 1744.16
+          },
+          "promptTokens": 81,
+          "completionTokens": 172
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:43.912Z",
+          "cpuUtilizationPercent": 37.14,
+          "systemMemoryUsedBytes": 15949770752,
+          "systemMemoryAvailableBytes": 1083158528,
+          "gpuUtilizationPercent": 92,
+          "gpuMemoryUsedBytes": 5896142848,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:55.110Z",
+          "cpuUtilizationPercent": 29.79,
+          "systemMemoryUsedBytes": 13706493952,
+          "systemMemoryAvailableBytes": 3326435328,
+          "gpuUtilizationPercent": 93,
+          "gpuMemoryUsedBytes": 5687476224,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": ["N/A (insufficient sample size: 3 < 100)"],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "E2E-01-SIMPLE",
+        "description": "End-to-end non-streaming RAG execution at concurrency=2 (matches AI_CHAT_MAX_CONCURRENT_REQUESTS=2).",
+        "stage": "END_TO_END_RAG",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-01",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "retrievalParams": {
+          "searchMode": "SEMANTIC",
+          "topK": 5,
+          "minSimilarity": 0.4,
+          "rerankerEnabled": false
+        },
+        "generationParams": {
+          "temperature": 0.2,
+          "maxTokens": 512,
+          "contextWindow": 4096,
+          "streaming": false,
+          "executionState": "WARM"
+        },
+        "concurrency": 1,
+        "warmUpCount": 1,
+        "measuredCount": 5,
+        "timeoutMs": 30000,
+        "resourceConstraints": {
+          "maxConcurrency": 2,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "c4089a143768fdb5",
+      "summary": {
+        "warmUpCount": 1,
+        "sampleCount": 5,
+        "successCount": 5,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 49.8,
+        "maxMs": 64.93,
+        "meanMs": 54.69,
+        "medianMs": 53.53,
+        "p90Ms": 60.6,
+        "p95Ms": 62.77,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 5 < 100)",
+        "stdDevMs": 5.36,
+        "elapsedWallMs": 273.6,
+        "throughputPerSec": 18.2748,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.192Z",
+          "durationMs": 75.35,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.268Z",
+          "durationMs": 64.93,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.333Z",
+          "durationMs": 51.07,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.384Z",
+          "durationMs": 49.8,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.434Z",
+          "durationMs": 53.53,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.487Z",
+          "durationMs": 54.11,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:55.192Z",
+          "cpuUtilizationPercent": 36.28,
+          "systemMemoryUsedBytes": 13718032384,
+          "systemMemoryAvailableBytes": 3314896896,
+          "gpuUtilizationPercent": 93,
+          "gpuMemoryUsedBytes": 5678039040,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:55.622Z",
+          "cpuUtilizationPercent": 46.18,
+          "systemMemoryUsedBytes": 13720371200,
+          "systemMemoryAvailableBytes": 3312558080,
+          "gpuUtilizationPercent": 11,
+          "gpuMemoryUsedBytes": 5678039040,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": [
+        "Cross-encoder reranking is disabled (retrievalRerankerEnabled=false).",
+        "N/A (insufficient sample size: 5 < 100)"
+      ],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "E2E-02-COMPLEX",
+        "description": "End-to-end non-streaming RAG execution at concurrency=2 (matches AI_CHAT_MAX_CONCURRENT_REQUESTS=2).",
+        "stage": "END_TO_END_RAG",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-03",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "retrievalParams": {
+          "searchMode": "SEMANTIC",
+          "topK": 5,
+          "minSimilarity": 0.4,
+          "rerankerEnabled": false
+        },
+        "generationParams": {
+          "temperature": 0.2,
+          "maxTokens": 512,
+          "contextWindow": 4096,
+          "streaming": false,
+          "executionState": "WARM"
+        },
+        "concurrency": 1,
+        "warmUpCount": 1,
+        "measuredCount": 5,
+        "timeoutMs": 30000,
+        "resourceConstraints": {
+          "maxConcurrency": 2,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "62a46a43debc46f0",
+      "summary": {
+        "warmUpCount": 1,
+        "sampleCount": 5,
+        "successCount": 5,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 54,
+        "maxMs": 72.87,
+        "meanMs": 64.56,
+        "medianMs": 67.86,
+        "p90Ms": 71.59,
+        "p95Ms": 72.23,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 5 < 100)",
+        "stdDevMs": 7.15,
+        "elapsedWallMs": 323.1,
+        "throughputPerSec": 15.4751,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.704Z",
+          "durationMs": 55.98,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.760Z",
+          "durationMs": 58.39,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.818Z",
+          "durationMs": 54,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.872Z",
+          "durationMs": 67.86,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:55.940Z",
+          "durationMs": 69.66,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:56.010Z",
+          "durationMs": 72.87,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:55.704Z",
+          "cpuUtilizationPercent": 33.78,
+          "systemMemoryUsedBytes": 13731725312,
+          "systemMemoryAvailableBytes": 3301203968,
+          "gpuUtilizationPercent": 11,
+          "gpuMemoryUsedBytes": 5678039040,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:56.193Z",
+          "cpuUtilizationPercent": 45.88,
+          "systemMemoryUsedBytes": 13751545856,
+          "systemMemoryAvailableBytes": 3281383424,
+          "gpuUtilizationPercent": 17,
+          "gpuMemoryUsedBytes": 5673844736,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": [
+        "Cross-encoder reranking is disabled (retrievalRerankerEnabled=false).",
+        "N/A (insufficient sample size: 5 < 100)"
+      ],
+      "cleanupCompleted": true
+    },
+    {
+      "scenario": {
+        "scenarioId": "E2E-03-ABSTENTION",
+        "description": "End-to-end non-streaming RAG execution at concurrency=2 (matches AI_CHAT_MAX_CONCURRENT_REQUESTS=2).",
+        "stage": "END_TO_END_RAG",
+        "inputFixtureRef": "SYNTHETIC_BENCHMARK_QUERIES:Q-07",
+        "datasetVersion": "eval-corpus-v1-11docs",
+        "modelConfig": {
+          "llmProvider": "ollama",
+          "llmModel": "qwen3:4b",
+          "embeddingProvider": "ollama",
+          "embeddingModel": "bge-m3:latest",
+          "embeddingDimensions": 1024
+        },
+        "retrievalParams": {
+          "searchMode": "SEMANTIC",
+          "topK": 5,
+          "minSimilarity": 0.4,
+          "rerankerEnabled": false
+        },
+        "generationParams": {
+          "temperature": 0.2,
+          "maxTokens": 512,
+          "contextWindow": 4096,
+          "streaming": false,
+          "executionState": "WARM"
+        },
+        "concurrency": 1,
+        "warmUpCount": 1,
+        "measuredCount": 5,
+        "timeoutMs": 30000,
+        "resourceConstraints": {
+          "maxConcurrency": 2,
+          "minFreeVramMb": 512
+        },
+        "methodologyVersion": "ai-11.9.2-v1"
+      },
+      "scenarioFingerprint": "641a5406127915e2",
+      "summary": {
+        "warmUpCount": 1,
+        "sampleCount": 5,
+        "successCount": 5,
+        "failureCount": 0,
+        "cancelledCount": 0,
+        "failureRate": 0,
+        "minMs": 38.95,
+        "maxMs": 45.59,
+        "meanMs": 41.57,
+        "medianMs": 39.75,
+        "p90Ms": 45.01,
+        "p95Ms": 45.3,
+        "p99Ms": null,
+        "p99Note": "N/A (insufficient sample size: 5 < 100)",
+        "stdDevMs": 2.74,
+        "elapsedWallMs": 208.15,
+        "throughputPerSec": 24.0208,
+        "throughputUnit": "requests/s"
+      },
+      "observations": [
+        {
+          "iterationIndex": 0,
+          "isWarmUp": true,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:56.269Z",
+          "durationMs": 53.75,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 0,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:56.323Z",
+          "durationMs": 45.59,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 1,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:56.368Z",
+          "durationMs": 39.75,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 2,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:56.408Z",
+          "durationMs": 38.95,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 3,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:56.447Z",
+          "durationMs": 44.14,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        },
+        {
+          "iterationIndex": 4,
+          "isWarmUp": false,
+          "status": "SUCCESS",
+          "startedAtIso": "2026-12-11T13:30:56.491Z",
+          "durationMs": 39.43,
+          "retrievedChunkCount": 0,
+          "grounded": false
+        }
+      ],
+      "failures": [],
+      "resourceSnapshots": [
+        {
+          "capturedAtIso": "2026-12-11T13:30:56.269Z",
+          "cpuUtilizationPercent": 20.59,
+          "systemMemoryUsedBytes": 13764231168,
+          "systemMemoryAvailableBytes": 3268698112,
+          "gpuUtilizationPercent": 17,
+          "gpuMemoryUsedBytes": 5673844736,
+          "gpuMemoryTotalBytes": 8589934592
+        },
+        {
+          "capturedAtIso": "2026-12-11T13:30:56.638Z",
+          "cpuUtilizationPercent": 45.52,
+          "systemMemoryUsedBytes": 13777305600,
+          "systemMemoryAvailableBytes": 3255623680,
+          "gpuUtilizationPercent": 19,
+          "gpuMemoryUsedBytes": 5749342208,
+          "gpuMemoryTotalBytes": 8589934592
+        }
+      ],
+      "measurementLimitations": [
+        "Cross-encoder reranking is disabled (retrievalRerankerEnabled=false).",
+        "N/A (insufficient sample size: 5 < 100)"
+      ],
+      "cleanupCompleted": true
+    }
+  ]
+}

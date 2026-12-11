@@ -3,6 +3,7 @@ export interface AiConfiguration {
   llmProvider: 'mock' | 'ollama';
   embeddingProvider: 'mock' | 'ollama';
   ollamaBaseUrl: string;
+  ollamaKeepAlive?: string;
   requestTimeoutMs: number;
   healthTimeoutMs: number;
   chatModel: string;

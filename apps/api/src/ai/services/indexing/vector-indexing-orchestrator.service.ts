@@ -20,6 +20,7 @@ import {
   VectorIndexingJobStatus,
   EmbeddingProfile,
   GenerationCancelledException,
+  IncompleteIndexGenerationException,
   IndexGenerationIneligibleException,
   IndexGenerationNotFoundException,
   VectorIndexingErrorCode,
@@ -254,6 +255,14 @@ export class VectorIndexingOrchestratorService implements IDocumentIndexingPort 
       );
 
       const hasFailures = pipelineResult.failedChunks.length > 0;
+      if (hasFailures && pipelineResult.successfulEmbeddings.length === 0) {
+        const firstReason =
+          pipelineResult.failedChunks[0]?.errorMessage ?? 'All chunk embeddings failed.';
+        throw new IncompleteIndexGenerationException(generation.id.value, [
+          `0 of ${pipelineResult.totalChunksRequested} chunks embedded: ${firstReason}`,
+        ]);
+      }
+
       this.structuredLogger.emit({
         level: hasFailures ? 'WARN' : 'INFO',
         event: 'ai.ingestion.stage_completed',

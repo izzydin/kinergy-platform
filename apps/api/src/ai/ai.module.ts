@@ -311,6 +311,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
             'AI_OLLAMA_BASE_URL',
             DEFAULT_AI_CONFIG.ollamaBaseUrl,
           ),
+          ollamaKeepAlive: configService.get<string>('AI_OLLAMA_KEEP_ALIVE'),
           requestTimeoutMs,
           healthTimeoutMs: configService.get<number>(
             'AI_OLLAMA_HEALTH_TIMEOUT_MS',

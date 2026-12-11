@@ -353,6 +353,7 @@ export class OllamaEmbeddingAdapter implements IEmbeddingProviderPort {
             body: JSON.stringify({
               model: this.config.embeddingModel,
               input: inputs.length === 1 ? inputs[0] : inputs,
+              ...(this.config.ollamaKeepAlive ? { keep_alive: this.config.ollamaKeepAlive } : {}),
             }),
             signal: controller.signal,
           });

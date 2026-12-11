@@ -60,7 +60,13 @@ export class PrismaSemanticRetrievalRepository implements ISemanticRetrievalPort
     const { sql, params } = this.buildRetrievalSql(queryVector, query, false);
 
     try {
-      const rows = await this.prisma.$queryRawUnsafe<RawRetrievedChunkRow[]>(sql, ...params);
+      const rows =
+        typeof this.prisma.$transaction === 'function'
+          ? await this.prisma.$transaction(async (tx) => {
+              await tx.$executeRawUnsafe('SET LOCAL hnsw.iterative_scan = relaxed_order;');
+              return tx.$queryRawUnsafe<RawRetrievedChunkRow[]>(sql, ...params);
+            })
+          : await this.prisma.$queryRawUnsafe<RawRetrievedChunkRow[]>(sql, ...params);
       if (!rows || rows.length === 0) {
         return [];
       }
@@ -247,13 +253,11 @@ export class PrismaSemanticRetrievalRepository implements ISemanticRetrievalPort
     }
 
     if (!isCountOnly) {
-      // 8. Order by cosine distance ascending with deterministic tie-breaker on primary key
-      sql += ` ORDER BY (de."embedding" <=> $1::vector) ASC, de."id" ASC`;
-
-      // 9. Bounded topK LIMIT
+      // 8. Order strictly by HNSW operator expression so PostgreSQL can use idx_document_embeddings_hnsw,
+      // then apply deterministic tie-breaking on the bounded top-K result set in an outer sort.
       const limit = Math.max(1, Math.min(50, query.topK));
       params.push(limit);
-      sql += ` LIMIT $${params.length};`;
+      sql = `SELECT * FROM (${sql} ORDER BY (de."embedding" <=> $1::vector) ASC LIMIT $${params.length}) AS "hnsw_ranked" ORDER BY "hnsw_ranked"."distance" ASC, "hnsw_ranked"."id" ASC;`;
     } else {
       sql += `;`;
     }

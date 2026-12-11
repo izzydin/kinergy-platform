@@ -1,0 +1,137 @@
+{
+  "tenantId": "bench-tenant-ai119",
+  "documents": [
+    {
+      "id": "eval-01-es-pdf",
+      "format": "application/pdf",
+      "bytes": 1291,
+      "chunks": 1,
+      "parseMs": 71.28,
+      "normMs": 1.58,
+      "chunkMs": 2.18,
+      "embedMs": 3847.38,
+      "persistMs": 33.74,
+      "totalMs": 3956.47
+    },
+    {
+      "id": "eval-02-en-pdf",
+      "format": "application/pdf",
+      "bytes": 1279,
+      "chunks": 1,
+      "parseMs": 7.15,
+      "normMs": 0.24,
+      "chunkMs": 0.22,
+      "embedMs": 22.48,
+      "persistMs": 10.87,
+      "totalMs": 41.06
+    },
+    {
+      "id": "eval-03-multipage-pdf",
+      "format": "application/pdf",
+      "bytes": 1916,
+      "chunks": 1,
+      "parseMs": 5.59,
+      "normMs": 0.32,
+      "chunkMs": 0.41,
+      "embedMs": 21.89,
+      "persistMs": 14.22,
+      "totalMs": 42.56
+    },
+    {
+      "id": "eval-04-docx-headings",
+      "format": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "bytes": 2566,
+      "chunks": 2,
+      "parseMs": 18.92,
+      "normMs": 0.45,
+      "chunkMs": 0.73,
+      "embedMs": 56.85,
+      "persistMs": 14.46,
+      "totalMs": 91.75
+    },
+    {
+      "id": "eval-05-docx-tables",
+      "format": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "bytes": 2362,
+      "chunks": 2,
+      "parseMs": 6.23,
+      "normMs": 0.26,
+      "chunkMs": 0.35,
+      "embedMs": 43.94,
+      "persistMs": 14.03,
+      "totalMs": 64.93
+    },
+    {
+      "id": "eval-06-md-nested",
+      "format": "text/markdown",
+      "bytes": 1377,
+      "chunks": 3,
+      "parseMs": 19.64,
+      "normMs": 0.51,
+      "chunkMs": 1.72,
+      "embedMs": 61.84,
+      "persistMs": 18.87,
+      "totalMs": 102.64
+    },
+    {
+      "id": "eval-07-md-code",
+      "format": "text/markdown",
+      "bytes": 1197,
+      "chunks": 2,
+      "parseMs": 0.71,
+      "normMs": 0.27,
+      "chunkMs": 0.3,
+      "embedMs": 37.89,
+      "persistMs": 13.57,
+      "totalMs": 52.88
+    },
+    {
+      "id": "eval-08-txt-accents",
+      "format": "text/plain",
+      "bytes": 1149,
+      "chunks": 1,
+      "parseMs": 0.94,
+      "normMs": 0.42,
+      "chunkMs": 1.19,
+      "embedMs": 26.52,
+      "persistMs": 10.02,
+      "totalMs": 39.16
+    },
+    {
+      "id": "eval-09-mixed-lang",
+      "format": "text/markdown",
+      "bytes": 1196,
+      "chunks": 2,
+      "parseMs": 0.47,
+      "normMs": 0.26,
+      "chunkMs": 0.4,
+      "embedMs": 54.34,
+      "persistMs": 15.49,
+      "totalMs": 71.03
+    },
+    {
+      "id": "eval-10-long-doc",
+      "format": "text/markdown",
+      "bytes": 5543,
+      "chunks": 7,
+      "parseMs": 0.71,
+      "normMs": 0.69,
+      "chunkMs": 1.25,
+      "embedMs": 122.66,
+      "persistMs": 38.43,
+      "totalMs": 163.85
+    },
+    {
+      "id": "eval-11-long-para",
+      "format": "text/plain",
+      "bytes": 2148,
+      "chunks": 4,
+      "parseMs": 0.35,
+      "normMs": 0.31,
+      "chunkMs": 0.69,
+      "embedMs": 56.33,
+      "persistMs": 25.43,
+      "totalMs": 83.17
+    }
+  ]
+}
