@@ -96,7 +96,10 @@ import {
 } from './services/ingestion-operational-report.service';
 import { DeletionOrchestrationService } from './services/deletion-orchestration.service';
 import { DeletionReconciliationService } from './services/deletion-reconciliation.service';
-import { PrismaDocumentDeletionJobRepository } from '@kinergy-platform/core/server';
+import {
+  PrismaDocumentDeletionJobRepository,
+  PrismaDocumentReferenceResolver,
+} from '@kinergy-platform/core/server';
 import {
   INGESTION_JOB_REPOSITORY_PORT,
   AI_ALERT_REPOSITORY_PORT,
@@ -110,6 +113,7 @@ import {
   CROSS_ENCODER_RERANKING_PORT,
   SEMANTIC_SEARCH_USE_CASE_PORT,
   KNOWLEDGE_DOCUMENT_REPOSITORY_PORT,
+  DOCUMENT_REFERENCE_RESOLVER_PORT,
   RAG_CONTEXT_BUILDER_PORT,
   GROUNDED_GENERATION_PORT,
   GENERATE_GROUNDED_ANSWER_USE_CASE_PORT,
@@ -1069,6 +1073,11 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
           provide: AI_ALERT_REPOSITORY_PORT,
           inject: [PrismaService],
           useFactory: (prisma: PrismaService) => new PrismaAiAlertRepository(prisma),
+        },
+        {
+          provide: DOCUMENT_REFERENCE_RESOLVER_PORT,
+          inject: [PrismaService],
+          useFactory: (prisma: PrismaService) => new PrismaDocumentReferenceResolver(prisma),
         },
         InAppAlertFeedChannelAdapter,
         SignedWebhookAlertChannelAdapter,

@@ -24,6 +24,10 @@ import {
   CONVERSATION_HISTORY_MANAGER_PORT,
   RAGAnswer,
   RetrievalSearchMode,
+  DocumentReferenceExtractor,
+  DOCUMENT_REFERENCE_RESOLVER_PORT,
+  IDocumentReferenceResolverPort,
+  ResolvedDocumentReference,
   UnauthorizedRetrievalException,
   EmptyRetrievalQueryException,
   ProviderTimeoutException,
@@ -96,6 +100,9 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     @Optional()
     @Inject(AI_TRACING_SERVICE)
     tracingService?: AiTracingService,
+    @Optional()
+    @Inject(DOCUMENT_REFERENCE_RESOLVER_PORT)
+    private readonly documentResolver?: IDocumentReferenceResolverPort,
   ) {
     const isCitationValidator = (val: unknown): val is ICitationValidatorPort =>
       typeof val === 'object' &&
@@ -393,6 +400,67 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
         historyResolution.boundedHistory,
       );
 
+      // 1c. Resolve explicit document identifiers/filenames if present (AI-11.10)
+      let scopedDocumentIds = command.documentIds;
+      let effectiveTopK = command.topK ?? this.config.retrievalDefaultTopK ?? 5;
+      let effectiveMinSimilarity =
+        command.minSimilarity ?? this.config.retrievalSimilarityThreshold ?? 0.6;
+
+      if (this.documentResolver && (!scopedDocumentIds || scopedDocumentIds.length === 0)) {
+        const extractedRefs = DocumentReferenceExtractor.extract(query);
+        if (extractedRefs.length > 0) {
+          const resolutions = await Promise.all(
+            extractedRefs.map((ref) =>
+              this.documentResolver!.resolveByReference(
+                tenantId,
+                ref,
+                command.authContext.allowedVisibilityScopes,
+              ),
+            ),
+          );
+          const indexedIds = Array.from(
+            new Set(
+              resolutions
+                .filter((r) => r.status === 'INDEXED' && r.documentId)
+                .map((r) => r.documentId!),
+            ),
+          );
+
+          if (indexedIds.length > 0) {
+            scopedDocumentIds = indexedIds;
+            effectiveTopK = Math.max(effectiveTopK, 10);
+            effectiveMinSimilarity = 0;
+          } else {
+            const totalDurationMs = Math.round(performance.now() - startTime);
+            const { message, reason } = this.buildDocumentResolutionAbstention(resolutions);
+            this.observability.recordGeneration({
+              requestId,
+              correlationId,
+              tenantId,
+              userId: command.authContext.userId,
+              query,
+              modelIdentifier: this.config.chatModel,
+              promptVersion: 'none',
+              retrievalCount: 0,
+              contextChunkCount: 0,
+              inputTokenEstimate: 0,
+              outputTokenCount: 0,
+              retrievalDurationMs: 0,
+              contextDurationMs: 0,
+              generationDurationMs: 0,
+              validationDurationMs: 0,
+              totalDurationMs,
+              retryCount: 0,
+              outcome: 'ABSTAINED',
+              citationCount: 0,
+              isGrounded: false,
+              abstentionReason: reason,
+            });
+            return RAGAnswer.abstain(message, 'none', totalDurationMs);
+          }
+        }
+      }
+
       // 2. Delegate to authorized retrieval pipeline
       // Symmetrically enforces tenant isolation, RBAC scopes, and soft-delete filters in SQL
       // Preserves raw user query without generative query rewriting (AI-07.6)
@@ -400,9 +468,9 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
       const retrievalResult = await this.retrievalUseCase.execute({
         query,
         authContext: command.authContext,
-        topK: command.topK ?? this.config.retrievalDefaultTopK ?? 5,
-        minSimilarity: command.minSimilarity ?? this.config.retrievalSimilarityThreshold ?? 0.6,
-        documentIds: command.documentIds,
+        topK: effectiveTopK,
+        minSimilarity: effectiveMinSimilarity,
+        documentIds: scopedDocumentIds,
         searchMode:
           command.searchMode ??
           (this.config.retrievalSearchMode as RetrievalSearchMode) ??
@@ -511,8 +579,7 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
       }
 
       // Case 3C: Low-confidence / Out-of-domain retrieval
-      const minSimilarityThreshold =
-        command.minSimilarity ?? this.config.retrievalSimilarityThreshold ?? 0.6;
+      const minSimilarityThreshold = effectiveMinSimilarity;
       const topSimilarityScore = Math.max(...validChunks.map((c) => c.similarity.value));
 
       if (topSimilarityScore < minSimilarityThreshold) {
@@ -731,6 +798,62 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
       throw finalError;
     } finally {
       clearTimeout(overallTimeoutId);
+    }
+  }
+
+  private buildDocumentResolutionAbstention(resolutions: readonly ResolvedDocumentReference[]): {
+    message: string;
+    reason: string;
+  } {
+    const priority = [
+      'INACCESSIBLE',
+      'PROCESSING',
+      'INDEXING_FAILED',
+      'NO_CONTENT',
+      'NOT_FOUND',
+    ] as const;
+
+    const primary =
+      priority
+        .map((status) => resolutions.find((r) => r.status === status))
+        .find((r): r is ResolvedDocumentReference => r !== undefined) ?? resolutions[0];
+
+    if (!primary) {
+      return {
+        message:
+          'No se encontró documentación o política verificada para responder a esta consulta.',
+        reason: 'INSUFFICIENT_EVIDENCE',
+      };
+    }
+
+    const refLabel = primary.reference.raw;
+    switch (primary.status) {
+      case 'PROCESSING':
+        return {
+          message: `El documento '${refLabel}' existe, pero actualmente se encuentra en proceso de ingestión o indexación. Intenta nuevamente cuando haya finalizado.`,
+          reason: 'DOCUMENT_PROCESSING',
+        };
+      case 'INDEXING_FAILED':
+        return {
+          message: `El documento '${refLabel}' existe, pero su indexación falló y no está disponible para recuperación.`,
+          reason: 'DOCUMENT_INDEXING_FAILED',
+        };
+      case 'NO_CONTENT':
+        return {
+          message: `El documento '${refLabel}' existe y está activo, pero no contiene fragmentos recuperables.`,
+          reason: 'DOCUMENT_NO_CONTENT',
+        };
+      case 'INACCESSIBLE':
+        return {
+          message: `El documento '${refLabel}' no está disponible bajo los permisos o estado de aprobación actuales.`,
+          reason: 'DOCUMENT_INACCESSIBLE',
+        };
+      case 'NOT_FOUND':
+      default:
+        return {
+          message: `No se encontró ningún documento autorizado con el identificador '${refLabel}'.`,
+          reason: 'DOCUMENT_NOT_FOUND',
+        };
     }
   }
 }
