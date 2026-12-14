@@ -272,6 +272,58 @@ describe('AI-09.3-BE.04.03 — ReserveConversationTurnUseCase Unit Tests', () =>
         }),
       ).rejects.toThrow(TurnAlreadyInProgressError);
     });
+
+    it('should recover existing turn when active-generation conflict is raised by concurrent duplicate of SAME clientTurnId', async () => {
+      const promptHash = AiPayloadHasher.hash({ prompt: userPrompt.trim(), metadata: undefined });
+      const conv = AiConversation.create({
+        id: conversationId,
+        tenantId,
+        userId,
+        title: 'Concurrent Same ClientTurnId',
+        turnCounter: 1,
+        messageCounter: 2,
+      });
+      const committedTurn = AiConversationTurn.create({
+        conversationId,
+        tenantId,
+        turnIndex: 1,
+        clientTurnId,
+        idempotencyKey: clientTurnId,
+        idempotencyPayloadHash: promptHash,
+        status: TurnStatus.PENDING,
+      });
+
+      const conflictTxRunner = {
+        runInTransaction: jest.fn(async () => {
+          throw new Error(
+            'Unique constraint failed on index ai_conversation_active_generation_idx',
+          );
+        }),
+      } as unknown as IAiConversationTransactionRunner;
+
+      mockTurnFindByClientTurnId.mockResolvedValueOnce(null).mockResolvedValueOnce(committedTurn);
+      mockConvFindById.mockResolvedValueOnce(conv);
+      mockMessageListByTurn.mockResolvedValueOnce([]);
+
+      const useCase = new ReserveConversationTurnUseCase(
+        conflictTxRunner,
+        mockTurnRepo,
+        mockConvRepo,
+        mockMessageRepo,
+      );
+
+      const result = await useCase.execute({
+        tenantId,
+        userId,
+        conversationId,
+        clientTurnId,
+        userPrompt,
+      });
+
+      expect(result.idempotencyOutcome).toBe('EXISTING_RECOVERED');
+      expect(result.isIdempotentReplay).toBe(true);
+      expect(result.turnId).toBe(committedTurn.id.value);
+    });
   });
 
   describe('Successful Subsequent Turn Reservation & Sequence Allocation', () => {

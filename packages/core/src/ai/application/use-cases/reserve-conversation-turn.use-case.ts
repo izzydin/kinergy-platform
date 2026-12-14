@@ -115,6 +115,9 @@ export class ReserveConversationTurnUseCase {
           : null;
 
         if (activeTurn) {
+          if (activeTurn.clientTurnId.value === clientTurnId) {
+            return this.handleExistingTurn(activeTurn, computedHash, clientTurnId, tenantId, repos);
+          }
           throw new TurnAlreadyInProgressError(conversationId, activeTurn.id.value);
         }
 
@@ -257,13 +260,27 @@ export class ReserveConversationTurnUseCase {
       }
 
       // 5. Concurrency Arbitration
-      // Check idempotency first: if this was a concurrent duplicate of the same clientTurnId
-      if (this.isIdempotencyConflict(error)) {
-        // Wait for winning concurrent transaction to commit (up to 250ms in 25ms increments)
-        for (let attempt = 0; attempt < 10; attempt++) {
+      // Check idempotency first: a concurrent duplicate with the SAME clientTurnId may hit
+      // either the clientTurnId unique index or the active-generation partial unique index
+      // (ai_conversation_active_generation_idx) depending on PostgreSQL index check order.
+      if (this.isIdempotencyConflict(error) || this.isActiveGenerationConflict(error)) {
+        // Wait for winning concurrent transaction to commit (up to 500ms in 25ms increments)
+        for (let attempt = 0; attempt < 20; attempt++) {
           const committedTurn = await this.turnRepo.findByClientTurnId(tenantId, clientTurnId);
           if (committedTurn) {
+            if (committedTurn.conversationId.value !== conversationId) {
+              throw new PersistenceConflictError(
+                'AiConversationTurn',
+                `clientTurnId '${clientTurnId}' already belongs to conversation '${committedTurn.conversationId.value}'.`,
+              );
+            }
             return this.handleExistingTurn(committedTurn, computedHash, clientTurnId, tenantId);
+          }
+          if (this.turnRepo.findActiveTurn) {
+            const activeTurn = await this.turnRepo.findActiveTurn(tenantId, conversationId);
+            if (activeTurn && activeTurn.clientTurnId.value !== clientTurnId) {
+              break;
+            }
           }
           await new Promise((resolve) => setTimeout(resolve, 25));
         }
