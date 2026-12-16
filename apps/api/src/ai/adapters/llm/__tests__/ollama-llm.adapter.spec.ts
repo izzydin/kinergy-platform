@@ -149,10 +149,11 @@ describe('OllamaLLMAdapter Contract & Resilience Tests', () => {
         await expect(adapter.generateText('test')).rejects.toThrow(LLMProviderUnavailableException);
       }
 
-      // 4th call should immediately fast-fail via circuit breaker
+      // 4th call should immediately fast-fail via circuit breaker without invoking fetch
       const start = Date.now();
       await expect(adapter.generateText('test')).rejects.toThrow(/Circuit breaker is open/);
-      expect(Date.now() - start).toBeLessThan(10); // Fast fail < 10ms
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+      expect(Date.now() - start).toBeLessThan(100); // Fast fail < 100ms (CI jitter tolerant)
     });
   });
 

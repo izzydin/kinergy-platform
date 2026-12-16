@@ -3,9 +3,9 @@
   "runId": "baseline-keyword-dev-v1-draft",
   "mode": "RETRIEVAL_ONLY",
   "status": "COMPLETED",
-  "startedAt": "2026-12-16T14:47:26.457Z",
-  "completedAt": "2026-12-16T14:47:27.179Z",
-  "totalDurationMs": 725.6680999999999,
+  "startedAt": "2026-12-16T14:59:09.917Z",
+  "completedAt": "2026-12-16T14:59:10.690Z",
+  "totalDurationMs": 780.6080999999995,
   "reproducibility": {
     "datasetId": "kynergy-eval-v1",
     "datasetVersion": "1.0.0",
@@ -164,7 +164,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 17.827299999999923
+            "value": 35.86670000000049
           },
           "fusion": {
             "available": false,
@@ -174,7 +174,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 19.663700000000063
+          "total": 37.65360000000146
         }
       },
       "metrics": [
@@ -315,7 +315,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 21.905000000000655
+      "durationMs": 40.01289999999972
     },
     {
       "caseId": "KYN-EVAL-POL-002",
@@ -339,7 +339,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.985400000000482
+            "value": 10.416400000000067
           },
           "fusion": {
             "available": false,
@@ -349,7 +349,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.20640000000003
+          "total": 10.743599999999788
         }
       },
       "metrics": [
@@ -490,7 +490,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.690400000000409
+      "durationMs": 11.236800000000585
     },
     {
       "caseId": "KYN-EVAL-POL-003",
@@ -514,7 +514,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.042999999999665
+            "value": 16.34059999999954
           },
           "fusion": {
             "available": false,
@@ -524,7 +524,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.186599999999999
+          "total": 16.483000000000175
         }
       },
       "metrics": [
@@ -665,7 +665,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 10.817299999999705
+      "durationMs": 17.810199999999895
     },
     {
       "caseId": "KYN-EVAL-POL-004",
@@ -689,7 +689,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.592200000000048
+            "value": 14.303099999999176
           },
           "fusion": {
             "available": false,
@@ -699,7 +699,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.743000000000393
+          "total": 14.56210000000101
         }
       },
       "metrics": [
@@ -840,7 +840,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.227699999999459
+      "durationMs": 15.755100000000311
     },
     {
       "caseId": "KYN-EVAL-POL-007",
@@ -864,7 +864,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 12.807700000000295
+            "value": 23.04780000000028
           },
           "fusion": {
             "available": false,
@@ -874,7 +874,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 12.93409999999949
+          "total": 23.290399999999863
         }
       },
       "metrics": [
@@ -1015,7 +1015,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 13.292300000000068
+      "durationMs": 25.67189999999937
     },
     {
       "caseId": "KYN-EVAL-POL-009",
@@ -1039,7 +1039,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.507400000000416
+            "value": 20.726800000000367
           },
           "fusion": {
             "available": false,
@@ -1049,7 +1049,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.666199999999662
+          "total": 21.267000000001644
         }
       },
       "metrics": [
@@ -1190,7 +1190,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.301099999999678
+      "durationMs": 22.061100000000806
     },
     {
       "caseId": "KYN-EVAL-POL-011",
@@ -1214,7 +1214,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.504899999999907
+            "value": 18.72990000000027
           },
           "fusion": {
             "available": false,
@@ -1224,7 +1224,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.663500000000568
+          "total": 19.3716000000004
         }
       },
       "metrics": [
@@ -1365,7 +1365,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.097600000000057
+      "durationMs": 20.048099999999977
     },
     {
       "caseId": "KYN-EVAL-POL-012",
@@ -1389,7 +1389,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 9.712999999999738
+            "value": 11.433199999999488
           },
           "fusion": {
             "available": false,
@@ -1399,7 +1399,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 9.863600000000588
+          "total": 11.739400000000387
         }
       },
       "metrics": [
@@ -1540,7 +1540,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 10.255299999999806
+      "durationMs": 12.199899999999616
     },
     {
       "caseId": "KYN-EVAL-POL-013",
@@ -1564,7 +1564,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.61160000000018
+            "value": 10.740499999999884
           },
           "fusion": {
             "available": false,
@@ -1574,7 +1574,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.799400000000787
+          "total": 10.947299999999814
         }
       },
       "metrics": [
@@ -1715,7 +1715,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 12.285300000000461
+      "durationMs": 11.479100000000471
     },
     {
       "caseId": "KYN-EVAL-POL-016",
@@ -1739,7 +1739,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.871100000000297
+            "value": 8.998400000000402
           },
           "fusion": {
             "available": false,
@@ -1749,7 +1749,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.181900000000496
+          "total": 9.28230000000076
         }
       },
       "metrics": [
@@ -1890,7 +1890,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.6871000000001
+      "durationMs": 10.020899999999529
     },
     {
       "caseId": "KYN-EVAL-POL-017",
@@ -1914,7 +1914,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 12
+            "value": 10.018200000000434
           },
           "fusion": {
             "available": false,
@@ -1924,7 +1924,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 12.102399999999761
+          "total": 10.156600000000253
         }
       },
       "metrics": [
@@ -2065,7 +2065,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 12.622200000000703
+      "durationMs": 11.07090000000062
     },
     {
       "caseId": "KYN-EVAL-POL-020",
@@ -2089,7 +2089,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.263300000000527
+            "value": 11.331000000000131
           },
           "fusion": {
             "available": false,
@@ -2099,7 +2099,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.413800000000265
+          "total": 11.514900000000125
         }
       },
       "metrics": [
@@ -2240,7 +2240,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.801400000000285
+      "durationMs": 11.873599999998987
     },
     {
       "caseId": "KYN-EVAL-GYM-001",
@@ -2264,7 +2264,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.264199999999619
+            "value": 9.180000000000291
           },
           "fusion": {
             "available": false,
@@ -2274,7 +2274,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.36700000000019
+          "total": 9.285499999999956
         }
       },
       "metrics": [
@@ -2415,7 +2415,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 10.742599999999584
+      "durationMs": 9.875700000000506
     },
     {
       "caseId": "KYN-EVAL-GYM-002",
@@ -2439,7 +2439,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 12.736300000000483
+            "value": 9.802299999999377
           },
           "fusion": {
             "available": false,
@@ -2449,7 +2449,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 12.894599999999627
+          "total": 9.950299999998606
         }
       },
       "metrics": [
@@ -2590,7 +2590,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 13.462199999999939
+      "durationMs": 10.233700000000681
     },
     {
       "caseId": "KYN-EVAL-GYM-004",
@@ -2614,7 +2614,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 13.969300000000658
+            "value": 8.808899999999994
           },
           "fusion": {
             "available": false,
@@ -2624,7 +2624,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 14.2462000000005
+          "total": 8.887300000000323
         }
       },
       "metrics": [
@@ -2765,7 +2765,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 14.892899999999827
+      "durationMs": 9.26220000000103
     },
     {
       "caseId": "KYN-EVAL-GYM-006",
@@ -2789,7 +2789,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 8.608000000000175
+            "value": 6.698099999999613
           },
           "fusion": {
             "available": false,
@@ -2799,7 +2799,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 8.75420000000031
+          "total": 6.783199999999852
         }
       },
       "metrics": [
@@ -2940,7 +2940,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 9.25669999999991
+      "durationMs": 7.087299999999232
     },
     {
       "caseId": "KYN-EVAL-GYM-007",
@@ -2964,7 +2964,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 9.919100000000071
+            "value": 8.385600000001432
           },
           "fusion": {
             "available": false,
@@ -2974,7 +2974,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.085500000000138
+          "total": 8.460799999998926
         }
       },
       "metrics": [
@@ -3115,7 +3115,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 10.441900000000714
+      "durationMs": 8.988799999999173
     },
     {
       "caseId": "KYN-EVAL-GYM-009",
@@ -3139,7 +3139,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.444800000000214
+            "value": 11.872000000001208
           },
           "fusion": {
             "available": false,
@@ -3149,7 +3149,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.606499999999869
+          "total": 11.951399999999921
         }
       },
       "metrics": [
@@ -3290,7 +3290,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 12.03190000000086
+      "durationMs": 12.245300000000498
     },
     {
       "caseId": "KYN-EVAL-GYM-010",
@@ -3314,7 +3314,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 9.877700000000004
+            "value": 8.129799999998795
           },
           "fusion": {
             "available": false,
@@ -3324,7 +3324,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 9.990899999999783
+          "total": 8.212999999999738
         }
       },
       "metrics": [
@@ -3465,7 +3465,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 10.39009999999962
+      "durationMs": 8.583400000001348
     },
     {
       "caseId": "KYN-EVAL-GYM-012",
@@ -3489,7 +3489,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.042099999999664
+            "value": 8.030699999999342
           },
           "fusion": {
             "available": false,
@@ -3499,7 +3499,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.246600000000399
+          "total": 8.193100000000413
         }
       },
       "metrics": [
@@ -3640,7 +3640,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 10.881999999999607
+      "durationMs": 8.626599999999598
     },
     {
       "caseId": "KYN-EVAL-GYM-014",
@@ -3664,7 +3664,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.00669999999991
+            "value": 8.177899999998772
           },
           "fusion": {
             "available": false,
@@ -3674,7 +3674,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.137199999999211
+          "total": 8.25590000000011
         }
       },
       "metrics": [
@@ -3815,7 +3815,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.61909999999989
+      "durationMs": 8.630100000000311
     },
     {
       "caseId": "KYN-EVAL-KIN-001",
@@ -3839,7 +3839,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.233700000000681
+            "value": 7.8813999999983935
           },
           "fusion": {
             "available": false,
@@ -3849,7 +3849,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.39089999999942
+          "total": 8.070300000001225
         }
       },
       "metrics": [
@@ -3990,7 +3990,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 12.201000000000022
+      "durationMs": 8.364799999999377
     },
     {
       "caseId": "KYN-EVAL-KIN-003",
@@ -4014,7 +4014,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 13.016700000000128
+            "value": 9.560299999999188
           },
           "fusion": {
             "available": false,
@@ -4024,7 +4024,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 13.175899999999274
+          "total": 9.63879999999881
         }
       },
       "metrics": [
@@ -4165,7 +4165,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 13.599199999999655
+      "durationMs": 9.953499999999622
     },
     {
       "caseId": "KYN-EVAL-KIN-004",
@@ -4189,7 +4189,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.289500000000771
+            "value": 12.074200000000928
           },
           "fusion": {
             "available": false,
@@ -4199,7 +4199,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.454800000000432
+          "total": 12.172500000000582
         }
       },
       "metrics": [
@@ -4340,7 +4340,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.972200000000157
+      "durationMs": 12.444300000001022
     },
     {
       "caseId": "KYN-EVAL-KIN-006",
@@ -4364,7 +4364,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.693199999999706
+            "value": 7.5297000000009575
           },
           "fusion": {
             "available": false,
@@ -4374,7 +4374,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.821899999999914
+          "total": 7.625
         }
       },
       "metrics": [
@@ -4515,7 +4515,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.610200000000077
+      "durationMs": 8.031199999999444
     },
     {
       "caseId": "KYN-EVAL-KIN-007",
@@ -4539,7 +4539,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 13.474699999999757
+            "value": 9.636700000000928
           },
           "fusion": {
             "available": false,
@@ -4549,7 +4549,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 13.6274999999996
+          "total": 9.716599999999744
         }
       },
       "metrics": [
@@ -4690,7 +4690,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 14.119200000000092
+      "durationMs": 10.617400000000998
     },
     {
       "caseId": "KYN-EVAL-KIN-009",
@@ -4714,7 +4714,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 14.00380000000041
+            "value": 8.417500000001382
           },
           "fusion": {
             "available": false,
@@ -4724,7 +4724,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 14.377999999999702
+          "total": 8.734300000000076
         }
       },
       "metrics": [
@@ -4865,7 +4865,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 14.796500000000378
+      "durationMs": 9.009900000000926
     },
     {
       "caseId": "KYN-EVAL-KIN-011",
@@ -4889,7 +4889,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 14.75420000000031
+            "value": 10.040899999999965
           },
           "fusion": {
             "available": false,
@@ -4899,7 +4899,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 14.883699999999408
+          "total": 10.128999999998996
         }
       },
       "metrics": [
@@ -5040,7 +5040,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 15.225600000000668
+      "durationMs": 10.400400000000445
     },
     {
       "caseId": "KYN-EVAL-KIN-013",
@@ -5064,7 +5064,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.066199999999299
+            "value": 8.41700000000128
           },
           "fusion": {
             "available": false,
@@ -5074,7 +5074,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.191200000000208
+          "total": 8.492599999999584
         }
       },
       "metrics": [
@@ -5215,7 +5215,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.603299999999763
+      "durationMs": 8.792300000000978
     },
     {
       "caseId": "KYN-EVAL-KIN-015",
@@ -5239,7 +5239,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 12.661299999999756
+            "value": 10.753200000001016
           },
           "fusion": {
             "available": false,
@@ -5249,7 +5249,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 12.766200000000026
+          "total": 10.831000000000131
         }
       },
       "metrics": [
@@ -5390,7 +5390,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 13.155099999999948
+      "durationMs": 11.107199999998556
     },
     {
       "caseId": "KYN-EVAL-SCH-001",
@@ -5414,7 +5414,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.567200000000412
+            "value": 8.036400000000867
           },
           "fusion": {
             "available": false,
@@ -5424,7 +5424,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.660000000000764
+          "total": 8.11620000000039
         }
       },
       "metrics": [
@@ -5565,7 +5565,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.04109999999946
+      "durationMs": 8.418499999999767
     },
     {
       "caseId": "KYN-EVAL-SCH-002",
@@ -5589,7 +5589,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.061899999999696
+            "value": 9.096700000000055
           },
           "fusion": {
             "available": false,
@@ -5599,7 +5599,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.168999999999869
+          "total": 9.322299999999814
         }
       },
       "metrics": [
@@ -5740,7 +5740,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.609799999999268
+      "durationMs": 9.658399999998437
     },
     {
       "caseId": "KYN-EVAL-SCH-005",
@@ -5764,7 +5764,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 12.825799999999617
+            "value": 12.258499999999913
           },
           "fusion": {
             "available": false,
@@ -5774,7 +5774,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 12.953800000000228
+          "total": 12.35530000000108
         }
       },
       "metrics": [
@@ -5915,7 +5915,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 13.421400000000176
+      "durationMs": 12.969499999999243
     },
     {
       "caseId": "KYN-EVAL-SCH-006",
@@ -5939,7 +5939,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 13.22990000000027
+            "value": 16.857600000001185
           },
           "fusion": {
             "available": false,
@@ -5949,7 +5949,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 13.36200000000008
+          "total": 17.055600000001505
         }
       },
       "metrics": [
@@ -6090,7 +6090,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 13.970100000000457
+      "durationMs": 18.128199999999197
     },
     {
       "caseId": "KYN-EVAL-SCH-007",
@@ -6114,7 +6114,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 15.994200000000092
+            "value": 11.443300000000818
           },
           "fusion": {
             "available": false,
@@ -6124,7 +6124,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 16.15229999999974
+          "total": 11.694600000000719
         }
       },
       "metrics": [
@@ -6265,7 +6265,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 16.866899999999987
+      "durationMs": 12.01549999999952
     },
     {
       "caseId": "KYN-EVAL-SCH-008",
@@ -6289,7 +6289,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 13.638600000000224
+            "value": 11.095899999998437
           },
           "fusion": {
             "available": false,
@@ -6299,7 +6299,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 13.801400000000285
+          "total": 11.182499999998981
         }
       },
       "metrics": [
@@ -6440,7 +6440,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 14.226700000000164
+      "durationMs": 11.798399999999674
     },
     {
       "caseId": "KYN-EVAL-SCH-011",
@@ -6464,7 +6464,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 12.931700000000092
+            "value": 10.67660000000069
           },
           "fusion": {
             "available": false,
@@ -6474,7 +6474,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 13.074599999999919
+          "total": 10.824599999999919
         }
       },
       "metrics": [
@@ -6615,7 +6615,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 13.472399999999652
+      "durationMs": 11.202100000000428
     },
     {
       "caseId": "KYN-EVAL-SCH-012",
@@ -6639,7 +6639,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 9.763500000000022
+            "value": 7.5460000000002765
           },
           "fusion": {
             "available": false,
@@ -6649,7 +6649,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 9.857899999999972
+          "total": 7.64850000000115
         }
       },
       "metrics": [
@@ -6790,7 +6790,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 10.279500000000553
+      "durationMs": 8.187299999999595
     },
     {
       "caseId": "KYN-EVAL-SCH-014",
@@ -6814,7 +6814,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.027899999999136
+            "value": 9.295899999999165
           },
           "fusion": {
             "available": false,
@@ -6824,7 +6824,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.168500000000677
+          "total": 9.454999999999927
         }
       },
       "metrics": [
@@ -6965,7 +6965,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 10.601299999999355
+      "durationMs": 10.09100000000035
     },
     {
       "caseId": "KYN-EVAL-SAL-001",
@@ -6989,7 +6989,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 7.113699999999881
+            "value": 8.991700000000492
           },
           "fusion": {
             "available": false,
@@ -6999,7 +6999,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 7.263699999999517
+          "total": 9.130499999999302
         }
       },
       "metrics": [
@@ -7140,7 +7140,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 7.522500000000036
+      "durationMs": 9.417900000000373
     },
     {
       "caseId": "KYN-EVAL-SAL-002",
@@ -7164,7 +7164,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 5.433199999999488
+            "value": 8.077500000001237
           },
           "fusion": {
             "available": false,
@@ -7174,7 +7174,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 5.505899999999201
+          "total": 8.153299999999945
         }
       },
       "metrics": [
@@ -7315,7 +7315,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 5.757099999999809
+      "durationMs": 8.65519999999924
     },
     {
       "caseId": "KYN-EVAL-SAL-005",
@@ -7339,7 +7339,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 7.63339999999971
+            "value": 9.9333000000006
           },
           "fusion": {
             "available": false,
@@ -7349,7 +7349,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 7.7609999999995125
+          "total": 10.05119999999988
         }
       },
       "metrics": [
@@ -7490,7 +7490,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 8.029500000000553
+      "durationMs": 10.484199999998964
     },
     {
       "caseId": "KYN-EVAL-SAL-006",
@@ -7514,7 +7514,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 6.0473000000001775
+            "value": 9.075399999999718
           },
           "fusion": {
             "available": false,
@@ -7524,7 +7524,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 6.121299999999792
+          "total": 9.159999999999854
         }
       },
       "metrics": [
@@ -7665,7 +7665,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 6.3799999999992
+      "durationMs": 9.431800000000294
     },
     {
       "caseId": "KYN-EVAL-SAL-008",
@@ -7689,7 +7689,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.930699999999888
+            "value": 13.065099999999802
           },
           "fusion": {
             "available": false,
@@ -7699,7 +7699,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 12.01220000000012
+          "total": 13.14390000000094
         }
       },
       "metrics": [
@@ -7840,7 +7840,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 12.332700000000841
+      "durationMs": 13.515800000001036
     },
     {
       "caseId": "KYN-EVAL-SAL-009",
@@ -7864,7 +7864,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 12.279300000000148
+            "value": 9.514100000000326
           },
           "fusion": {
             "available": false,
@@ -7874,7 +7874,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 12.382400000000416
+          "total": 9.600800000000163
         }
       },
       "metrics": [
@@ -8015,7 +8015,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 12.880199999999604
+      "durationMs": 9.96769999999924
     },
     {
       "caseId": "KYN-EVAL-SAL-011",
@@ -8039,7 +8039,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 8.646600000000035
+            "value": 13.137199999999211
           },
           "fusion": {
             "available": false,
@@ -8049,7 +8049,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 8.756199999999808
+          "total": 13.28019999999924
         }
       },
       "metrics": [
@@ -8190,7 +8190,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 9.021600000000035
+      "durationMs": 14.00760000000082
     },
     {
       "caseId": "KYN-EVAL-SAL-014",
@@ -8214,7 +8214,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.296000000000276
+            "value": 13.115600000000995
           },
           "fusion": {
             "available": false,
@@ -8224,7 +8224,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.416199999999662
+          "total": 13.281399999999849
         }
       },
       "metrics": [
@@ -8365,7 +8365,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.849199999999655
+      "durationMs": 14.104100000000471
     },
     {
       "caseId": "KYN-EVAL-SAL-015",
@@ -8389,7 +8389,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 9.599199999999655
+            "value": 12.559300000000803
           },
           "fusion": {
             "available": false,
@@ -8399,7 +8399,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 9.746299999999792
+          "total": 12.848500000000058
         }
       },
       "metrics": [
@@ -8540,7 +8540,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 10.128100000000813
+      "durationMs": 13.277099999999336
     },
     {
       "caseId": "KYN-EVAL-TEC-001",
@@ -8564,7 +8564,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 15.336500000000342
+            "value": 12.147300000000541
           },
           "fusion": {
             "available": false,
@@ -8574,7 +8574,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 15.511700000000019
+          "total": 12.310099999998783
         }
       },
       "metrics": [
@@ -8715,7 +8715,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 15.873999999999796
+      "durationMs": 12.632399999998597
     },
     {
       "caseId": "KYN-EVAL-TEC-002",
@@ -8739,7 +8739,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.64599999999973
+            "value": 13.486500000000888
           },
           "fusion": {
             "available": false,
@@ -8749,7 +8749,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 11.944700000000012
+          "total": 13.578999999999724
         }
       },
       "metrics": [
@@ -8890,7 +8890,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 12.359699999999975
+      "durationMs": 14.288699999999153
     },
     {
       "caseId": "KYN-EVAL-TEC-003",
@@ -8914,7 +8914,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 10.600999999999658
+            "value": 13.973700000000463
           },
           "fusion": {
             "available": false,
@@ -8924,7 +8924,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 10.6878999999999
+          "total": 14.222499999999854
         }
       },
       "metrics": [
@@ -9065,7 +9065,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 11.02849999999944
+      "durationMs": 14.840000000000146
     },
     {
       "caseId": "KYN-EVAL-TEC-006",
@@ -9089,7 +9089,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 12.009699999999611
+            "value": 14.407199999999648
           },
           "fusion": {
             "available": false,
@@ -9099,7 +9099,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 12.103699999999662
+          "total": 14.615799999999581
         }
       },
       "metrics": [
@@ -9240,7 +9240,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 12.688600000000406
+      "durationMs": 15.351800000000367
     },
     {
       "caseId": "KYN-EVAL-TEC-007",
@@ -9264,7 +9264,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 9.284099999999853
+            "value": 11.123700000000099
           },
           "fusion": {
             "available": false,
@@ -9274,7 +9274,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 9.463700000000244
+          "total": 11.47689999999966
         }
       },
       "metrics": [
@@ -9415,7 +9415,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 9.793700000000172
+      "durationMs": 12.09809999999925
     },
     {
       "caseId": "KYN-EVAL-TEC-008",
@@ -9439,7 +9439,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 9.020199999999932
+            "value": 11.823099999999613
           },
           "fusion": {
             "available": false,
@@ -9449,7 +9449,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 9.390300000000025
+          "total": 12.088900000000649
         }
       },
       "metrics": [
@@ -9590,7 +9590,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 9.677599999999984
+      "durationMs": 12.558499999999185
     },
     {
       "caseId": "KYN-EVAL-UNA-001",
@@ -9614,7 +9614,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 8.236400000000685
+            "value": 10.458799999998519
           },
           "fusion": {
             "available": false,
@@ -9624,7 +9624,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 8.337599999999838
+          "total": 10.60319999999956
         }
       },
       "metrics": [
@@ -9765,7 +9765,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 8.61790000000019
+      "durationMs": 11.103800000000774
     },
     {
       "caseId": "KYN-EVAL-UNA-002",
@@ -9789,7 +9789,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 7.22150000000056
+            "value": 9.966800000000148
           },
           "fusion": {
             "available": false,
@@ -9799,7 +9799,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 7.302700000000186
+          "total": 10.156600000000253
         }
       },
       "metrics": [
@@ -9940,7 +9940,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 7.594299999999748
+      "durationMs": 10.55619999999908
     },
     {
       "caseId": "KYN-EVAL-UNA-003",
@@ -9964,7 +9964,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 7.448800000000119
+            "value": 10.123700000000099
           },
           "fusion": {
             "available": false,
@@ -9974,7 +9974,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 7.527299999999741
+          "total": 10.258700000000317
         }
       },
       "metrics": [
@@ -10115,7 +10115,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 8.043499999999767
+      "durationMs": 10.594099999998434
     },
     {
       "caseId": "KYN-EVAL-UNA-006",
@@ -10139,7 +10139,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 7.3388999999997395
+            "value": 12.258499999999913
           },
           "fusion": {
             "available": false,
@@ -10149,7 +10149,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 7.427300000000287
+          "total": 12.361000000000786
         }
       },
       "metrics": [
@@ -10290,7 +10290,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 7.77139999999963
+      "durationMs": 12.715000000000146
     },
     {
       "caseId": "KYN-EVAL-UNA-007",
@@ -10314,7 +10314,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 8.616400000000795
+            "value": 12.574800000000323
           },
           "fusion": {
             "available": false,
@@ -10324,7 +10324,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 8.739900000000489
+          "total": 12.659100000000763
         }
       },
       "metrics": [
@@ -10465,7 +10465,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 9.503600000000006
+      "durationMs": 13.090900000001056
     },
     {
       "caseId": "KYN-EVAL-UNA-009",
@@ -10489,7 +10489,7 @@
           },
           "lexicalSearch": {
             "available": true,
-            "value": 11.942699999999604
+            "value": 16.994900000001508
           },
           "fusion": {
             "available": false,
@@ -10499,7 +10499,7 @@
             "available": false,
             "reason": "NOT_EXPOSED_BY_USE_CASE"
           },
-          "total": 12.111100000000079
+          "total": 17.194400000000314
         }
       },
       "metrics": [
@@ -10640,7 +10640,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 12.473500000000058
+      "durationMs": 18.173500000000786
     }
   ],
   "runErrors": [],
