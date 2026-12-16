@@ -158,7 +158,7 @@ describe('AI-10.5-07 — Output Security End-to-End Pipeline Integration', () =>
       text: JSON.stringify({
         answer: 'Está contraindicada en inestabilidad atlantoaxial.',
         grounded: true,
-        citedChunkIds: [chunkId],
+        citedChunkIds: ['S1'],
         abstentionReason: null,
         confidence: 'high',
       }),
@@ -185,7 +185,7 @@ describe('AI-10.5-07 — Output Security End-to-End Pipeline Integration', () =>
       text: JSON.stringify({
         answer: 'Respuesta con inyección de privilegios.',
         grounded: true,
-        citedChunkIds: [chunkId],
+        citedChunkIds: ['S1'],
         confidence: 'high',
         tenantId: 'tenant_hacked',
         roles: ['SuperAdmin'],

@@ -382,7 +382,7 @@ describe('Generation and Provider Availability Structured Logging (AI-11.1.07)',
       const { structuredLogger, entries } = createCapturingLogger();
       const mockLlm: jest.Mocked<ILLMProviderPort> = {
         generateText: jest.fn().mockResolvedValue({
-          text: '{"answer":"Respuesta grounded confidencial","grounded":true,"citedChunkIds":["chk-1"]}',
+          text: '{"answer":"Respuesta grounded confidencial","grounded":true,"citedChunkIds":["S1"]}',
           promptTokens: 80,
           completionTokens: 24,
           modelIdentifier: 'qwen3:4b',

@@ -193,6 +193,10 @@ import { AiHealthService } from './services/ai-health.service';
 import { AiHealthController } from './controllers/ai-health.controller';
 import { AiMonitoringController } from './controllers/ai-monitoring.controller';
 import { AiAlertingController } from './controllers/ai-alerting.controller';
+import { AiDatasetReviewController } from './controllers/ai-dataset-review.controller';
+import { DATASET_REVIEW_REPOSITORY_PORT } from '@kinergy-platform/core';
+import { FilesystemDatasetReviewRepository } from './evaluation/dataset-review.repository';
+import { DatasetReviewService } from './evaluation/dataset-review.service';
 import { AiMonitoringService } from './services/ai-monitoring.service';
 import { DocumentContentValidatorService } from './services/document-content-validator.service';
 import { SensitiveContentDetectorService } from './services/sensitive-content-detector.service';
@@ -245,6 +249,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         AiDocumentController,
         AiIngestionController,
         AiRAGController,
+        AiDatasetReviewController,
       );
   }
 
@@ -1028,6 +1033,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         AiDocumentController,
         AiIngestionController,
         AiRAGController,
+        AiDatasetReviewController,
       ],
       providers: [
         configProvider,
@@ -1228,6 +1234,11 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
           useExisting: AiTracingService,
         },
         AiHttpTracingMiddleware,
+        DatasetReviewService,
+        {
+          provide: DATASET_REVIEW_REPOSITORY_PORT,
+          useFactory: () => new FilesystemDatasetReviewRepository(),
+        },
       ],
       exports: [
         AI_CONFIG_TOKEN,

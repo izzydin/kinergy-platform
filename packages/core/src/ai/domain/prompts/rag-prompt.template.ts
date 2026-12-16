@@ -88,7 +88,7 @@ export function buildRAGSystemPrompt(options?: PromptTemplateOptions): string {
     `{`,
     `  "answer": "string (the clear, helpful, grounded response or polite abstention)",`,
     `  "grounded": boolean (true if answer is fully supported by evidence, false if abstaining or evidence is insufficient),`,
-    `  "citedChunkIds": ["string"] (array of exact chunk IDs from <evidence_chunk id="..."> that directly support the answer. Empty if ungrounded),`,
+    `  "citedChunkIds": ["string"] (array of exact source alias IDs from <evidence_chunk id="...">, e.g. "S1", "S2", that directly support the answer. Empty if ungrounded),`,
     `  "abstentionReason": "INSUFFICIENT_EVIDENCE" | "OUT_OF_DOMAIN" | "CONFLICTING_EVIDENCE" | "MALFORMED_OUTPUT" | null,`,
     `  "confidence": "high" | "medium" | "low"`,
     `}`,

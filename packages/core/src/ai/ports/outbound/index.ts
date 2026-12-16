@@ -27,3 +27,4 @@ export * from './document-storage.port';
 export * from './security-audit-event-repository.port';
 export * from './ai-alert-repository.port';
 export * from './document-reference-resolver.port';
+export * from './dataset-review-repository.port';

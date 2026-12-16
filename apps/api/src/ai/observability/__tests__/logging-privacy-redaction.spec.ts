@@ -218,7 +218,7 @@ describe('AI-11.1.09 — Structured Logging Privacy and Redaction Verification',
         text: JSON.stringify({
           answer: MARKERS.response,
           grounded: true,
-          citedChunkIds: ['chk-priv-1'],
+          citedChunkIds: ['S1'],
         }),
         promptTokens: 100,
         completionTokens: 20,

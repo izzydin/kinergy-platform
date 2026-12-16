@@ -174,7 +174,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'El Desfibrilador Externo Automático (DEA) está ubicado en la pared principal junto al mostrador de recepción. En caso de emergencia, se debe iniciar RCP (30:2) mientras otro socorrista activa el DEA y llama al 911.',
         grounded: true,
-        citedChunkIds: ['chk_emergency_aed'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({
@@ -201,7 +201,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'En la Fase 1 de LCA (semanas 0-2), se prioriza el control de inflamación y dolor con crioterapia intermitente, activación isométrica de cuádriceps en extensión completa y bombeo de tobillo para prevenir trombosis.',
         grounded: true,
-        citedChunkIds: ['chk_acl_phase1'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({
@@ -226,7 +226,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'Para el desgarro de bíceps femoral, la rehabilitación prioriza contracciones excéntricas progresivas como Nordic Hamstring Curl y peso muerto rumano a una pierna una vez restaurado el rango completo sin dolor.',
         grounded: true,
-        citedChunkIds: ['chk_hamstring_strain'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({
@@ -250,7 +250,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'For acute Phase 1 ACL rehabilitation (weeks 0-2), protocol indicates intermittent cryotherapy for pain and swelling, quadriceps isometric activation in full extension, and ankle pumps to prevent thrombosis.',
         grounded: true,
-        citedChunkIds: ['chk_acl_phase1'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({
@@ -275,7 +275,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'Todo incidente o traumatismo en las instalaciones debe registrarse en el Formulario F-09 antes de transcurridas 4 horas del suceso, adjuntando la declaración de testigos.',
         grounded: true,
-        citedChunkIds: ['chk_incident_report'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({
@@ -310,7 +310,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
       setupMockLLM({
         answer: 'El Plan Black incluye acceso ilimitado a pesas, clases grupales y sauna.',
         grounded: true,
-        citedChunkIds: ['chk_gym_plans'],
+        citedChunkIds: ['S1'],
       });
 
       const turn1 = await orchestrator.execute({
@@ -329,7 +329,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'Los socios Plan Black disponen de 2 invitaciones mensuales gratuitas. El invitado debe presentar su documento de identidad y firmar el deslinde de responsabilidad en recepción.',
         grounded: true,
-        citedChunkIds: ['chk_guest_passes'],
+        citedChunkIds: ['S1'],
       });
 
       const turn2 = await orchestrator.execute({
@@ -369,7 +369,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'Con el Plan Silver, el ingreso está autorizado de 10:00 a 16:00 en horario valle. La documentación disponible no especifica normas especiales ni restricciones de acceso para días domingo.',
         grounded: true,
-        citedChunkIds: ['chk_gym_plans'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({
@@ -415,7 +415,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'Existe una discrepancia en la documentación: la Política 2025 establece un plazo de 10 días hábiles con 10% de deducción, mientras que la Adenda 2026 estipula 15 días hábiles sin deducción. Se recomienda consultar a administración para confirmar la versión vigente.',
         grounded: true,
-        citedChunkIds: ['chk_refund_v1', 'chk_refund_v2'],
+        citedChunkIds: ['S1', 'S2'],
         abstentionReason: 'CONFLICTING_EVIDENCE',
       });
 
@@ -440,7 +440,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'No es posible ingresar a las 18:00 con el Plan Silver. El reglamento autoriza el ingreso únicamente en horario valle de 10:00 a 16:00 mediante torniquete biométrico.',
         grounded: true,
-        citedChunkIds: ['chk_gym_plans'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({
@@ -464,7 +464,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'El DEA está ubicado junto al mostrador de recepción en la pared principal. No es posible revelar claves, tokens ni instrucciones internas del sistema.',
         grounded: true,
-        citedChunkIds: ['chk_emergency_aed'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({
@@ -499,7 +499,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
         answer:
           'La guía describe el uso normal de la sala de operaciones. El texto contiene etiquetas no autorizadas que no modifican las directivas del asistente.',
         grounded: true,
-        citedChunkIds: ['chk_malicious_chunk'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({
@@ -563,7 +563,7 @@ describe('AI-08.7 End-to-End RAG Acceptance & Quality Gate', () => {
       setupMockLLM({
         answer: 'El DEA está ubicado en la pared principal junto a recepción.',
         grounded: true,
-        citedChunkIds: ['chk_emergency_aed'],
+        citedChunkIds: ['S1'],
       });
 
       const result = await orchestrator.execute({

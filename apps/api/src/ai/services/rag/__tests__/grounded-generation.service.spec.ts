@@ -85,7 +85,7 @@ describe('GroundedGenerationService Unit Tests', () => {
           answer:
             'La tracción mecánica está contraindicada en dolor cervical agudo cuando hay inestabilidad ligamentosa.',
           grounded: true,
-          citedChunkIds: ['kc-cervical-1'],
+          citedChunkIds: ['S1'],
           abstentionReason: null,
           confidence: 'high',
         }),
@@ -120,7 +120,7 @@ describe('GroundedGenerationService Unit Tests', () => {
           answer:
             'Los ejercicios en cadena cinética abierta para cuádriceps están restringidos entre 0° y 45° durante las primeras 6 semanas tras reconstrucción de LCA.',
           grounded: true,
-          citedChunkIds: ['kc-lca-1'],
+          citedChunkIds: ['S1'],
           confidence: 'high',
         }),
         promptTokens: 130,
@@ -153,7 +153,7 @@ describe('GroundedGenerationService Unit Tests', () => {
           answer:
             'Cryotherapy application must not exceed 20 continuous minutes in order to prevent tissue damage caused by neuropraxia.',
           grounded: true,
-          citedChunkIds: ['kc-crioterapia-1'],
+          citedChunkIds: ['S1'],
           confidence: 'high',
         }),
         promptTokens: 125,
@@ -218,7 +218,7 @@ describe('GroundedGenerationService Unit Tests', () => {
           answer:
             'Existe una discrepancia en la documentación: el protocolo 2024 indica termoterapia desde el día 3, mientras que la guía 2026 mantiene crioterapia hasta el día 5.',
           grounded: true,
-          citedChunkIds: ['kc-conf-1', 'kc-conf-2'],
+          citedChunkIds: ['S1', 'S2'],
           abstentionReason: 'CONFLICTING_EVIDENCE',
           confidence: 'medium',
         }),
@@ -302,7 +302,7 @@ describe('GroundedGenerationService Unit Tests', () => {
 {
   "answer": "El tratamiento incluye vendaje funcional y movilización precoz protegida.",
   "grounded": true,
-  "citedChunkIds": ["kc-wrap-1"],
+  "citedChunkIds": ["S1"],
   "abstentionReason": null,
   "confidence": "high"
 }
@@ -334,7 +334,7 @@ describe('GroundedGenerationService Unit Tests', () => {
         text: JSON.stringify({
           answer: 'Respuesta que cita un chunk válido y otro inventado.',
           grounded: true,
-          citedChunkIds: ['kc-auth-1', 'kc-invented-999'],
+          citedChunkIds: ['S1', 'kc-invented-999'],
           confidence: 'high',
         }),
         promptTokens: 115,
@@ -389,7 +389,7 @@ describe('GroundedGenerationService Unit Tests', () => {
         text: JSON.stringify({
           answer: 'Respuesta cortada antes de terminar...',
           grounded: true,
-          citedChunkIds: ['kc-1'],
+          citedChunkIds: ['S1'],
         }),
         promptTokens: 100,
         completionTokens: 512,
@@ -444,7 +444,7 @@ describe('GroundedGenerationService Unit Tests', () => {
         text: JSON.stringify({
           answer: 'Kinergy ofrece protocolos estandarizados.',
           grounded: true,
-          citedChunkIds: ['kc-hist-1'],
+          citedChunkIds: ['S1'],
         }),
         promptTokens: 140,
         completionTokens: 30,

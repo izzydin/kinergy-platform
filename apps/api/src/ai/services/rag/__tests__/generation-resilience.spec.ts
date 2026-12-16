@@ -130,7 +130,7 @@ describe('AI-08.6 Generation Resilience & Observability Test Suite', () => {
             text: JSON.stringify({
               answer: 'El vendaje alivia dolor articular.',
               grounded: true,
-              citedChunkIds: ['chk-1'],
+              citedChunkIds: ['S1'],
             }),
             promptTokens: 120,
             completionTokens: 35,
@@ -176,7 +176,7 @@ describe('AI-08.6 Generation Resilience & Observability Test Suite', () => {
             text: JSON.stringify({
               answer: 'Respuesta recuperada en formato estructurado.',
               grounded: true,
-              citedChunkIds: ['chk-1'],
+              citedChunkIds: ['S1'],
             }),
             promptTokens: 110,
             completionTokens: 25,

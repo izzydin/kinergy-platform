@@ -14,6 +14,7 @@ import {
   AiConfigurationInvalidException,
   InputTooLargeException,
   StructuredOutputValidator,
+  EvidenceAliasRegistry,
 } from '@kinergy-platform/core';
 import { AI_CONFIG_TOKEN, AI_LLM_PROVIDER_TOKEN } from '../../ai.tokens';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
@@ -146,10 +147,18 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
       command.conversationHistory ?? [],
     );
 
-    // 3. Format user prompt with untrusted evidence and user question
+    // 2b. Create request-scoped evidence alias registry (S1, S2, ...) so internal UUIDs are never exposed to the LLM
+    const aliasRegistry = EvidenceAliasRegistry.fromChunks(
+      command.constructedContext.includedChunks,
+    );
+    const aliasedFormattedEvidence = aliasRegistry.rewriteContextWithAliases(
+      command.constructedContext.formattedContext,
+    );
+
+    // 3. Format user prompt with untrusted aliased evidence and user question
     const userPrompt = buildRAGUserPrompt({
       query: command.query,
-      formattedEvidence: command.constructedContext.formattedContext,
+      formattedEvidence: aliasedFormattedEvidence,
       conversationHistorySummary,
     });
 
@@ -240,17 +249,13 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
           citedChunkIds: candidateCitedIds,
         } = validation.data;
 
-        // 8. Citation verification: cross-check citedChunkIds against authorized includedChunks
-        const authorizedChunkIds = new Set(
-          command.constructedContext.includedChunks.map((c) => c.chunkId),
-        );
-
-        const verifiedChunkIds = candidateCitedIds.filter((id) => authorizedChunkIds.has(id));
-        const unverifiedChunkIds = candidateCitedIds.filter((id) => !authorizedChunkIds.has(id));
+        // 8. Citation verification: strictly resolve request-scoped aliases (S1..Sn) to authorized chunk IDs
+        const { resolvedChunkIds: verifiedChunkIds, rejectedReferences: unverifiedChunkIds } =
+          aliasRegistry.resolveCitations(candidateCitedIds);
 
         if (unverifiedChunkIds.length > 0) {
           this.logger.warn(
-            `Model hallucinated ${unverifiedChunkIds.length} unverified chunk ID(s): [${unverifiedChunkIds.join(', ')}]. Stripped from citations.`,
+            `Model emitted ${unverifiedChunkIds.length} unverified citation reference(s): [${unverifiedChunkIds.join(', ')}]. Stripped from citations.`,
           );
         }
 
@@ -259,7 +264,7 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
         let finalGrounded = Boolean(rawGrounded);
         let finalAbstentionReason = abstentionReason ?? null;
 
-        if (finalGrounded && authorizedChunkIds.size === 0) {
+        if (finalGrounded && aliasRegistry.size === 0) {
           finalGrounded = false;
           finalAbstentionReason = finalAbstentionReason ?? 'INSUFFICIENT_EVIDENCE';
         }

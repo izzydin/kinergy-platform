@@ -1,10 +1,12 @@
+export type LLMResponseFormat = 'json' | Readonly<Record<string, unknown>>;
+
 export interface LLMGenerationOptions {
   temperature?: number;
   maxTokens?: number;
   stopSequences?: string[];
   systemPrompt?: string;
   signal?: AbortSignal;
-  format?: 'json';
+  format?: LLMResponseFormat;
 }
 
 export interface LLMGenerationResult {

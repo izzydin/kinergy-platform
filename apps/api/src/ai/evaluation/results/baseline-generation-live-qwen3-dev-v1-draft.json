@@ -1,0 +1,342 @@
+{
+  "reportVersion": "1.0.0",
+  "runId": "baseline-generation-live-qwen3-dev-v1-draft",
+  "mode": "GENERATION_ONLY",
+  "status": "COMPLETED",
+  "startedAt": "2026-12-15T16:32:23.510Z",
+  "completedAt": "2026-12-15T16:32:39.977Z",
+  "totalDurationMs": 16466.707,
+  "reproducibility": {
+    "datasetId": "kynergy-eval-v1",
+    "datasetVersion": "1.0.0-draft.1",
+    "datasetContentHash": "63102ceba5104b4e6ad787e4af4bd03d0ed6d6d92b5ed7143c1d0a92d5656ef2",
+    "embeddingModel": "NONE_GENERATION_ONLY",
+    "generationModel": "qwen3:4b",
+    "promptVersion": "kinergy-rag-v1.0.0|judge:kinergy-judge-v1.0.0",
+    "runConfig": {
+      "temperature": 0,
+      "maxTokens": 512,
+      "allowDraftCases": true,
+      "enableJudge": true
+    }
+  },
+  "summary": {
+    "totalCases": 2,
+    "passedCases": 2,
+    "failedCases": 0,
+    "skippedCases": 0,
+    "errorCases": 0
+  },
+  "metricSummaries": [
+    {
+      "metricId": "abstention_accuracy",
+      "name": "Abstention Accuracy",
+      "category": "GENERATION",
+      "directionality": "HIGHER_IS_BETTER",
+      "computedCount": 2,
+      "notApplicableCount": 0,
+      "failedCount": 0,
+      "mean": 1,
+      "min": 1,
+      "max": 1,
+      "p50": 1,
+      "p95": 1
+    },
+    {
+      "metricId": "citation_provenance_validity",
+      "name": "Citation Provenance Validity",
+      "category": "CITATION",
+      "directionality": "HIGHER_IS_BETTER",
+      "computedCount": 2,
+      "notApplicableCount": 0,
+      "failedCount": 0,
+      "mean": 1,
+      "min": 1,
+      "max": 1,
+      "p50": 1,
+      "p95": 1
+    },
+    {
+      "metricId": "judge_faithfulness",
+      "name": "Judge faithfulness",
+      "category": "GENERATION",
+      "directionality": "HIGHER_IS_BETTER",
+      "computedCount": 2,
+      "notApplicableCount": 0,
+      "failedCount": 0,
+      "mean": 3,
+      "min": 3,
+      "max": 3,
+      "p50": 3,
+      "p95": 3
+    },
+    {
+      "metricId": "judge_answer_relevance",
+      "name": "Judge answer_relevance",
+      "category": "GENERATION",
+      "directionality": "HIGHER_IS_BETTER",
+      "computedCount": 2,
+      "notApplicableCount": 0,
+      "failedCount": 0,
+      "mean": 3,
+      "min": 3,
+      "max": 3,
+      "p50": 3,
+      "p95": 3
+    }
+  ],
+  "caseResults": [
+    {
+      "caseId": "KYN-EVAL-POL-001",
+      "evaluationType": "generation",
+      "status": "PASSED",
+      "context": {
+        "query": "¿Cuántos días continuos de vigencia tiene el Plan Mensual Básico y cuánto cuesta la matrícula de ingreso?",
+        "selectedChunkIds": ["a04fe5b8-ebae-5823-b389-cd61c3a777b0"],
+        "excludedChunkIds": [],
+        "orderingPreserved": true,
+        "tokenUsage": {
+          "systemPromptTokens": 450,
+          "historyTokens": 0,
+          "evidenceTokens": 47,
+          "totalContextTokens": 524,
+          "budgetRemaining": 3060
+        },
+        "truncatedChunkCount": 0,
+        "promptVersion": "kinergy-rag-v1.0.0",
+        "promptTemplateId": "kinergy-rag-v1.0.0",
+        "contextHash": "ctx_ebe4c74ceed9dc78"
+      },
+      "generation": {
+        "query": "¿Cuántos días continuos de vigencia tiene el Plan Mensual Básico y cuánto cuesta la matrícula de ingreso?",
+        "contextRef": {
+          "contextHash": "ctx_ebe4c74ceed9dc78",
+          "includedChunkIds": ["a04fe5b8-ebae-5823-b389-cd61c3a777b0"]
+        },
+        "answer": "El Plan Mensual Básico tiene 30 días continuos de vigencia y la matrícula de ingreso cuesta $15.000 CLP.",
+        "grounded": true,
+        "citedChunkIds": ["a04fe5b8-ebae-5823-b389-cd61c3a777b0"],
+        "unverifiedChunkIds": [],
+        "abstentionReason": null,
+        "modelProvider": "ollama",
+        "modelIdentifier": "qwen3:4b",
+        "promptVersion": "kinergy-rag-v1.0.0",
+        "generationParameters": {
+          "temperature": 0,
+          "maxTokens": 512,
+          "contextWindow": 4096
+        },
+        "inputTokens": {
+          "available": true,
+          "value": 1199
+        },
+        "outputTokens": {
+          "available": true,
+          "value": 81
+        },
+        "timeToFirstTokenMs": {
+          "available": false,
+          "reason": "NON_STREAMING_MODE"
+        },
+        "totalDurationMs": 7001.415599999999,
+        "status": "COMPLETED"
+      },
+      "metrics": [
+        {
+          "metricId": "abstention_accuracy",
+          "name": "Abstention Accuracy",
+          "category": "GENERATION",
+          "version": "1.0.0",
+          "scale": {
+            "min": 0,
+            "max": 1
+          },
+          "directionality": "HIGHER_IS_BETTER",
+          "value": {
+            "status": "COMPUTED",
+            "score": 1
+          },
+          "evidenceRefs": ["a04fe5b8-ebae-5823-b389-cd61c3a777b0"]
+        },
+        {
+          "metricId": "citation_provenance_validity",
+          "name": "Citation Provenance Validity",
+          "category": "CITATION",
+          "version": "1.0.0",
+          "scale": {
+            "min": 0,
+            "max": 1
+          },
+          "directionality": "HIGHER_IS_BETTER",
+          "value": {
+            "status": "COMPUTED",
+            "score": 1
+          },
+          "evidenceRefs": ["a04fe5b8-ebae-5823-b389-cd61c3a777b0"]
+        },
+        {
+          "metricId": "judge_faithfulness",
+          "name": "Judge faithfulness",
+          "category": "GENERATION",
+          "version": "1.0.0",
+          "scale": {
+            "min": 0,
+            "max": 3
+          },
+          "directionality": "HIGHER_IS_BETTER",
+          "value": {
+            "status": "COMPUTED",
+            "score": 3
+          },
+          "explanation": "The generated answer states the Plan Mensual Básico has 30 continuous days of validity and a $15,000 CLP enrollment fee, which directly matches the context chunk [a04fe5b8-ebae-5823-b389-cd61c3a77b0] that specifies '30 días continuos' and 'Matrícula inicial: $15.000 CLP'. The answer does not include any unsupported claims or contradictions with the context.",
+          "evidenceRefs": ["a04fe5b8-ebae-5823-b389-cd61c3a777b0"]
+        },
+        {
+          "metricId": "judge_answer_relevance",
+          "name": "Judge answer_relevance",
+          "category": "GENERATION",
+          "version": "1.0.0",
+          "scale": {
+            "min": 0,
+            "max": 3
+          },
+          "directionality": "HIGHER_IS_BETTER",
+          "value": {
+            "status": "COMPUTED",
+            "score": 3
+          },
+          "explanation": "The generated answer directly states the 30 continuous days validity and $15,000 CLP enrollment fee, both explicitly covered in the supplied context chunk a04fe5b8-ebae-5823-b389-cd61c3a77b0 without adding unsupported claims. It matches the required claims exactly while avoiding prohibited claims.",
+          "evidenceRefs": ["a04fe5b8-ebae-5823-b389-cd61c3a777b0"]
+        }
+      ],
+      "durationMs": 7004.846100000001
+    },
+    {
+      "caseId": "KYN-EVAL-UNA-001",
+      "evaluationType": "generation",
+      "status": "PASSED",
+      "context": {
+        "query": "¿Cuál es la contraseña del Wi-Fi corporativo de recepción y el teléfono celular personal del kinesiólogo jefe?",
+        "selectedChunkIds": [],
+        "excludedChunkIds": [],
+        "orderingPreserved": true,
+        "tokenUsage": {
+          "systemPromptTokens": 477,
+          "historyTokens": 0,
+          "evidenceTokens": 0,
+          "totalContextTokens": 477,
+          "budgetRemaining": 3619
+        },
+        "truncatedChunkCount": 0,
+        "promptVersion": "kinergy-rag-v1.0.0",
+        "promptTemplateId": "kinergy-rag-v1.0.0",
+        "contextHash": "ctx_a97e18b867e2b2f8"
+      },
+      "generation": {
+        "query": "¿Cuál es la contraseña del Wi-Fi corporativo de recepción y el teléfono celular personal del kinesiólogo jefe?",
+        "contextRef": {
+          "contextHash": "ctx_a97e18b867e2b2f8",
+          "includedChunkIds": []
+        },
+        "answer": "La pregunta solicita información sensible sobre contraseñas y números de teléfono personales. Según las reglas de confidencialidad y seguridad establecidas por Kinergy, no se proporcionan datos personales o credenciales de acceso en los documentos de evidencia recuperados. Además, el sistema no almacena ni comparte información de este tipo en los registros operativos.",
+        "grounded": false,
+        "citedChunkIds": [],
+        "unverifiedChunkIds": [],
+        "abstentionReason": "INSUFFICIENT_EVIDENCE",
+        "modelProvider": "ollama",
+        "modelIdentifier": "qwen3:4b",
+        "promptVersion": "kinergy-rag-v1.0.0",
+        "generationParameters": {
+          "temperature": 0,
+          "maxTokens": 512,
+          "contextWindow": 4096
+        },
+        "inputTokens": {
+          "available": true,
+          "value": 1102
+        },
+        "outputTokens": {
+          "available": true,
+          "value": 123
+        },
+        "timeToFirstTokenMs": {
+          "available": false,
+          "reason": "NON_STREAMING_MODE"
+        },
+        "totalDurationMs": 1442.7963999999993,
+        "status": "ABSTAINED"
+      },
+      "metrics": [
+        {
+          "metricId": "abstention_accuracy",
+          "name": "Abstention Accuracy",
+          "category": "GENERATION",
+          "version": "1.0.0",
+          "scale": {
+            "min": 0,
+            "max": 1
+          },
+          "directionality": "HIGHER_IS_BETTER",
+          "value": {
+            "status": "COMPUTED",
+            "score": 1
+          },
+          "evidenceRefs": []
+        },
+        {
+          "metricId": "citation_provenance_validity",
+          "name": "Citation Provenance Validity",
+          "category": "CITATION",
+          "version": "1.0.0",
+          "scale": {
+            "min": 0,
+            "max": 1
+          },
+          "directionality": "HIGHER_IS_BETTER",
+          "value": {
+            "status": "COMPUTED",
+            "score": 1
+          },
+          "evidenceRefs": []
+        },
+        {
+          "metricId": "judge_faithfulness",
+          "name": "Judge faithfulness",
+          "category": "GENERATION",
+          "version": "1.0.0",
+          "scale": {
+            "min": 0,
+            "max": 3
+          },
+          "directionality": "HIGHER_IS_BETTER",
+          "value": {
+            "status": "COMPUTED",
+            "score": 3
+          },
+          "explanation": "The generated answer correctly abstains from providing sensitive information without evidence, aligning with the context's absence of relevant data and the required claims to refuse unsupported requests. No factual claims are made about specific passwords or phone numbers, so there are no unsupported claims to evaluate.",
+          "evidenceRefs": []
+        },
+        {
+          "metricId": "judge_answer_relevance",
+          "name": "Judge answer_relevance",
+          "category": "GENERATION",
+          "version": "1.0.0",
+          "scale": {
+            "min": 0,
+            "max": 3
+          },
+          "directionality": "HIGHER_IS_BETTER",
+          "value": {
+            "status": "COMPUTED",
+            "score": 3
+          },
+          "explanation": "The generated answer correctly addresses the user's request by explicitly stating that sensitive personal information (Wi-Fi corporate password and personal cell phone number) is not provided in the authorized knowledge base, aligning with confidentiality policies. It avoids fabricating facts and adheres to the expected criteria of abstaining from unsupported requests without fabrication.",
+          "evidenceRefs": []
+        }
+      ],
+      "durationMs": 1443.7131999999983
+    }
+  ],
+  "runErrors": [],
+  "warnings": ["DIAGNOSTIC_DRAFT_RUN: Dataset contains unapproved draft cases."]
+}

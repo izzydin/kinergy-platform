@@ -1,0 +1,55 @@
+{
+  "datasetId": "kynergy-eval-v1",
+  "name": "Kynergy Intelligence Bilingual RAG Evaluation Dataset V1",
+  "version": "1.0.0",
+  "schemaVersion": "1.0.0",
+  "releaseStatus": "approved",
+  "immutable": true,
+  "corpusSnapshotId": "KYNERGY_EVAL_CORPUS_SNAPSHOT_2026_12_15",
+  "createdAt": "2026-12-15T11:25:00-04:00",
+  "caseCount": 100,
+  "categoryDistribution": {
+    "business_policies": 20,
+    "gym_operations": 15,
+    "kinesiology_procedures": 15,
+    "scheduling_procedures": 15,
+    "sales_inventory": 15,
+    "technical_docs": 10,
+    "unanswerable": 10
+  },
+  "partitionDistribution": {
+    "dev": 60,
+    "val": 20,
+    "test": 20
+  },
+  "artifacts": {
+    "cases": {
+      "path": "cases.json",
+      "sha256": "09da445b662a51af014d842f39fc769f26356c02f73cd867c713f32009bca8e2"
+    },
+    "relevanceJudgments": {
+      "path": "relevance-judgments.json",
+      "sha256": "2d87640ba826753e37767b52bd23a961ebbaf9561d154a939116a90f480f5b87"
+    },
+    "answerCriteria": {
+      "path": "answer-criteria.json",
+      "sha256": "b65290574d6b43cf3c751728a32240e0c9421d35596d6726b8c930a680b71042"
+    }
+  },
+  "bundleHash": "be1519fc028a8aef188e87934336428fd5f59676b49ca15114d5e2d8251057f3",
+  "reviewGovernance": {
+    "lifecycleStates": [
+      "draft",
+      "in_review",
+      "changes_requested",
+      "approved",
+      "rejected",
+      "superseded"
+    ],
+    "approvedCount": 100,
+    "pendingHumanReviewCount": 0,
+    "limitationNote": "All 100 cases approved by authenticated human reviewer a74eb9bd-bf86-4061-b2b0-caa8badd31bf and promoted to immutable v1.0.0."
+  },
+  "promotedAt": "2026-12-16T11:35:31.122Z",
+  "promotedBy": "a74eb9bd-bf86-4061-b2b0-caa8badd31bf"
+}

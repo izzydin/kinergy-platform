@@ -30,3 +30,4 @@ export * from './use-cases/get-message-feedback.use-case';
 export * from './use-cases/revoke-message-feedback.use-case';
 export * from './use-cases/regenerate-conversation-turn.use-case';
 export * from './mappers/canonical-chat-message.mapper';
+export * from './evaluation';

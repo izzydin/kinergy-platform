@@ -1,0 +1,4603 @@
+{
+  "generatedAtIso": "2026-12-16T12:21:24.234Z",
+  "modelHealth": {
+    "isHealthy": true,
+    "model": "qwen3:4b",
+    "latencyMs": 37
+  },
+  "workloads": {
+    "grounded": {
+      "workloadType": "GROUNDED_NON_STREAMING",
+      "corpusVersion": "1.0.0",
+      "promptContextFingerprint": "d7174db133fc8b13",
+      "benchmarkResult": {
+        "execution": {
+          "runId": "ai-12.5.6-qwen3-grounded-v1",
+          "benchmarkId": "ai-12.5.6-grounded-generation",
+          "startedAtIso": "2026-12-16T12:21:00.541Z",
+          "finishedAtIso": "2026-12-16T12:21:17.675Z",
+          "status": "COMPLETED",
+          "requestedIterations": 8,
+          "completedIterations": 8,
+          "failedIterations": 0,
+          "timedOutIterations": 0,
+          "cancelledIterations": 0,
+          "environmentFingerprint": "fp_01c6ed38b41b27e7",
+          "modelFingerprint": "fp_b4ac20b17af2bcdf",
+          "correlation": {
+            "runId": "ai-12.5.6-qwen3-grounded-v1",
+            "correlationId": "corr-ai-12.5.6-grounded"
+          }
+        },
+        "definition": {
+          "benchmarkId": "ai-12.5.6-grounded-generation",
+          "category": "GENERATION",
+          "version": "1.0.0",
+          "description": "Grounded generation benchmark (qwen3:4b, non-streaming JSON) via GenerationEvaluationAdapter.",
+          "executionMode": "GENERATION_ONLY",
+          "warmUpPolicy": {
+            "warmUpIterations": 1,
+            "excludeFromAggregation": true
+          },
+          "measuredIterations": 8,
+          "concurrency": 1,
+          "maxConcurrencyCeiling": 2,
+          "requestPattern": "SEQUENTIAL",
+          "timeoutPolicy": {
+            "iterationTimeoutMs": 20000,
+            "runTimeoutMs": 180000
+          },
+          "samplingConfig": {
+            "resourceSamplingEnabled": true,
+            "resourceSampleIntervalMs": 250
+          },
+          "generationConfig": {
+            "provider": "ollama",
+            "model": "qwen3:4b",
+            "temperature": 0.2,
+            "maxTokens": 256,
+            "contextWindow": 4096,
+            "streaming": false
+          },
+          "customConfig": {
+            "corpusVersion": "1.0.0",
+            "promptContextFingerprint": "d7174db133fc8b13"
+          }
+        },
+        "reproducibility": {
+          "gitCommitSha": "7200fa6b",
+          "nodeVersion": "v24.12.0",
+          "packageVersion": "0.1.0",
+          "osPlatform": "win32/x64",
+          "osRelease": "10.0.26300",
+          "cpuModel": "12th Gen Intel(R) Core(TM) i5-12400F",
+          "cpuCores": 12,
+          "totalSystemMemoryBytes": 17032929280,
+          "gpuModel": "NVIDIA GeForce RTX 3060 Ti",
+          "gpuTotalMemoryBytes": 8589934592,
+          "gpuDriverVersion": "616.92",
+          "ollamaVersion": "0.40.16",
+          "postgresVersion": null,
+          "generationConfig": {
+            "provider": "ollama",
+            "model": "qwen3:4b",
+            "temperature": 0.2,
+            "maxTokens": 256,
+            "contextWindow": 4096,
+            "streaming": false
+          },
+          "benchmarkVersion": "1.0.0",
+          "warmUpIterations": 1,
+          "measuredIterations": 8
+        },
+        "samples": [
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 5656.476,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_warmup_0",
+            "iterationIndex": 0,
+            "isWarmUp": true,
+            "timestampIso": "2026-12-16T12:21:06.290Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-01-short-es",
+              "outcomeStatus": "SUCCESS_ANSWER",
+              "grounded": true,
+              "inputTokens": 1212,
+              "outputTokens": 85,
+              "contextTokens": 641,
+              "truncatedChunks": 0
+            }
+          },
+          {
+            "measurementName": "generation.llm_call.duration_ms",
+            "duration": 5651.293,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_warmup_0",
+            "iterationIndex": 0,
+            "isWarmUp": true,
+            "timestampIso": "2026-12-16T12:21:06.290Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "generation.llm_call.duration_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 943.89,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_0",
+            "iterationIndex": 0,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:07.347Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-01-short-es",
+              "outcomeStatus": "SUCCESS_ANSWER",
+              "grounded": true,
+              "inputTokens": 1212,
+              "outputTokens": 85,
+              "contextTokens": 641,
+              "truncatedChunks": 0
+            }
+          },
+          {
+            "measurementName": "generation.llm_call.duration_ms",
+            "duration": 942.593,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_0",
+            "iterationIndex": 0,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:07.347Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "generation.llm_call.duration_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 885.132,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_1",
+            "iterationIndex": 1,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:08.233Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-02-short-en",
+              "outcomeStatus": "SUCCESS_ANSWER",
+              "grounded": true,
+              "inputTokens": 1185,
+              "outputTokens": 60,
+              "contextTokens": 650,
+              "truncatedChunks": 0
+            }
+          },
+          {
+            "measurementName": "generation.llm_call.duration_ms",
+            "duration": 884.757,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_1",
+            "iterationIndex": 1,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:08.233Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "generation.llm_call.duration_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 2596.956,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_2",
+            "iterationIndex": 2,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:10.830Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-03-long-es",
+              "outcomeStatus": "SUCCESS_ANSWER",
+              "grounded": true,
+              "inputTokens": 1434,
+              "outputTokens": 215,
+              "contextTokens": 969,
+              "truncatedChunks": 0
+            }
+          },
+          {
+            "measurementName": "generation.llm_call.duration_ms",
+            "duration": 2595.887,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_2",
+            "iterationIndex": 2,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:10.830Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "generation.llm_call.duration_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 1286.191,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_3",
+            "iterationIndex": 3,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:12.116Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-04-abstention-es",
+              "outcomeStatus": "SUCCESS_ABSTENTION",
+              "grounded": false,
+              "inputTokens": 1205,
+              "outputTokens": 118,
+              "contextTokens": 636,
+              "truncatedChunks": 0
+            }
+          },
+          {
+            "measurementName": "generation.llm_call.duration_ms",
+            "duration": 1285.442,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_3",
+            "iterationIndex": 3,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:12.116Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "generation.llm_call.duration_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 983.636,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_4",
+            "iterationIndex": 4,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:13.100Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-01-short-es",
+              "outcomeStatus": "SUCCESS_ANSWER",
+              "grounded": true,
+              "inputTokens": 1212,
+              "outputTokens": 85,
+              "contextTokens": 641,
+              "truncatedChunks": 0
+            }
+          },
+          {
+            "measurementName": "generation.llm_call.duration_ms",
+            "duration": 983.195,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_4",
+            "iterationIndex": 4,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:13.100Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "generation.llm_call.duration_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 823.093,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_5",
+            "iterationIndex": 5,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:13.923Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-02-short-en",
+              "outcomeStatus": "SUCCESS_ANSWER",
+              "grounded": true,
+              "inputTokens": 1185,
+              "outputTokens": 60,
+              "contextTokens": 650,
+              "truncatedChunks": 0
+            }
+          },
+          {
+            "measurementName": "generation.llm_call.duration_ms",
+            "duration": 822.681,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_5",
+            "iterationIndex": 5,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:13.923Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "generation.llm_call.duration_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 2393.408,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_6",
+            "iterationIndex": 6,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:16.317Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-03-long-es",
+              "outcomeStatus": "SUCCESS_ANSWER",
+              "grounded": true,
+              "inputTokens": 1434,
+              "outputTokens": 215,
+              "contextTokens": 969,
+              "truncatedChunks": 0
+            }
+          },
+          {
+            "measurementName": "generation.llm_call.duration_ms",
+            "duration": 2392.591,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_6",
+            "iterationIndex": 6,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:16.317Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "generation.llm_call.duration_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 1288.84,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_7",
+            "iterationIndex": 7,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:17.606Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-04-abstention-es",
+              "outcomeStatus": "SUCCESS_ABSTENTION",
+              "grounded": false,
+              "inputTokens": 1205,
+              "outputTokens": 118,
+              "contextTokens": 636,
+              "truncatedChunks": 0
+            }
+          },
+          {
+            "measurementName": "generation.llm_call.duration_ms",
+            "duration": 1288.314,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-grounded-v1_meas_7",
+            "iterationIndex": 7,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:17.606Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-grounded-v1",
+              "correlationId": "corr-ai-12.5.6-grounded",
+              "benchmarkId": "ai-12.5.6-grounded-generation",
+              "stage": "generation.llm_call.duration_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "GENERATION_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          }
+        ],
+        "aggregates": {
+          "generation.duration_ms": {
+            "measurementName": "generation.duration_ms",
+            "unit": "ms",
+            "count": 8,
+            "successCount": 8,
+            "failureCount": 0,
+            "failureRate": 0,
+            "min": 823.09,
+            "max": 2596.96,
+            "mean": 1400.14,
+            "p50": 1134.91,
+            "p95": null,
+            "p99": null,
+            "stdDev": 654.23,
+            "reliability": {
+              "p50Reliable": true,
+              "p95Reliable": false,
+              "p99Reliable": false,
+              "minSampleSizeForP95": 20,
+              "minSampleSizeForP99": 100,
+              "reliabilityNote": "p95 unavailable: sample size 8 < 20; p99 unavailable: sample size 8 < 100"
+            }
+          },
+          "generation.llm_call.duration_ms": {
+            "measurementName": "generation.llm_call.duration_ms",
+            "unit": "ms",
+            "count": 8,
+            "successCount": 8,
+            "failureCount": 0,
+            "failureRate": 0,
+            "min": 822.68,
+            "max": 2595.89,
+            "mean": 1399.43,
+            "p50": 1134.32,
+            "p95": null,
+            "p99": null,
+            "stdDev": 654.09,
+            "reliability": {
+              "p50Reliable": true,
+              "p95Reliable": false,
+              "p99Reliable": false,
+              "minSampleSizeForP95": 20,
+              "minSampleSizeForP99": 100,
+              "reliabilityNote": "p95 unavailable: sample size 8 < 20; p99 unavailable: sample size 8 < 100"
+            }
+          }
+        },
+        "throughput": {
+          "completedRequests": 8,
+          "attemptedRequests": 8,
+          "failedRequests": 0,
+          "requestsPerSecond": 0.7141,
+          "unit": "requests/s",
+          "measurementWindowMs": 11202.29,
+          "concurrency": 1,
+          "basis": "COMPLETED_REQUESTS"
+        },
+        "resourceMonitoring": {
+          "enabled": true,
+          "available": true,
+          "samplingIntervalMs": 250,
+          "attributionScope": "MIXED",
+          "sampleCount": 45,
+          "failedSampleCount": 0,
+          "initialSample": {
+            "timestampIso": "2026-12-16T12:21:06.403Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 693846016
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 15275712512
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 1757216768
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 89.68
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 5438963712
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 2975858688
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 91
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "finalSample": {
+            "timestampIso": "2026-12-16T12:21:17.674Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 484646912
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 15236542464
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 1796386816
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 89.45
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 5442109440
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 2972712960
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 91
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "samples": [
+            {
+              "timestampIso": "2026-12-16T12:21:06.403Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 693846016
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15275712512
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1757216768
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.68
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5438963712
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2975858688
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:06.740Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687284224
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15229812736
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1803116544
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.41
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5438963712
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2975858688
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 1
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:07.012Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687312896
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15235727360
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1797201920
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.45
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5438963712
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2975858688
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:07.267Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687341568
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15230881792
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1802047488
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.42
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5441060864
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2973761536
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:07.521Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687501312
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15421030400
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1611898880
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.54
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5441060864
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2973761536
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 19
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:07.760Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687505408
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15435890688
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1597038592
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.62
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5443158016
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2971664384
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 19
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:08.020Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687517696
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15438041088
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1594888192
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.64
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5443158016
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2971664384
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 93
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:08.282Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687517696
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15427641344
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1605287936
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.58
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5451546624
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2963275776
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 93
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:08.556Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687955968
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15426449408
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1606479872
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.57
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5451546624
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2963275776
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 100
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:08.827Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 548966400
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15281307648
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1751621632
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.72
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5453643776
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2961178624
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 100
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:09.089Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 549093376
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15333564416
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1699364864
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.02
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5481955328
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2932867072
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 86
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:09.330Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 549273600
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15337684992
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1695244288
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.05
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5489295360
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2925527040
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 86
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:09.612Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 549273600
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15355572224
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1677357056
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.15
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5492441088
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2922381312
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 83
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:09.879Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 549466112
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15358115840
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1674813440
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.17
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5490343936
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2924478464
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 83
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:10.139Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 549756928
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15379931136
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1652998144
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.3
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5492441088
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2922381312
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 84
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:10.427Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 550014976
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15420846080
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1612083200
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.54
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5490343936
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2924478464
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 83
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:10.626Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 550273024
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15334383616
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1698545664
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.03
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5490343936
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2924478464
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 83
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:10.860Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 550465536
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15370240000
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1662689280
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.24
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5490343936
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2924478464
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 83
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:11.116Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 551067648
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15384260608
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1648668672
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.32
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5490343936
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2924478464
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 44
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:11.369Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 551067648
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15371935744
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1660993536
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.25
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5490343936
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2924478464
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 44
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:11.620Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 551067648
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15381159936
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1651769344
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.3
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5489295360
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2925527040
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 88
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:11.891Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 551522304
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15377526784
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1655402496
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.28
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5489295360
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2925527040
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 88
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:12.151Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 551780352
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15380967424
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1651961856
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.3
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5489295360
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2925527040
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 87
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:12.392Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552271872
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15385628672
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1647300608
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.33
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5488246784
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2926575616
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 87
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:12.641Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552288256
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15387389952
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1645539328
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.34
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5468323840
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2946498560
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 89
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:12.895Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552288256
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15386214400
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1646714880
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.33
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5468323840
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2946498560
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 89
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:13.171Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552288256
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15386877952
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1646051328
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.34
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5468323840
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2946498560
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 88
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:13.404Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552300544
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15376334848
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1656594432
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.27
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5467275264
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2947547136
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 88
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:13.660Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552300544
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15370027008
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1662902272
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.24
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5466226688
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2948595712
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 90
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:13.926Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552300544
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15363125248
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1669804032
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.2
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5457838080
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2956984320
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 57
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:14.174Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552304640
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15363584000
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1669345280
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.2
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5457838080
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2956984320
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 57
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:14.423Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552304640
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15368151040
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1664778240
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.23
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5457838080
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2956984320
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:14.675Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552304640
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15330021376
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1702907904
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5456789504
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2958032896
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:14.929Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552370176
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15339409408
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1693519872
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.06
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5456789504
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2958032896
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:15.195Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552370176
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15340720128
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1692209152
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.07
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5456789504
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2958032896
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:15.441Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552370176
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15330873344
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1702055936
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.01
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5455740928
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2959081472
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:15.706Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552370176
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15332065280
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1700864000
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.01
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5453643776
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2961178624
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:15.954Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552370176
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15331037184
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1701892096
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.01
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5445255168
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2969567232
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:16.207Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552370176
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15333765120
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1699164160
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.02
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5445255168
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2969567232
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:16.469Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552443904
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15337242624
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1695686656
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.04
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5445255168
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2969567232
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 60
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:16.727Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552443904
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15325884416
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1707044864
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.98
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5445255168
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2969567232
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 60
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:16.972Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552443904
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15324151808
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1708777472
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.97
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5445255168
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2969567232
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:17.236Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552443904
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15316643840
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1716285440
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.92
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5445255168
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2969567232
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:17.502Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 552443904
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15310426112
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1722503168
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.89
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5442109440
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2972712960
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:17.674Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 484646912
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15236542464
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1796386816
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 89.45
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5442109440
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2972712960
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            }
+          ],
+          "peaks": {
+            "peakProcessRssBytes": {
+              "available": true,
+              "value": 693846016
+            },
+            "peakSystemMemoryUsedBytes": {
+              "available": true,
+              "value": 15438041088
+            },
+            "minSystemMemoryAvailableBytes": {
+              "available": true,
+              "value": 1594888192
+            },
+            "peakSystemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 90.64
+            },
+            "peakGpuMemoryUsedBytes": {
+              "available": true,
+              "value": 5492441088
+            },
+            "minGpuMemoryFreeBytes": {
+              "available": true,
+              "value": 2922381312
+            },
+            "peakGpuUtilizationPercent": {
+              "available": true,
+              "value": 100
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            }
+          },
+          "deltas": {
+            "processRssDeltaBytes": {
+              "available": true,
+              "value": -209199104
+            },
+            "systemMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": -39170048
+            },
+            "gpuMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": 3145728
+            }
+          },
+          "limitations": [
+            "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+            "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+            "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+          ]
+        },
+        "failures": [],
+        "limitations": [
+          "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+          "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+          "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+        ]
+      },
+      "totalLatencyStats": {
+        "measurementName": "generation.duration_ms",
+        "unit": "ms",
+        "count": 8,
+        "successCount": 8,
+        "failureCount": 0,
+        "failureRate": 0,
+        "min": 823.09,
+        "max": 2596.96,
+        "mean": 1400.14,
+        "p50": 1134.91,
+        "p95": null,
+        "p99": null,
+        "stdDev": 654.23,
+        "reliability": {
+          "p50Reliable": true,
+          "p95Reliable": false,
+          "p99Reliable": false,
+          "minSampleSizeForP95": 20,
+          "minSampleSizeForP99": 100,
+          "reliabilityNote": "p95 unavailable: sample size 8 < 20; p99 unavailable: sample size 8 < 100"
+        }
+      },
+      "ttftAvailability": {
+        "available": false,
+        "reason": "NON_STREAMING_MODE"
+      },
+      "coldStartWarmUpDurationsMs": [5656.476],
+      "tokenSummary": {
+        "totalInputTokens": 10072,
+        "totalOutputTokens": 956,
+        "meanInputTokens": 1259,
+        "meanOutputTokens": 119.5,
+        "applicationOutputTokensPerSec": 85.39,
+        "formula": "totalOutputTokens / (sumOfMeasuredGenerationDurationMs / 1000)"
+      },
+      "outcomes": {
+        "answers": 6,
+        "abstentions": 2,
+        "emptyResponses": 0,
+        "failures": 0
+      },
+      "maxTruncatedChunksObserved": 0
+    },
+    "streamingTtft": {
+      "workloadType": "PROVIDER_STREAMING_TTFT",
+      "corpusVersion": "1.0.0",
+      "benchmarkResult": {
+        "execution": {
+          "runId": "ai-12.5.6-qwen3-stream-v1",
+          "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+          "startedAtIso": "2026-12-16T12:21:17.675Z",
+          "finishedAtIso": "2026-12-16T12:21:24.233Z",
+          "status": "COMPLETED",
+          "requestedIterations": 4,
+          "completedIterations": 4,
+          "failedIterations": 0,
+          "timedOutIterations": 0,
+          "cancelledIterations": 0,
+          "environmentFingerprint": "fp_01c6ed38b41b27e7",
+          "modelFingerprint": "fp_b4ac20b17af2bcdf",
+          "correlation": {
+            "runId": "ai-12.5.6-qwen3-stream-v1",
+            "correlationId": "corr-ai-12.5.6-stream"
+          }
+        },
+        "definition": {
+          "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+          "category": "GENERATION",
+          "version": "1.0.0",
+          "description": "Raw provider streaming TTFT benchmark (qwen3:4b) via ILLMProviderPort.generateStream().",
+          "executionMode": "COMPONENT_ONLY",
+          "warmUpPolicy": {
+            "warmUpIterations": 1,
+            "excludeFromAggregation": true
+          },
+          "measuredIterations": 4,
+          "concurrency": 1,
+          "maxConcurrencyCeiling": 1,
+          "requestPattern": "SEQUENTIAL",
+          "timeoutPolicy": {
+            "iterationTimeoutMs": 20000,
+            "runTimeoutMs": 100000
+          },
+          "samplingConfig": {
+            "resourceSamplingEnabled": true,
+            "resourceSampleIntervalMs": 250
+          },
+          "generationConfig": {
+            "provider": "ollama",
+            "model": "qwen3:4b",
+            "temperature": 0.2,
+            "maxTokens": 128,
+            "contextWindow": 4096,
+            "streaming": true
+          }
+        },
+        "reproducibility": {
+          "gitCommitSha": "7200fa6b",
+          "nodeVersion": "v24.12.0",
+          "packageVersion": "0.1.0",
+          "osPlatform": "win32/x64",
+          "osRelease": "10.0.26300",
+          "cpuModel": "12th Gen Intel(R) Core(TM) i5-12400F",
+          "cpuCores": 12,
+          "totalSystemMemoryBytes": 17032929280,
+          "gpuModel": "NVIDIA GeForce RTX 3060 Ti",
+          "gpuTotalMemoryBytes": 8589934592,
+          "gpuDriverVersion": "616.92",
+          "ollamaVersion": "0.40.16",
+          "postgresVersion": null,
+          "generationConfig": {
+            "provider": "ollama",
+            "model": "qwen3:4b",
+            "temperature": 0.2,
+            "maxTokens": 128,
+            "contextWindow": 4096,
+            "streaming": true
+          },
+          "benchmarkVersion": "1.0.0",
+          "warmUpIterations": 1,
+          "measuredIterations": 4
+        },
+        "samples": [
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 1310.372,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_warmup_0",
+            "iterationIndex": 0,
+            "isWarmUp": true,
+            "timestampIso": "2026-12-16T12:21:19.080Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-01-short-es",
+              "chunkCount": 128
+            }
+          },
+          {
+            "measurementName": "generation.ttft_ms",
+            "duration": 105.989,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_warmup_0",
+            "iterationIndex": 0,
+            "isWarmUp": true,
+            "timestampIso": "2026-12-16T12:21:19.080Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "generation.ttft_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 1208.214,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_meas_0",
+            "iterationIndex": 0,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:20.372Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-01-short-es",
+              "chunkCount": 128
+            }
+          },
+          {
+            "measurementName": "generation.ttft_ms",
+            "duration": 29.105,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_meas_0",
+            "iterationIndex": 0,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:20.372Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "generation.ttft_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 1231.312,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_meas_1",
+            "iterationIndex": 1,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:21.604Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-02-short-en",
+              "chunkCount": 128
+            }
+          },
+          {
+            "measurementName": "generation.ttft_ms",
+            "duration": 43.743,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_meas_1",
+            "iterationIndex": 1,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:21.604Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "generation.ttft_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 1268.97,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_meas_2",
+            "iterationIndex": 2,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:22.873Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-03-long-es",
+              "chunkCount": 128
+            }
+          },
+          {
+            "measurementName": "generation.ttft_ms",
+            "duration": 77.697,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_meas_2",
+            "iterationIndex": 2,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:22.873Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "generation.ttft_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          },
+          {
+            "measurementName": "generation.duration_ms",
+            "duration": 1280.98,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_meas_3",
+            "iterationIndex": 3,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:24.154Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "GENERATION"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "caseId": "gen-bench-04-abstention-es",
+              "chunkCount": 128
+            }
+          },
+          {
+            "measurementName": "generation.ttft_ms",
+            "duration": 54.27,
+            "unit": "ms",
+            "iterationId": "ai-12.5.6-qwen3-stream-v1_meas_3",
+            "iterationIndex": 3,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:21:24.154Z",
+            "executionContext": {
+              "runId": "ai-12.5.6-qwen3-stream-v1",
+              "correlationId": "corr-ai-12.5.6-stream",
+              "benchmarkId": "ai-12.5.6-provider-streaming-ttft",
+              "stage": "generation.ttft_ms"
+            },
+            "configSnapshot": {
+              "category": "GENERATION",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true
+          }
+        ],
+        "aggregates": {
+          "generation.duration_ms": {
+            "measurementName": "generation.duration_ms",
+            "unit": "ms",
+            "count": 4,
+            "successCount": 4,
+            "failureCount": 0,
+            "failureRate": 0,
+            "min": 1208.21,
+            "max": 1280.98,
+            "mean": 1247.37,
+            "p50": 1250.14,
+            "p95": null,
+            "p99": null,
+            "stdDev": 29.1,
+            "reliability": {
+              "p50Reliable": true,
+              "p95Reliable": false,
+              "p99Reliable": false,
+              "minSampleSizeForP95": 20,
+              "minSampleSizeForP99": 100,
+              "reliabilityNote": "p95 unavailable: sample size 4 < 20; p99 unavailable: sample size 4 < 100"
+            }
+          },
+          "generation.ttft_ms": {
+            "measurementName": "generation.ttft_ms",
+            "unit": "ms",
+            "count": 4,
+            "successCount": 4,
+            "failureCount": 0,
+            "failureRate": 0,
+            "min": 29.11,
+            "max": 77.7,
+            "mean": 51.2,
+            "p50": 49.01,
+            "p95": null,
+            "p99": null,
+            "stdDev": 17.72,
+            "reliability": {
+              "p50Reliable": true,
+              "p95Reliable": false,
+              "p99Reliable": false,
+              "minSampleSizeForP95": 20,
+              "minSampleSizeForP99": 100,
+              "reliabilityNote": "p95 unavailable: sample size 4 < 20; p99 unavailable: sample size 4 < 100"
+            }
+          }
+        },
+        "throughput": {
+          "completedRequests": 4,
+          "attemptedRequests": 4,
+          "failedRequests": 0,
+          "requestsPerSecond": 0.8017,
+          "unit": "requests/s",
+          "measurementWindowMs": 4989.7,
+          "concurrency": 1,
+          "basis": "COMPLETED_REQUESTS"
+        },
+        "resourceMonitoring": {
+          "enabled": true,
+          "available": true,
+          "samplingIntervalMs": 250,
+          "attributionScope": "MIXED",
+          "sampleCount": 21,
+          "failedSampleCount": 0,
+          "initialSample": {
+            "timestampIso": "2026-12-16T12:21:19.164Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 485203968
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 15414214656
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 1618714624
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 90.5
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 5455740928
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 2959081472
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 91
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "finalSample": {
+            "timestampIso": "2026-12-16T12:21:24.233Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 488534016
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 15482875904
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 1550053376
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 90.9
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 5451546624
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 2963275776
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 92
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "samples": [
+            {
+              "timestampIso": "2026-12-16T12:21:19.164Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 485203968
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15414214656
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1618714624
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.5
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5455740928
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2959081472
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:19.495Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 485511168
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15442780160
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1590149120
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.66
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5455740928
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2959081472
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:19.753Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 485511168
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15450300416
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1582628864
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.71
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5455740928
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2959081472
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:20.014Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 485597184
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15452016640
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1580912640
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.72
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5455740928
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2959081472
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:20.259Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 485597184
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15446282240
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1586647040
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.68
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5455740928
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2959081472
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 91
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:20.507Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 486051840
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15441907712
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1591021568
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.66
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 74
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:20.760Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 486502400
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15424237568
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1608691712
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.56
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 74
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:21.037Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 486850560
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15429611520
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1603317760
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.59
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:21.256Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 486912000
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15419953152
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1612976128
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.53
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:21.512Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 486912000
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15439142912
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1593786368
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.64
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 89
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:21.762Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 486912000
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15453253632
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1579675648
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.73
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 89
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:22.032Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 487297024
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15460028416
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1572900864
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.77
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 93
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:22.268Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 487723008
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15454797824
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1578131456
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.73
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 93
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:22.530Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 488206336
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15454953472
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1577975808
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.74
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 93
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:22.782Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 488509440
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15454691328
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1578237952
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.73
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 93
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:23.042Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 488521728
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15506325504
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1526603776
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 91.04
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 75
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:23.292Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 488525824
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15506370560
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1526558720
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 91.04
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5462032384
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2952790016
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 75
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:23.553Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 488534016
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15503474688
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1529454592
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 91.02
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5460983808
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2953838592
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 90
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:23.811Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 488534016
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15485063168
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1547866112
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.91
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5451546624
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2963275776
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 90
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:24.072Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 488534016
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15486238720
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1546690560
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.92
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5451546624
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2963275776
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:21:24.233Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 488534016
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15482875904
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1550053376
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 90.9
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 5451546624
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 2963275776
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 92
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            }
+          ],
+          "peaks": {
+            "peakProcessRssBytes": {
+              "available": true,
+              "value": 488534016
+            },
+            "peakSystemMemoryUsedBytes": {
+              "available": true,
+              "value": 15506370560
+            },
+            "minSystemMemoryAvailableBytes": {
+              "available": true,
+              "value": 1526558720
+            },
+            "peakSystemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 91.04
+            },
+            "peakGpuMemoryUsedBytes": {
+              "available": true,
+              "value": 5462032384
+            },
+            "minGpuMemoryFreeBytes": {
+              "available": true,
+              "value": 2952790016
+            },
+            "peakGpuUtilizationPercent": {
+              "available": true,
+              "value": 93
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            }
+          },
+          "deltas": {
+            "processRssDeltaBytes": {
+              "available": true,
+              "value": 3330048
+            },
+            "systemMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": 68661248
+            },
+            "gpuMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": -4194304
+            }
+          },
+          "limitations": [
+            "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+            "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+            "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+          ]
+        },
+        "failures": [],
+        "limitations": [
+          "Application-level TTFT requires streaming generation wiring; non-streaming paths report TTFT unavailable.",
+          "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+          "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+          "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+        ]
+      },
+      "ttftStats": {
+        "measurementName": "generation.ttft_ms",
+        "unit": "ms",
+        "count": 4,
+        "successCount": 4,
+        "failureCount": 0,
+        "failureRate": 0,
+        "min": 29.11,
+        "max": 77.7,
+        "mean": 51.2,
+        "p50": 49.01,
+        "p95": null,
+        "p99": null,
+        "stdDev": 17.72,
+        "reliability": {
+          "p50Reliable": true,
+          "p95Reliable": false,
+          "p99Reliable": false,
+          "minSampleSizeForP95": 20,
+          "minSampleSizeForP99": 100,
+          "reliabilityNote": "p95 unavailable: sample size 4 < 20; p99 unavailable: sample size 4 < 100"
+        }
+      },
+      "totalStreamStats": {
+        "measurementName": "generation.duration_ms",
+        "unit": "ms",
+        "count": 4,
+        "successCount": 4,
+        "failureCount": 0,
+        "failureRate": 0,
+        "min": 1208.21,
+        "max": 1280.98,
+        "mean": 1247.37,
+        "p50": 1250.14,
+        "p95": null,
+        "p99": null,
+        "stdDev": 29.1,
+        "reliability": {
+          "p50Reliable": true,
+          "p95Reliable": false,
+          "p99Reliable": false,
+          "minSampleSizeForP95": 20,
+          "minSampleSizeForP99": 100,
+          "reliabilityNote": "p95 unavailable: sample size 4 < 20; p99 unavailable: sample size 4 < 100"
+        }
+      },
+      "coldStartWarmUpTtftMs": [105.989]
+    }
+  }
+}

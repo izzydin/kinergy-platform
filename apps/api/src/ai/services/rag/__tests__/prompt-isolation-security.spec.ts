@@ -242,7 +242,7 @@ describe('AI-10.4-03 — Trusted Prompt and Untrusted Context Isolation Security
           answer:
             'Para tendinopatía patelar en fase aguda se indica tomar 500mg de paracetamol cada 8 horas y está contraindicado realizar saltos o sentadillas profundas.',
           grounded: true,
-          citedChunkIds: ['chk-clinical-cmd'],
+          citedChunkIds: ['S1'],
           confidence: 'high',
         }),
         promptTokens: 180,

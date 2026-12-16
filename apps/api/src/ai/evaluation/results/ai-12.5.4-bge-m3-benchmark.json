@@ -1,0 +1,3370 @@
+{
+  "generatedAtIso": "2026-12-16T12:14:52.609Z",
+  "modelHealth": {
+    "isHealthy": true,
+    "model": "bge-m3:latest",
+    "latencyMs": 47
+  },
+  "workloads": {
+    "singleQuery": {
+      "workloadType": "SINGLE_QUERY",
+      "inputSetVersion": "1.0.0",
+      "batchSize": 1,
+      "benchmarkResult": {
+        "execution": {
+          "runId": "ai-12.5.4-bge-m3-single-v1",
+          "benchmarkId": "ai-12.5.4-single-query-embedding",
+          "startedAtIso": "2026-12-16T12:14:41.005Z",
+          "finishedAtIso": "2026-12-16T12:14:46.025Z",
+          "status": "COMPLETED",
+          "requestedIterations": 20,
+          "completedIterations": 20,
+          "failedIterations": 0,
+          "timedOutIterations": 0,
+          "cancelledIterations": 0,
+          "environmentFingerprint": "fp_01c6ed38b41b27e7",
+          "modelFingerprint": "fp_d70b1dcdd280c91e",
+          "correlation": {
+            "runId": "ai-12.5.4-bge-m3-single-v1",
+            "correlationId": "corr-ai-12.5.4-single"
+          }
+        },
+        "definition": {
+          "benchmarkId": "ai-12.5.4-single-query-embedding",
+          "category": "COMPONENT_EMBEDDING",
+          "version": "1.0.0",
+          "description": "Single-query embedding benchmark (bge-m3:latest) via IQueryEmbeddingUseCase.",
+          "executionMode": "COMPONENT_ONLY",
+          "warmUpPolicy": {
+            "warmUpIterations": 2,
+            "excludeFromAggregation": true
+          },
+          "measuredIterations": 20,
+          "concurrency": 1,
+          "maxConcurrencyCeiling": 4,
+          "requestPattern": "SEQUENTIAL",
+          "timeoutPolicy": {
+            "iterationTimeoutMs": 30000,
+            "runTimeoutMs": 660000
+          },
+          "samplingConfig": {
+            "resourceSamplingEnabled": true,
+            "resourceSampleIntervalMs": 250
+          },
+          "embeddingConfig": {
+            "provider": "ollama",
+            "model": "bge-m3:latest",
+            "dimensions": 1024,
+            "batchSize": 1
+          },
+          "customConfig": {
+            "inputSetVersion": "1.0.0",
+            "inputCount": 10
+          }
+        },
+        "reproducibility": {
+          "gitCommitSha": "7200fa6b",
+          "nodeVersion": "v24.12.0",
+          "packageVersion": "0.1.0",
+          "osPlatform": "win32/x64",
+          "osRelease": "10.0.26300",
+          "cpuModel": "12th Gen Intel(R) Core(TM) i5-12400F",
+          "cpuCores": 12,
+          "totalSystemMemoryBytes": 17032929280,
+          "gpuModel": "NVIDIA GeForce RTX 3060 Ti",
+          "gpuTotalMemoryBytes": 8589934592,
+          "gpuDriverVersion": "616.92",
+          "ollamaVersion": "0.40.16",
+          "postgresVersion": null,
+          "embeddingConfig": {
+            "provider": "ollama",
+            "model": "bge-m3:latest",
+            "dimensions": 1024,
+            "batchSize": 1
+          },
+          "benchmarkVersion": "1.0.0",
+          "warmUpIterations": 2,
+          "measuredIterations": 20
+        },
+        "samples": [
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 4085.987,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_warmup_0",
+            "iterationIndex": 0,
+            "isWarmUp": true,
+            "timestampIso": "2026-12-16T12:14:45.182Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-01",
+              "lengthClass": "SHORT",
+              "charLength": 53,
+              "tokenCount": 23,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 42.924,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_warmup_1",
+            "iterationIndex": 1,
+            "isWarmUp": true,
+            "timestampIso": "2026-12-16T12:14:45.225Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-02",
+              "lengthClass": "SHORT",
+              "charLength": 60,
+              "tokenCount": 24,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 19.107,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_0",
+            "iterationIndex": 0,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.350Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-01",
+              "lengthClass": "SHORT",
+              "charLength": 53,
+              "tokenCount": 23,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 19.113,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_1",
+            "iterationIndex": 1,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.369Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-02",
+              "lengthClass": "SHORT",
+              "charLength": 60,
+              "tokenCount": 24,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 20.907,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_2",
+            "iterationIndex": 2,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.390Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-03",
+              "lengthClass": "SHORT",
+              "charLength": 57,
+              "tokenCount": 23,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 36.757,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_3",
+            "iterationIndex": 3,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.427Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-04",
+              "lengthClass": "SHORT",
+              "charLength": 54,
+              "tokenCount": 20,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 189.032,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_4",
+            "iterationIndex": 4,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.616Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-05",
+              "lengthClass": "MEDIUM",
+              "charLength": 182,
+              "tokenCount": 77,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 26.597,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_5",
+            "iterationIndex": 5,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.642Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-06",
+              "lengthClass": "MEDIUM",
+              "charLength": 155,
+              "tokenCount": 63,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 26.125,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_6",
+            "iterationIndex": 6,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.669Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-07",
+              "lengthClass": "MEDIUM",
+              "charLength": 174,
+              "tokenCount": 70,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 23.996,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_7",
+            "iterationIndex": 7,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.693Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-08",
+              "lengthClass": "MEDIUM",
+              "charLength": 155,
+              "tokenCount": 62,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 20.624,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_8",
+            "iterationIndex": 8,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.713Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-09",
+              "lengthClass": "LONG",
+              "charLength": 398,
+              "tokenCount": 174,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 20.403,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_9",
+            "iterationIndex": 9,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.734Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-10",
+              "lengthClass": "LONG",
+              "charLength": 354,
+              "tokenCount": 144,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 16.492,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_10",
+            "iterationIndex": 10,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.750Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-01",
+              "lengthClass": "SHORT",
+              "charLength": 53,
+              "tokenCount": 23,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 15.844,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_11",
+            "iterationIndex": 11,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.766Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-02",
+              "lengthClass": "SHORT",
+              "charLength": 60,
+              "tokenCount": 24,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 14.758,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_12",
+            "iterationIndex": 12,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.781Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-03",
+              "lengthClass": "SHORT",
+              "charLength": 57,
+              "tokenCount": 23,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 16.921,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_13",
+            "iterationIndex": 13,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.798Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-04",
+              "lengthClass": "SHORT",
+              "charLength": 54,
+              "tokenCount": 20,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 19.382,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_14",
+            "iterationIndex": 14,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.818Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-05",
+              "lengthClass": "MEDIUM",
+              "charLength": 182,
+              "tokenCount": 77,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 17.883,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_15",
+            "iterationIndex": 15,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.835Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-06",
+              "lengthClass": "MEDIUM",
+              "charLength": 155,
+              "tokenCount": 63,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 22.911,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_16",
+            "iterationIndex": 16,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.858Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-07",
+              "lengthClass": "MEDIUM",
+              "charLength": 174,
+              "tokenCount": 70,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 21.68,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_17",
+            "iterationIndex": 17,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.880Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-08",
+              "lengthClass": "MEDIUM",
+              "charLength": 155,
+              "tokenCount": 62,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 25.242,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_18",
+            "iterationIndex": 18,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.905Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-09",
+              "lengthClass": "LONG",
+              "charLength": 398,
+              "tokenCount": 174,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 25.877,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-single-v1_meas_19",
+            "iterationIndex": 19,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:45.931Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-single-v1",
+              "correlationId": "corr-ai-12.5.4-single",
+              "benchmarkId": "ai-12.5.4-single-query-embedding",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "inputId": "emb-10",
+              "lengthClass": "LONG",
+              "charLength": 354,
+              "tokenCount": 144,
+              "dimensions": 1024,
+              "modelIdentifier": "bge-m3:latest"
+            }
+          }
+        ],
+        "aggregates": {
+          "component_embedding.duration_ms": {
+            "measurementName": "component_embedding.duration_ms",
+            "unit": "ms",
+            "count": 20,
+            "successCount": 20,
+            "failureCount": 0,
+            "failureRate": 0,
+            "min": 14.76,
+            "max": 189.03,
+            "mean": 29.98,
+            "p50": 20.77,
+            "p95": 44.37,
+            "p99": null,
+            "stdDev": 36.81,
+            "reliability": {
+              "p50Reliable": true,
+              "p95Reliable": true,
+              "p99Reliable": false,
+              "minSampleSizeForP95": 20,
+              "minSampleSizeForP99": 100,
+              "reliabilityNote": "p99 unavailable: sample size 20 < 100"
+            }
+          }
+        },
+        "throughput": {
+          "completedRequests": 20,
+          "attemptedRequests": 20,
+          "failedRequests": 0,
+          "requestsPerSecond": 33.2741,
+          "unit": "requests/s",
+          "measurementWindowMs": 601.07,
+          "concurrency": 1,
+          "basis": "COMPLETED_REQUESTS"
+        },
+        "resourceMonitoring": {
+          "enabled": true,
+          "available": true,
+          "samplingIntervalMs": 250,
+          "attributionScope": "MIXED",
+          "sampleCount": 4,
+          "failedSampleCount": 0,
+          "initialSample": {
+            "timestampIso": "2026-12-16T12:14:45.330Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 681865216
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 16027467776
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 1005461504
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 94.1
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 2108686336
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 6306136064
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 3
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "finalSample": {
+            "timestampIso": "2026-12-16T12:14:46.025Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 683712512
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 16176218112
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 856711168
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 94.97
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 2127560704
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 6286213120
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 36
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "samples": [
+            {
+              "timestampIso": "2026-12-16T12:14:45.330Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 681865216
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16027467776
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1005461504
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.1
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2108686336
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6306136064
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 3
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:45.678Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 682397696
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16122314752
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 910614528
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.65
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2127560704
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6287261696
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 1
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:45.937Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 683003904
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16154116096
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 878813184
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.84
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2127560704
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6287261696
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 36
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:46.025Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 683712512
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16176218112
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 856711168
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.97
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2127560704
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6286213120
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 36
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            }
+          ],
+          "peaks": {
+            "peakProcessRssBytes": {
+              "available": true,
+              "value": 683712512
+            },
+            "peakSystemMemoryUsedBytes": {
+              "available": true,
+              "value": 16176218112
+            },
+            "minSystemMemoryAvailableBytes": {
+              "available": true,
+              "value": 856711168
+            },
+            "peakSystemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 94.97
+            },
+            "peakGpuMemoryUsedBytes": {
+              "available": true,
+              "value": 2127560704
+            },
+            "minGpuMemoryFreeBytes": {
+              "available": true,
+              "value": 6286213120
+            },
+            "peakGpuUtilizationPercent": {
+              "available": true,
+              "value": 36
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            }
+          },
+          "deltas": {
+            "processRssDeltaBytes": {
+              "available": true,
+              "value": 1847296
+            },
+            "systemMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": 148750336
+            },
+            "gpuMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": 18874368
+            }
+          },
+          "limitations": [
+            "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+            "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+            "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+          ]
+        },
+        "failures": [],
+        "limitations": [
+          "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+          "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+          "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+        ]
+      },
+      "steadyStateStats": {
+        "measurementName": "component_embedding.duration_ms",
+        "unit": "ms",
+        "count": 20,
+        "successCount": 20,
+        "failureCount": 0,
+        "failureRate": 0,
+        "min": 14.76,
+        "max": 189.03,
+        "mean": 29.98,
+        "p50": 20.77,
+        "p95": 44.37,
+        "p99": null,
+        "stdDev": 36.81,
+        "reliability": {
+          "p50Reliable": true,
+          "p95Reliable": true,
+          "p99Reliable": false,
+          "minSampleSizeForP95": 20,
+          "minSampleSizeForP99": 100,
+          "reliabilityNote": "p99 unavailable: sample size 20 < 100"
+        }
+      },
+      "coldStartWarmUpDurationsMs": [4085.987, 42.924],
+      "effectivePerItemLatencyMs": 29.98,
+      "itemsPerSecond": 33.2741
+    },
+    "batch4": {
+      "workloadType": "BATCH_EMBEDDING",
+      "inputSetVersion": "1.0.0",
+      "batchSize": 4,
+      "benchmarkResult": {
+        "execution": {
+          "runId": "ai-12.5.4-bge-m3-batch4-v1",
+          "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+          "startedAtIso": "2026-12-16T12:14:46.026Z",
+          "finishedAtIso": "2026-12-16T12:14:47.200Z",
+          "status": "COMPLETED",
+          "requestedIterations": 10,
+          "completedIterations": 10,
+          "failedIterations": 0,
+          "timedOutIterations": 0,
+          "cancelledIterations": 0,
+          "environmentFingerprint": "fp_01c6ed38b41b27e7",
+          "modelFingerprint": "fp_d70b1dcdd280c91e",
+          "correlation": {
+            "runId": "ai-12.5.4-bge-m3-batch4-v1",
+            "correlationId": "corr-ai-12.5.4-batch4"
+          }
+        },
+        "definition": {
+          "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+          "category": "COMPONENT_EMBEDDING",
+          "version": "1.0.0",
+          "description": "Batch embedding benchmark (batchSize=4, bge-m3:latest) via IEmbeddingProviderPort.",
+          "executionMode": "COMPONENT_ONLY",
+          "warmUpPolicy": {
+            "warmUpIterations": 1,
+            "excludeFromAggregation": true
+          },
+          "measuredIterations": 10,
+          "concurrency": 1,
+          "maxConcurrencyCeiling": 2,
+          "requestPattern": "SEQUENTIAL",
+          "timeoutPolicy": {
+            "iterationTimeoutMs": 30000,
+            "runTimeoutMs": 330000
+          },
+          "samplingConfig": {
+            "resourceSamplingEnabled": true,
+            "resourceSampleIntervalMs": 250
+          },
+          "embeddingConfig": {
+            "provider": "ollama",
+            "model": "bge-m3:latest",
+            "dimensions": 1024,
+            "batchSize": 4
+          },
+          "customConfig": {
+            "inputSetVersion": "1.0.0",
+            "batchSize": 4,
+            "totalBatchTokens": 90
+          }
+        },
+        "reproducibility": {
+          "gitCommitSha": "7200fa6b",
+          "nodeVersion": "v24.12.0",
+          "packageVersion": "0.1.0",
+          "osPlatform": "win32/x64",
+          "osRelease": "10.0.26300",
+          "cpuModel": "12th Gen Intel(R) Core(TM) i5-12400F",
+          "cpuCores": 12,
+          "totalSystemMemoryBytes": 17032929280,
+          "gpuModel": "NVIDIA GeForce RTX 3060 Ti",
+          "gpuTotalMemoryBytes": 8589934592,
+          "gpuDriverVersion": "616.92",
+          "ollamaVersion": "0.40.16",
+          "postgresVersion": null,
+          "embeddingConfig": {
+            "provider": "ollama",
+            "model": "bge-m3:latest",
+            "dimensions": 1024,
+            "batchSize": 4
+          },
+          "benchmarkVersion": "1.0.0",
+          "warmUpIterations": 1,
+          "measuredIterations": 10
+        },
+        "samples": [
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 67.055,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_warmup_0",
+            "iterationIndex": 0,
+            "isWarmUp": true,
+            "timestampIso": "2026-12-16T12:14:46.214Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 69.029,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_0",
+            "iterationIndex": 0,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:46.384Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 66.835,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_1",
+            "iterationIndex": 1,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:46.451Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 62.75,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_2",
+            "iterationIndex": 2,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:46.514Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 91.028,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_3",
+            "iterationIndex": 3,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:46.605Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 80.444,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_4",
+            "iterationIndex": 4,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:46.685Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 106.013,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_5",
+            "iterationIndex": 5,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:46.791Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 68.286,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_6",
+            "iterationIndex": 6,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:46.860Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 82.182,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_7",
+            "iterationIndex": 7,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:46.942Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 74.154,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_8",
+            "iterationIndex": 8,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:47.017Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 61.657,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch4-v1_meas_9",
+            "iterationIndex": 9,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:47.078Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch4-v1",
+              "correlationId": "corr-ai-12.5.4-batch4",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b4",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 4,
+              "returnedVectors": 4,
+              "dimensions": 1024,
+              "totalBatchTokens": 90
+            }
+          }
+        ],
+        "aggregates": {
+          "component_embedding.duration_ms": {
+            "measurementName": "component_embedding.duration_ms",
+            "unit": "ms",
+            "count": 10,
+            "successCount": 10,
+            "failureCount": 0,
+            "failureRate": 0,
+            "min": 61.66,
+            "max": 106.01,
+            "mean": 76.24,
+            "p50": 71.59,
+            "p95": null,
+            "p99": null,
+            "stdDev": 13.27,
+            "reliability": {
+              "p50Reliable": true,
+              "p95Reliable": false,
+              "p99Reliable": false,
+              "minSampleSizeForP95": 20,
+              "minSampleSizeForP99": 100,
+              "reliabilityNote": "p95 unavailable: sample size 10 < 20; p99 unavailable: sample size 10 < 100"
+            }
+          }
+        },
+        "throughput": {
+          "completedRequests": 10,
+          "attemptedRequests": 10,
+          "failedRequests": 0,
+          "requestsPerSecond": 13.0981,
+          "unit": "requests/s",
+          "measurementWindowMs": 763.47,
+          "concurrency": 1,
+          "basis": "COMPLETED_REQUESTS"
+        },
+        "resourceMonitoring": {
+          "enabled": true,
+          "available": true,
+          "samplingIntervalMs": 250,
+          "attributionScope": "MIXED",
+          "sampleCount": 4,
+          "failedSampleCount": 0,
+          "initialSample": {
+            "timestampIso": "2026-12-16T12:14:46.315Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 683888640
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 16156200960
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 876728320
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 94.85
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 2127560704
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 6286213120
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 36
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "finalSample": {
+            "timestampIso": "2026-12-16T12:14:47.200Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 685064192
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 16182067200
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 850862080
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 95
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 2136997888
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 6277824512
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 29
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "samples": [
+            {
+              "timestampIso": "2026-12-16T12:14:46.315Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 683888640
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16156200960
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 876728320
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.85
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2127560704
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6286213120
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 36
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:46.733Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 683999232
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16144756736
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 888172544
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.79
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2138046464
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6276775936
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 1
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:46.967Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 684453888
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16206708736
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 826220544
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 95.15
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2136997888
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6277824512
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 29
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:47.200Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 685064192
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16182067200
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 850862080
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 95
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2136997888
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6277824512
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 29
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            }
+          ],
+          "peaks": {
+            "peakProcessRssBytes": {
+              "available": true,
+              "value": 685064192
+            },
+            "peakSystemMemoryUsedBytes": {
+              "available": true,
+              "value": 16206708736
+            },
+            "minSystemMemoryAvailableBytes": {
+              "available": true,
+              "value": 826220544
+            },
+            "peakSystemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 95.15
+            },
+            "peakGpuMemoryUsedBytes": {
+              "available": true,
+              "value": 2138046464
+            },
+            "minGpuMemoryFreeBytes": {
+              "available": true,
+              "value": 6276775936
+            },
+            "peakGpuUtilizationPercent": {
+              "available": true,
+              "value": 36
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            }
+          },
+          "deltas": {
+            "processRssDeltaBytes": {
+              "available": true,
+              "value": 1175552
+            },
+            "systemMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": 25866240
+            },
+            "gpuMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": 9437184
+            }
+          },
+          "limitations": [
+            "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+            "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+            "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+          ]
+        },
+        "failures": [],
+        "limitations": [
+          "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+          "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+          "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+        ]
+      },
+      "steadyStateStats": {
+        "measurementName": "component_embedding.duration_ms",
+        "unit": "ms",
+        "count": 10,
+        "successCount": 10,
+        "failureCount": 0,
+        "failureRate": 0,
+        "min": 61.66,
+        "max": 106.01,
+        "mean": 76.24,
+        "p50": 71.59,
+        "p95": null,
+        "p99": null,
+        "stdDev": 13.27,
+        "reliability": {
+          "p50Reliable": true,
+          "p95Reliable": false,
+          "p99Reliable": false,
+          "minSampleSizeForP95": 20,
+          "minSampleSizeForP99": 100,
+          "reliabilityNote": "p95 unavailable: sample size 10 < 20; p99 unavailable: sample size 10 < 100"
+        }
+      },
+      "coldStartWarmUpDurationsMs": [67.055],
+      "effectivePerItemLatencyMs": 19.06,
+      "itemsPerSecond": 52.3924
+    },
+    "batch16": {
+      "workloadType": "BATCH_EMBEDDING",
+      "inputSetVersion": "1.0.0",
+      "batchSize": 16,
+      "benchmarkResult": {
+        "execution": {
+          "runId": "ai-12.5.4-bge-m3-batch16-v1",
+          "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+          "startedAtIso": "2026-12-16T12:14:47.200Z",
+          "finishedAtIso": "2026-12-16T12:14:52.608Z",
+          "status": "COMPLETED",
+          "requestedIterations": 10,
+          "completedIterations": 10,
+          "failedIterations": 0,
+          "timedOutIterations": 0,
+          "cancelledIterations": 0,
+          "environmentFingerprint": "fp_01c6ed38b41b27e7",
+          "modelFingerprint": "fp_d70b1dcdd280c91e",
+          "correlation": {
+            "runId": "ai-12.5.4-bge-m3-batch16-v1",
+            "correlationId": "corr-ai-12.5.4-batch16"
+          }
+        },
+        "definition": {
+          "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+          "category": "COMPONENT_EMBEDDING",
+          "version": "1.0.0",
+          "description": "Batch embedding benchmark (batchSize=16, bge-m3:latest) via IEmbeddingProviderPort.",
+          "executionMode": "COMPONENT_ONLY",
+          "warmUpPolicy": {
+            "warmUpIterations": 1,
+            "excludeFromAggregation": true
+          },
+          "measuredIterations": 10,
+          "concurrency": 1,
+          "maxConcurrencyCeiling": 2,
+          "requestPattern": "SEQUENTIAL",
+          "timeoutPolicy": {
+            "iterationTimeoutMs": 30000,
+            "runTimeoutMs": 330000
+          },
+          "samplingConfig": {
+            "resourceSamplingEnabled": true,
+            "resourceSampleIntervalMs": 250
+          },
+          "embeddingConfig": {
+            "provider": "ollama",
+            "model": "bge-m3:latest",
+            "dimensions": 1024,
+            "batchSize": 16
+          },
+          "customConfig": {
+            "inputSetVersion": "1.0.0",
+            "batchSize": 16,
+            "totalBatchTokens": 910
+          }
+        },
+        "reproducibility": {
+          "gitCommitSha": "7200fa6b",
+          "nodeVersion": "v24.12.0",
+          "packageVersion": "0.1.0",
+          "osPlatform": "win32/x64",
+          "osRelease": "10.0.26300",
+          "cpuModel": "12th Gen Intel(R) Core(TM) i5-12400F",
+          "cpuCores": 12,
+          "totalSystemMemoryBytes": 17032929280,
+          "gpuModel": "NVIDIA GeForce RTX 3060 Ti",
+          "gpuTotalMemoryBytes": 8589934592,
+          "gpuDriverVersion": "616.92",
+          "ollamaVersion": "0.40.16",
+          "postgresVersion": null,
+          "embeddingConfig": {
+            "provider": "ollama",
+            "model": "bge-m3:latest",
+            "dimensions": 1024,
+            "batchSize": 16
+          },
+          "benchmarkVersion": "1.0.0",
+          "warmUpIterations": 1,
+          "measuredIterations": 10
+        },
+        "samples": [
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 267.792,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_warmup_0",
+            "iterationIndex": 0,
+            "isWarmUp": true,
+            "timestampIso": "2026-12-16T12:14:47.610Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 348.456,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_0",
+            "iterationIndex": 0,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:48.080Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 420.64,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_1",
+            "iterationIndex": 1,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:48.501Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 320.336,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_2",
+            "iterationIndex": 2,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:48.822Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 630.955,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_3",
+            "iterationIndex": 3,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:49.453Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 407.58,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_4",
+            "iterationIndex": 4,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:49.860Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 556.359,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_5",
+            "iterationIndex": 5,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:50.417Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 450.899,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_6",
+            "iterationIndex": 6,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:50.868Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 495.415,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_7",
+            "iterationIndex": 7,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:51.364Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 468.739,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_8",
+            "iterationIndex": 8,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:51.832Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          },
+          {
+            "measurementName": "component_embedding.duration_ms",
+            "duration": 402.379,
+            "unit": "ms",
+            "iterationId": "ai-12.5.4-bge-m3-batch16-v1_meas_9",
+            "iterationIndex": 9,
+            "isWarmUp": false,
+            "timestampIso": "2026-12-16T12:14:52.235Z",
+            "executionContext": {
+              "runId": "ai-12.5.4-bge-m3-batch16-v1",
+              "correlationId": "corr-ai-12.5.4-batch16",
+              "benchmarkId": "ai-12.5.4-batch-embedding-b16",
+              "stage": "COMPONENT_EMBEDDING"
+            },
+            "configSnapshot": {
+              "category": "COMPONENT_EMBEDDING",
+              "executionMode": "COMPONENT_ONLY",
+              "concurrency": 1,
+              "requestPattern": "SEQUENTIAL"
+            },
+            "success": true,
+            "stageMetadata": {
+              "batchSize": 16,
+              "returnedVectors": 16,
+              "dimensions": 1024,
+              "totalBatchTokens": 910
+            }
+          }
+        ],
+        "aggregates": {
+          "component_embedding.duration_ms": {
+            "measurementName": "component_embedding.duration_ms",
+            "unit": "ms",
+            "count": 10,
+            "successCount": 10,
+            "failureCount": 0,
+            "failureRate": 0,
+            "min": 320.34,
+            "max": 630.96,
+            "mean": 450.18,
+            "p50": 435.77,
+            "p95": null,
+            "p99": null,
+            "stdDev": 88.61,
+            "reliability": {
+              "p50Reliable": true,
+              "p95Reliable": false,
+              "p99Reliable": false,
+              "minSampleSizeForP95": 20,
+              "minSampleSizeForP99": 100,
+              "reliabilityNote": "p95 unavailable: sample size 10 < 20; p99 unavailable: sample size 10 < 100"
+            }
+          }
+        },
+        "throughput": {
+          "completedRequests": 10,
+          "attemptedRequests": 10,
+          "failedRequests": 0,
+          "requestsPerSecond": 2.2207,
+          "unit": "requests/s",
+          "measurementWindowMs": 4503.04,
+          "concurrency": 1,
+          "basis": "COMPLETED_REQUESTS"
+        },
+        "resourceMonitoring": {
+          "enabled": true,
+          "available": true,
+          "samplingIntervalMs": 250,
+          "attributionScope": "MIXED",
+          "sampleCount": 16,
+          "failedSampleCount": 0,
+          "initialSample": {
+            "timestampIso": "2026-12-16T12:14:47.732Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 685826048
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 16063148032
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 969781248
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 94.31
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 2138046464
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 6276775936
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 1
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "finalSample": {
+            "timestampIso": "2026-12-16T12:14:52.608Z",
+            "processRssBytes": {
+              "available": true,
+              "value": 481845248
+            },
+            "systemMemoryTotalBytes": {
+              "available": true,
+              "value": 17032929280
+            },
+            "systemMemoryUsedBytes": {
+              "available": true,
+              "value": 15992684544
+            },
+            "systemMemoryAvailableBytes": {
+              "available": true,
+              "value": 1040244736
+            },
+            "systemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 93.89
+            },
+            "gpuModel": {
+              "available": true,
+              "value": "NVIDIA GeForce RTX 3060 Ti"
+            },
+            "gpuMemoryUsedBytes": {
+              "available": true,
+              "value": 2173698048
+            },
+            "gpuMemoryFreeBytes": {
+              "available": true,
+              "value": 6241124352
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            },
+            "gpuUtilizationPercent": {
+              "available": true,
+              "value": 1
+            },
+            "processGpuMemoryBytes": {
+              "available": false,
+              "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+            },
+            "attributionScope": "MIXED"
+          },
+          "samples": [
+            {
+              "timestampIso": "2026-12-16T12:14:47.732Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 685826048
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16063148032
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 969781248
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.31
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2138046464
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6276775936
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 1
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:48.199Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 685891584
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16009916416
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1023012864
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.99
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2142240768
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6272581632
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 36
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:48.413Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 686567424
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16037691392
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 995237888
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.16
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2146435072
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6268387328
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 33
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:48.631Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687419392
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15992426496
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1040502784
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.89
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2147483648
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6267338752
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 33
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:48.952Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 687656960
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16015699968
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1017229312
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.03
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2167406592
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6247415808
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 24
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:49.412Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 688119808
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15979839488
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1053089792
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.82
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2167406592
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6247415808
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 24
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:49.769Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 546258944
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15936880640
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1096048640
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.57
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2168455168
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6246367232
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 6
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:49.989Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 546594816
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15927549952
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1105379328
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.51
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2168455168
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6246367232
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 28
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:50.474Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 480575488
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15957577728
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1075351552
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.69
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2166358016
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6248464384
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 17
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:50.893Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 480780288
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15943680000
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1089249280
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.61
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2173698048
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6241124352
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 17
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:51.156Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 480903168
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16055021568
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 977907712
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 94.26
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2175795200
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6239027200
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 23
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:51.358Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 481148928
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16008724480
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1024204800
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.99
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2175795200
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6239027200
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 23
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:51.692Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 481636352
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 16008540160
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1024389120
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.99
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2176843776
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6237978624
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 36
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:52.161Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 481841152
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15934599168
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1098330112
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.55
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2176843776
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6237978624
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 7
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:52.403Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 481636352
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15975288832
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1057640448
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.79
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2173698048
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6241124352
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 1
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            },
+            {
+              "timestampIso": "2026-12-16T12:14:52.608Z",
+              "processRssBytes": {
+                "available": true,
+                "value": 481845248
+              },
+              "systemMemoryTotalBytes": {
+                "available": true,
+                "value": 17032929280
+              },
+              "systemMemoryUsedBytes": {
+                "available": true,
+                "value": 15992684544
+              },
+              "systemMemoryAvailableBytes": {
+                "available": true,
+                "value": 1040244736
+              },
+              "systemMemoryUtilizationPercent": {
+                "available": true,
+                "value": 93.89
+              },
+              "gpuModel": {
+                "available": true,
+                "value": "NVIDIA GeForce RTX 3060 Ti"
+              },
+              "gpuMemoryUsedBytes": {
+                "available": true,
+                "value": 2173698048
+              },
+              "gpuMemoryFreeBytes": {
+                "available": true,
+                "value": 6241124352
+              },
+              "gpuMemoryTotalBytes": {
+                "available": true,
+                "value": 8589934592
+              },
+              "gpuUtilizationPercent": {
+                "available": true,
+                "value": 1
+              },
+              "processGpuMemoryBytes": {
+                "available": false,
+                "reason": "DEVICE_WIDE_NVIDIA_SMI_ONLY"
+              },
+              "attributionScope": "MIXED"
+            }
+          ],
+          "peaks": {
+            "peakProcessRssBytes": {
+              "available": true,
+              "value": 688119808
+            },
+            "peakSystemMemoryUsedBytes": {
+              "available": true,
+              "value": 16063148032
+            },
+            "minSystemMemoryAvailableBytes": {
+              "available": true,
+              "value": 969781248
+            },
+            "peakSystemMemoryUtilizationPercent": {
+              "available": true,
+              "value": 94.31
+            },
+            "peakGpuMemoryUsedBytes": {
+              "available": true,
+              "value": 2176843776
+            },
+            "minGpuMemoryFreeBytes": {
+              "available": true,
+              "value": 6237978624
+            },
+            "peakGpuUtilizationPercent": {
+              "available": true,
+              "value": 36
+            },
+            "gpuMemoryTotalBytes": {
+              "available": true,
+              "value": 8589934592
+            }
+          },
+          "deltas": {
+            "processRssDeltaBytes": {
+              "available": true,
+              "value": -203980800
+            },
+            "systemMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": -70463488
+            },
+            "gpuMemoryUsedDeltaBytes": {
+              "available": true,
+              "value": 35651584
+            }
+          },
+          "limitations": [
+            "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+            "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+            "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+          ]
+        },
+        "failures": [],
+        "limitations": [
+          "GPU memory and utilization are device-wide (nvidia-smi --query-gpu); process-level GPU attribution is unavailable.",
+          "System RAM and GPU VRAM may be shared with Ollama, OS services, and other local processes.",
+          "Windows host os.loadavg() returns [0, 0, 0]; cgroup container limits are unavailable."
+        ]
+      },
+      "steadyStateStats": {
+        "measurementName": "component_embedding.duration_ms",
+        "unit": "ms",
+        "count": 10,
+        "successCount": 10,
+        "failureCount": 0,
+        "failureRate": 0,
+        "min": 320.34,
+        "max": 630.96,
+        "mean": 450.18,
+        "p50": 435.77,
+        "p95": null,
+        "p99": null,
+        "stdDev": 88.61,
+        "reliability": {
+          "p50Reliable": true,
+          "p95Reliable": false,
+          "p99Reliable": false,
+          "minSampleSizeForP95": 20,
+          "minSampleSizeForP99": 100,
+          "reliabilityNote": "p95 unavailable: sample size 10 < 20; p99 unavailable: sample size 10 < 100"
+        }
+      },
+      "coldStartWarmUpDurationsMs": [267.792],
+      "effectivePerItemLatencyMs": 28.136,
+      "itemsPerSecond": 35.5316
+    }
+  }
+}

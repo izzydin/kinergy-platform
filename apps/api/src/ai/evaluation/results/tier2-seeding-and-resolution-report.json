@@ -1,0 +1,427 @@
+{
+  "generatedAt": "2026-12-15T21:12:41.703Z",
+  "tenantId": "tenant-kinergy-main",
+  "seedingSummary": {
+    "totalCorpusDocuments": 11,
+    "newlySeededOnFirstRun": 11,
+    "alreadyPresentOnSecondRun": 11,
+    "newlySeededOnSecondRun": 0,
+    "totalPersistedChunks": 26
+  },
+  "evalCorpusMappings": [
+    {
+      "documentKey": "eval-01-es-pdf",
+      "title": "reglamento_clinico_es.pdf",
+      "documentId": "b353da09-d17b-5f15-8cde-c082716a7a48",
+      "revisionId": "3daa234b-6237-5a62-9c58-c28aac5300d6",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 1
+    },
+    {
+      "documentKey": "eval-02-en-pdf",
+      "title": "operating_standard_en.pdf",
+      "documentId": "6ed1bdf3-ce06-5805-80ee-f8199e5acf62",
+      "revisionId": "c567698f-e8a6-5a7d-a651-cae450da1d70",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 1
+    },
+    {
+      "documentKey": "eval-03-multipage-pdf",
+      "title": "protocolo_alta_rehabilitacion.pdf",
+      "documentId": "425af4e0-4115-5fd1-83f8-40f521f9ab09",
+      "revisionId": "08ffac10-e649-57d4-be9a-ba3619c822fa",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 1
+    },
+    {
+      "documentKey": "eval-04-docx-headings",
+      "title": "manual_politicas_socios.docx",
+      "documentId": "f1cc6b6b-e692-5fa9-8b18-b992e3377b41",
+      "revisionId": "540a9657-2b97-5a39-a65b-4b1e4fb7451c",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 2
+    },
+    {
+      "documentKey": "eval-05-docx-tables",
+      "title": "aranceles_y_dosificacion.docx",
+      "documentId": "bede7354-b34e-5a48-851a-db8ac7af2742",
+      "revisionId": "8c5ed26f-054c-5e70-b3fb-109e7c400dcf",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 2
+    },
+    {
+      "documentKey": "eval-06-md-nested",
+      "title": "guia_ejercicios_rodilla.md",
+      "documentId": "6b6e2a54-dec9-5338-927f-acc542ebc565",
+      "revisionId": "fe821200-090b-5414-96fe-f809191589ca",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 3
+    },
+    {
+      "documentKey": "eval-07-md-code",
+      "title": "telemetria_sensores_fuerza.md",
+      "documentId": "787195d0-007d-58be-8e06-1c75546ef816",
+      "revisionId": "7dcb6bdf-018c-520f-803d-de96cefee489",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 2
+    },
+    {
+      "documentKey": "eval-08-txt-accents",
+      "title": "condiciones_financieras_kinergy.txt",
+      "documentId": "d0e3aa00-ac69-528d-b40a-1fb3ed751f10",
+      "revisionId": "76785fc2-620b-5e8a-922b-c532a82173eb",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 1
+    },
+    {
+      "documentKey": "eval-09-mixed-lang",
+      "title": "protocolo_hsr_patelar.md",
+      "documentId": "e92f9ec9-7fa7-5032-a7c1-396029c982cd",
+      "revisionId": "daf09d6b-3518-5fba-b451-89f21f67da01",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 2
+    },
+    {
+      "documentKey": "eval-10-long-doc",
+      "title": "estatuto_general_kinergy.md",
+      "documentId": "ff5a3858-c9c2-5ded-b16e-8802cf1c584f",
+      "revisionId": "7b0fbb28-25ca-55bf-b7e3-4d31d6fd100b",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 7
+    },
+    {
+      "documentKey": "eval-11-long-para",
+      "title": "biomecanica_parrafo_extenso.txt",
+      "documentId": "f006c1bf-aceb-5868-ac29-6b4a5e9a79bd",
+      "revisionId": "1bd361a7-183a-526d-9dad-45fa5c6de22d",
+      "revisionNumber": 1,
+      "lifecycleStatus": "ACTIVE",
+      "approvalStatus": "APPROVED_FOR_RAG",
+      "chunksCount": 4
+    }
+  ],
+  "resolved38Cases": [
+    {
+      "caseId": "KYN-EVAL-POL-013",
+      "documentKeys": ["eval-04-docx-headings"],
+      "resolvedChunkIds": ["6176b62e-de14-56cd-9bb8-2ffa3dc60603"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-POL-014",
+      "documentKeys": ["eval-04-docx-headings"],
+      "resolvedChunkIds": ["6176b62e-de14-56cd-9bb8-2ffa3dc60603"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-POL-015",
+      "documentKeys": ["eval-02-en-pdf"],
+      "resolvedChunkIds": ["df42a484-b89d-5603-8499-0167c57c73eb"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-POL-016",
+      "documentKeys": ["eval-01-es-pdf"],
+      "resolvedChunkIds": ["46052896-ac22-567f-8b31-8ed849548101"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-POL-017",
+      "documentKeys": ["eval-10-long-doc"],
+      "resolvedChunkIds": ["97cc80dc-1825-590e-a523-0c4ef0d4f6e8"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-POL-018",
+      "documentKeys": ["eval-10-long-doc"],
+      "resolvedChunkIds": [
+        "2193609e-38ee-573f-a17a-b9baf48a7776",
+        "a188cd2f-f366-5811-832f-2aa2dcca7ef0"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-POL-019",
+      "documentKeys": ["eval-08-txt-accents", "eval-04-docx-headings"],
+      "resolvedChunkIds": [
+        "c30c7729-cce0-5237-b01c-ca25497da2dd",
+        "6176b62e-de14-56cd-9bb8-2ffa3dc60603"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-POL-020",
+      "documentKeys": ["eval-10-long-doc", "eval-02-en-pdf"],
+      "resolvedChunkIds": [
+        "a188cd2f-f366-5811-832f-2aa2dcca7ef0",
+        "df42a484-b89d-5603-8499-0167c57c73eb"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-GYM-009",
+      "documentKeys": ["eval-10-long-doc"],
+      "resolvedChunkIds": [
+        "97cc80dc-1825-590e-a523-0c4ef0d4f6e8",
+        "a188cd2f-f366-5811-832f-2aa2dcca7ef0"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-GYM-010",
+      "documentKeys": ["eval-02-en-pdf"],
+      "resolvedChunkIds": ["df42a484-b89d-5603-8499-0167c57c73eb"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-GYM-011",
+      "documentKeys": ["eval-04-docx-headings"],
+      "resolvedChunkIds": ["6176b62e-de14-56cd-9bb8-2ffa3dc60603"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-GYM-012",
+      "documentKeys": ["eval-01-es-pdf"],
+      "resolvedChunkIds": ["46052896-ac22-567f-8b31-8ed849548101"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-GYM-013",
+      "documentKeys": ["eval-10-long-doc", "eval-04-docx-headings"],
+      "resolvedChunkIds": [
+        "a188cd2f-f366-5811-832f-2aa2dcca7ef0",
+        "97cc80dc-1825-590e-a523-0c4ef0d4f6e8",
+        "6176b62e-de14-56cd-9bb8-2ffa3dc60603"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-GYM-014",
+      "documentKeys": ["KYN-DOC-DEMO-03", "eval-01-es-pdf"],
+      "resolvedChunkIds": [
+        "095180e8-664e-563b-9aeb-69de6a4cd689",
+        "ee79ab54-13ff-5b18-bb26-e1a18915a783",
+        "46052896-ac22-567f-8b31-8ed849548101"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-GYM-015",
+      "documentKeys": ["eval-10-long-doc"],
+      "resolvedChunkIds": [
+        "a188cd2f-f366-5811-832f-2aa2dcca7ef0",
+        "97cc80dc-1825-590e-a523-0c4ef0d4f6e8"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-KIN-009",
+      "documentKeys": ["eval-03-multipage-pdf"],
+      "resolvedChunkIds": ["0634d4ba-1695-5d47-a10a-6b27525acccf"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-KIN-010",
+      "documentKeys": ["eval-06-md-nested"],
+      "resolvedChunkIds": ["68e07777-ec0d-57fe-aff0-b95ff022b064"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-KIN-011",
+      "documentKeys": ["eval-09-mixed-lang"],
+      "resolvedChunkIds": [
+        "6b06b775-20c2-553b-861c-af5ee2dcc153",
+        "b70e76ef-4074-5e91-a0b6-3f1ef0b40985"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-KIN-012",
+      "documentKeys": ["eval-11-long-para"],
+      "resolvedChunkIds": [
+        "29d938f8-28d2-5f1f-b0a5-239799667532",
+        "d3004161-afca-5194-918a-2a41ae9e1460"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-KIN-013",
+      "documentKeys": ["eval-03-multipage-pdf", "eval-06-md-nested"],
+      "resolvedChunkIds": [
+        "0634d4ba-1695-5d47-a10a-6b27525acccf",
+        "ca5144f6-5d5f-5e15-ac2e-83fc92c18c64"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-KIN-014",
+      "documentKeys": ["eval-05-docx-tables"],
+      "resolvedChunkIds": ["bc6145b8-0d8b-58af-8bba-5fd024691da0"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-KIN-015",
+      "documentKeys": ["eval-01-es-pdf", "KYN-DOC-DEMO-03"],
+      "resolvedChunkIds": [
+        "46052896-ac22-567f-8b31-8ed849548101",
+        "1e4ca902-f327-5d5f-8763-4a3c8d181c12",
+        "095180e8-664e-563b-9aeb-69de6a4cd689"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SCH-011",
+      "documentKeys": ["eval-10-long-doc"],
+      "resolvedChunkIds": [
+        "cc8589ed-a9ad-5fb6-a7d8-a9cedba995d7",
+        "a188cd2f-f366-5811-832f-2aa2dcca7ef0"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SCH-012",
+      "documentKeys": ["eval-01-es-pdf"],
+      "resolvedChunkIds": ["46052896-ac22-567f-8b31-8ed849548101"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SCH-013",
+      "documentKeys": ["eval-10-long-doc"],
+      "resolvedChunkIds": [
+        "a188cd2f-f366-5811-832f-2aa2dcca7ef0",
+        "97cc80dc-1825-590e-a523-0c4ef0d4f6e8"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SCH-014",
+      "documentKeys": ["eval-01-es-pdf"],
+      "resolvedChunkIds": ["46052896-ac22-567f-8b31-8ed849548101"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SCH-015",
+      "documentKeys": ["eval-05-docx-tables"],
+      "resolvedChunkIds": ["bc6145b8-0d8b-58af-8bba-5fd024691da0"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SAL-005",
+      "documentKeys": ["eval-05-docx-tables"],
+      "resolvedChunkIds": ["bc6145b8-0d8b-58af-8bba-5fd024691da0"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SAL-006",
+      "documentKeys": ["eval-08-txt-accents"],
+      "resolvedChunkIds": ["c30c7729-cce0-5237-b01c-ca25497da2dd"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SAL-007",
+      "documentKeys": ["eval-08-txt-accents"],
+      "resolvedChunkIds": ["c30c7729-cce0-5237-b01c-ca25497da2dd"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SAL-008",
+      "documentKeys": ["eval-05-docx-tables", "eval-08-txt-accents"],
+      "resolvedChunkIds": [
+        "bc6145b8-0d8b-58af-8bba-5fd024691da0",
+        "c30c7729-cce0-5237-b01c-ca25497da2dd"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SAL-009",
+      "documentKeys": ["eval-05-docx-tables"],
+      "resolvedChunkIds": ["555a3e1e-b39f-52e0-bcfd-361f3bad8ed8"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-SAL-010",
+      "documentKeys": ["eval-08-txt-accents", "KYN-DOC-DEMO-02"],
+      "resolvedChunkIds": [
+        "c30c7729-cce0-5237-b01c-ca25497da2dd",
+        "a04fe5b8-ebae-5823-b389-cd61c3a777b0",
+        "267e160e-6bd5-51e3-81e8-76587787fdea"
+      ],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-TEC-003",
+      "documentKeys": ["eval-07-md-code"],
+      "resolvedChunkIds": ["6e9c96fd-b4f3-5e18-a689-2597f13f003a"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-TEC-004",
+      "documentKeys": ["eval-07-md-code"],
+      "resolvedChunkIds": ["6e9c96fd-b4f3-5e18-a689-2597f13f003a"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-TEC-005",
+      "documentKeys": ["eval-07-md-code"],
+      "resolvedChunkIds": ["6e9c96fd-b4f3-5e18-a689-2597f13f003a"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-TEC-006",
+      "documentKeys": ["eval-07-md-code"],
+      "resolvedChunkIds": ["6e9c96fd-b4f3-5e18-a689-2597f13f003a"],
+      "status": "RESOLVED"
+    },
+    {
+      "caseId": "KYN-EVAL-TEC-007",
+      "documentKeys": ["eval-02-en-pdf", "KYN-DOC-DEMO-06"],
+      "resolvedChunkIds": [
+        "df42a484-b89d-5603-8499-0167c57c73eb",
+        "0bfa7a66-32c7-581d-abc8-effb6b536d5d",
+        "393daa42-a14d-55c4-bb3d-1c4310876abd"
+      ],
+      "status": "RESOLVED"
+    }
+  ],
+  "revisionDispositions": [
+    {
+      "caseId": "KYN-EVAL-UNA-009",
+      "documentKey": "eval-10-long-doc",
+      "disposition": "RESOLVED",
+      "documentId": "ff5a3858-c9c2-5ded-b16e-8802cf1c584f",
+      "revisionId": "7b0fbb28-25ca-55bf-b7e3-4d31d6fd100b",
+      "revisionNumber": 1,
+      "reason": "Resolved from active DocumentVersion v1 of persisted KnowledgeDocument 'ff5a3858-c9c2-5ded-b16e-8802cf1c584f'."
+    },
+    {
+      "caseId": "KYN-EVAL-UNA-010",
+      "documentKey": "eval-04-docx-headings",
+      "disposition": "RESOLVED",
+      "documentId": "f1cc6b6b-e692-5fa9-8b18-b992e3377b41",
+      "revisionId": "540a9657-2b97-5a39-a65b-4b1e4fb7451c",
+      "revisionNumber": 1,
+      "reason": "Resolved from active DocumentVersion v1 of persisted KnowledgeDocument 'f1cc6b6b-e692-5fa9-8b18-b992e3377b41'."
+    }
+  ],
+  "manifestBundleHash": "3ca2a316430b1d08d40a34096c0188d034f5c5e46e968c5cbe3d000ab3b14879"
+}

@@ -10,3 +10,4 @@ export * from './services/suspicious-content-detector.service';
 export * from './services/tool-execution-policy.guard';
 export * from './services/structured-output-validator.service';
 export * from './services/document-reference-extractor';
+export * from './services/evidence-alias-registry';
