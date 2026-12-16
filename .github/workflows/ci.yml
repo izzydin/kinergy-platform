@@ -20,6 +20,9 @@ jobs:
     services:
       postgres:
         image: pgvector/pgvector:pg16
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: kinergy_user
           POSTGRES_PASSWORD: kinergy_secure_pass
@@ -34,6 +37,9 @@ jobs:
 
       staging-postgres:
         image: pgvector/pgvector:pg16
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: kinergy_staging_admin
           POSTGRES_PASSWORD: kinergy_staging_admin_password
