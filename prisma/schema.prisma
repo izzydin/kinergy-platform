@@ -1579,3 +1579,41 @@ model AiAlertNotificationAttempt {
   @@map("ai_alert_notification_attempts")
 }
 
+// ==========================================
+// AI LANGGRAPH CHECKPOINT PERSISTENCE (AI-13.1.A)
+// ==========================================
+
+model AiLanggraphCheckpoint {
+  tenantId           String   @map("tenant_id") @db.VarChar(128)
+  threadId           String   @map("thread_id") @db.VarChar(128)
+  checkpointNs       String   @default("") @map("checkpoint_ns") @db.VarChar(255)
+  checkpointId       String   @map("checkpoint_id") @db.VarChar(128)
+  parentCheckpointId String?  @map("parent_checkpoint_id") @db.VarChar(128)
+  type               String   @map("type") @db.VarChar(64)
+  checkpoint         Bytes    @map("checkpoint")
+  metadata           Bytes    @map("metadata")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([tenantId, threadId, checkpointNs, checkpointId])
+  @@index([tenantId, threadId, checkpointNs, checkpointId(sort: Desc)], name: "idx_lg_cp_lookup")
+  @@map("ai_langgraph_checkpoints")
+}
+
+model AiLanggraphCheckpointWrite {
+  tenantId     String   @map("tenant_id") @db.VarChar(128)
+  threadId     String   @map("thread_id") @db.VarChar(128)
+  checkpointNs String   @default("") @map("checkpoint_ns") @db.VarChar(255)
+  checkpointId String   @map("checkpoint_id") @db.VarChar(128)
+  taskId       String   @map("task_id") @db.VarChar(128)
+  idx          Int      @map("idx")
+  channel      String   @map("channel") @db.VarChar(128)
+  type         String   @map("type") @db.VarChar(64)
+  value        Bytes    @map("value")
+  taskPath     String   @default("") @map("task_path") @db.VarChar(512)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([tenantId, threadId, checkpointNs, checkpointId, taskId, idx])
+  @@index([tenantId, threadId, checkpointNs, checkpointId, taskPath, taskId, idx], name: "idx_lg_cp_writes_sort")
+  @@map("ai_langgraph_checkpoint_writes")
+}
+

@@ -1,5 +1,6 @@
 export * from './embedding-provider.port';
 export * from './llm-provider.port';
+export * from './chat-tool-llm-provider.port';
 export * from './knowledge-document-repository.port';
 export * from './document-deletion-job-repository.port';
 export * from './knowledge-chunk-repository.port';

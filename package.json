@@ -45,6 +45,8 @@
     "@aws-sdk/client-s3": "^3.1161.0",
     "@aws-sdk/s3-request-presigner": "^3.1161.0",
     "@hookform/resolvers": "^3.9.1",
+    "@langchain/langgraph": "^1.8.1",
+    "@langchain/langgraph-checkpoint": "^1.2.3",
     "@nestjs/common": "^10.4.15",
     "@nestjs/config": "^3.3.0",
     "@nestjs/core": "^10.4.15",

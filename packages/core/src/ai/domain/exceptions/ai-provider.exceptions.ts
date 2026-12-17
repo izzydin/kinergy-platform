@@ -77,3 +77,20 @@ export class InvalidEmbeddingRequestException extends AiDomainException {
     super(message, 'INVALID_REQUEST');
   }
 }
+
+export class UnsupportedToolCallingException extends AiDomainException {
+  constructor(modelIdentifier: string, details?: string) {
+    super(
+      details
+        ? `Model '${modelIdentifier}' does not support tool calling: ${details}`
+        : `Model '${modelIdentifier}' does not support tool calling.`,
+      'UNSUPPORTED_TOOL_CALLING',
+    );
+  }
+}
+
+export class MalformedToolCallException extends AiDomainException {
+  constructor(message = 'Model returned a malformed tool call payload.') {
+    super(message, 'MALFORMED_TOOL_CALL');
+  }
+}

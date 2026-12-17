@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggingModule } from '../platform/logging/logging.module';
+import { AgentRuntimeModule } from './agent';
 import {
   AI_METRICS_SERVICE,
   AI_TRACING_SERVICE,
@@ -122,6 +123,8 @@ import {
   CONVERSATION_HISTORY_MANAGER_PORT,
   RAG_TURN_PIPELINE_PORT,
   IRAGTurnPipelinePort,
+  CHAT_TOOL_LLM_PROVIDER_PORT,
+  IChatToolLLMProviderPort,
   AI_CONVERSATION_REPOSITORY_PORT,
   IAiConversationRepositoryPort,
   AI_CONVERSATION_TURN_REPOSITORY_PORT,
@@ -178,6 +181,7 @@ import { IngestionRecoveryWorker } from './services/ingestion-recovery.worker';
 import { AiTurnDispatcherService, AiTurnGenerationWorker } from './services/generation';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from './config/ai.config';
 import { OllamaLLMAdapter } from './adapters/llm/ollama-llm.adapter';
+import { OllamaChatToolLLMAdapter } from './adapters/llm/ollama-chat-tool-llm.adapter';
 import { OllamaEmbeddingAdapter } from './adapters/embedding/ollama-embedding.adapter';
 import { OllamaProviderHealthAdapter } from './adapters/health/ollama-provider-health.adapter';
 import { OllamaModelInventoryAdapter } from './adapters/health/ollama-model-inventory.adapter';
@@ -188,6 +192,7 @@ import { OllamaProcessMonitorAdapter } from './adapters/health/ollama-process-mo
 import { DockerHealthAdapter } from './adapters/health/docker-health.adapter';
 import { PostgresInfrastructureHealthAdapter } from './adapters/health/postgres-infrastructure-health.adapter';
 import { MockLLMAdapter } from './adapters/mocks/mock-llm.adapter';
+import { MockChatToolLLMAdapter } from './adapters/mocks/mock-chat-tool-llm.adapter';
 import { MockEmbeddingAdapter } from './adapters/mocks/mock-embedding.adapter';
 import { AiHealthService } from './services/ai-health.service';
 import { AiHealthController } from './controllers/ai-health.controller';
@@ -573,6 +578,46 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
               DEFAULT_AI_CONFIG.generationRetryMaxDelayMs,
             ),
           ),
+          // LangGraph Agent Runtime Configuration (AI-13.1)
+          langgraphEnabled: (() => {
+            const rawLg = configService.get<string | boolean>(
+              'AI_LANGGRAPH_ENABLED',
+              DEFAULT_AI_CONFIG.langgraphEnabled,
+            );
+            return rawLg === 'false' || rawLg === false ? false : Boolean(rawLg);
+          })(),
+          langgraphRecursionLimit: Number(
+            configService.get<number>(
+              'AI_LANGGRAPH_RECURSION_LIMIT',
+              DEFAULT_AI_CONFIG.langgraphRecursionLimit,
+            ),
+          ),
+          langgraphExecutionTimeoutMs: Number(
+            configService.get<number>(
+              'AI_LANGGRAPH_EXECUTION_TIMEOUT_MS',
+              DEFAULT_AI_CONFIG.langgraphExecutionTimeoutMs,
+            ),
+          ),
+          langgraphCheckpointerProvider: (() => {
+            const nodeEnv = configService.get<string>('NODE_ENV', 'development');
+            const rawProvider = configService.get<string>('LANGGRAPH_CHECKPOINTER_PROVIDER');
+            if (rawProvider !== undefined && rawProvider !== '') {
+              if (rawProvider !== 'memory' && rawProvider !== 'postgres') {
+                throw new Error(
+                  `Invalid LANGGRAPH_CHECKPOINTER_PROVIDER '${rawProvider}'. Expected 'memory' or 'postgres'.`,
+                );
+              }
+              if (nodeEnv === 'production' && rawProvider === 'memory') {
+                throw new Error(
+                  "LANGGRAPH_CHECKPOINTER_PROVIDER cannot be 'memory' in production; use 'postgres'.",
+                );
+              }
+              return rawProvider;
+            }
+            return nodeEnv === 'production'
+              ? 'postgres'
+              : DEFAULT_AI_CONFIG.langgraphCheckpointerProvider;
+          })(),
           // Aliases
           llmModel,
           timeoutMs: requestTimeoutMs,
@@ -609,6 +654,17 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         AI_TRACING_SERVICE,
         INFERENCE_HEALTH_TRACKER,
       ],
+    };
+
+    const chatToolLlmProvider = {
+      provide: CHAT_TOOL_LLM_PROVIDER_PORT,
+      useFactory: (aiConfig: AiConfiguration): IChatToolLLMProviderPort => {
+        if (!aiConfig.enabled || options.useMocks || aiConfig.llmProvider === 'mock') {
+          return new MockChatToolLLMAdapter();
+        }
+        return new OllamaChatToolLLMAdapter(aiConfig);
+      },
+      inject: [AI_CONFIG_TOKEN],
     };
 
     const embeddingProvider = {
@@ -1025,6 +1081,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         IdentityModule,
         LoggingModule,
         AiConversationModule,
+        AgentRuntimeModule,
       ],
       controllers: [
         AiHealthController,
@@ -1038,6 +1095,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
       providers: [
         configProvider,
         llmProvider,
+        chatToolLlmProvider,
         embeddingProvider,
         {
           provide: PROVIDER_HEALTH_CHECKER_PORT,
@@ -1243,6 +1301,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
       exports: [
         AI_CONFIG_TOKEN,
         AI_LLM_PROVIDER_TOKEN,
+        CHAT_TOOL_LLM_PROVIDER_PORT,
         AI_EMBEDDING_PROVIDER_TOKEN,
         PROVIDER_HEALTH_CHECKER_PORT,
         MODEL_INVENTORY_PORT,
@@ -1379,6 +1438,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         DELETION_RECONCILIATION_SERVICE,
         DeletionReconciliationService,
         AiConversationModule,
+        AgentRuntimeModule,
       ],
     };
   }

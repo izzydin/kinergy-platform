@@ -61,6 +61,11 @@ export interface AiConfiguration {
   generationMaxRetries: number;
   generationRetryBaseDelayMs: number;
   generationRetryMaxDelayMs: number;
+  // LangGraph Agent Runtime Configuration (AI-13.1)
+  langgraphEnabled: boolean;
+  langgraphRecursionLimit: number;
+  langgraphExecutionTimeoutMs: number;
+  langgraphCheckpointerProvider: 'memory' | 'postgres';
   // Aliases for backwards compatibility
   llmModel: string;
   timeoutMs: number;
@@ -135,6 +140,11 @@ export const DEFAULT_AI_CONFIG: AiConfiguration = {
   generationMaxRetries: 1,
   generationRetryBaseDelayMs: 200,
   generationRetryMaxDelayMs: 1000,
+  // LangGraph Agent Runtime Defaults (Disabled by default)
+  langgraphEnabled: false,
+  langgraphRecursionLimit: 10,
+  langgraphExecutionTimeoutMs: 25000,
+  langgraphCheckpointerProvider: 'memory',
   // Aliases
   llmModel: 'qwen3:4b',
   timeoutMs: 30000,

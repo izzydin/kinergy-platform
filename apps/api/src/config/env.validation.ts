@@ -105,6 +105,7 @@ export const envSchema = z
       .default(false),
     AI_LLM_PROVIDER: z.enum(['mock', 'ollama']).default('mock'),
     AI_EMBEDDING_PROVIDER: z.enum(['mock', 'ollama']).default('mock'),
+    LANGGRAPH_CHECKPOINTER_PROVIDER: z.enum(['memory', 'postgres']).optional(),
     AI_OLLAMA_BASE_URL: z.string().default('http://127.0.0.1:11434'),
     AI_OLLAMA_REQUEST_TIMEOUT_MS: z.coerce.number().positive().default(30000),
     AI_OLLAMA_HEALTH_TIMEOUT_MS: z.coerce.number().positive().default(3000),
@@ -291,6 +292,14 @@ export const envSchema = z
           message:
             'AI_EMBEDDING_DIMENSIONS must be strictly 1024 when BGE-M3 is configured (AI-01 requirement).',
           path: ['AI_EMBEDDING_DIMENSIONS'],
+        });
+      }
+      if (data.NODE_ENV === 'production' && data.LANGGRAPH_CHECKPOINTER_PROVIDER === 'memory') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'LANGGRAPH_CHECKPOINTER_PROVIDER cannot be "memory" in production; use "postgres".',
+          path: ['LANGGRAPH_CHECKPOINTER_PROVIDER'],
         });
       }
     }
