@@ -52,6 +52,8 @@ export class SlotFinderEngine {
           clientId: query.clientId ?? '',
           requestedRange: candidateRange,
           appointmentType: query.appointmentType,
+          excludeAppointmentId: query.excludeAppointmentId,
+          ignoreAppointmentId: query.excludeAppointmentId,
         });
 
         if (conflicts.length === 0) {
@@ -112,6 +114,7 @@ export class SlotFinderEngine {
           endDate: query.endDate,
           appointmentType: query.appointmentType,
           stepIntervalMinutes: query.stepIntervalMinutes,
+          excludeAppointmentId: query.excludeAppointmentId,
         });
 
         const slots = await this.findAvailableSlots(singleQuery);

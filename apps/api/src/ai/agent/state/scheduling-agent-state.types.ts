@@ -1,5 +1,23 @@
 import { AppointmentTypeEnum } from '@kinergy-platform/core';
 import { z } from 'zod';
+import type { AvailabilityCheckResult } from '../contracts/scheduling-availability.contract';
+import {
+  type DiscoveredAppointmentSummary,
+  discoveredAppointmentSummarySchema,
+} from '../contracts/scheduling-appointment-discovery.contract';
+import {
+  type PendingBookingOperation,
+  pendingBookingOperationSchema,
+} from '../contracts/scheduling-booking-operation.contract';
+import {
+  type PendingCancelOperation,
+  type PendingRescheduleOperation,
+  pendingCancelOperationSchema,
+  pendingRescheduleOperationSchema,
+} from '../contracts/scheduling-modification-operation.contract';
+import { SCHEDULING_INTENTS, type SchedulingIntent } from '../contracts/scheduling-intent.taxonomy';
+import type { SchedulingExtractionResult } from '../contracts/scheduling-extraction.contract';
+import { checkAppointmentAvailabilityToolOutputSchema } from '../contracts/scheduling-tool.contract';
 
 export const SCHEDULING_AGENT_STATE_VERSION = 1 as const;
 export const SCHEDULING_AGENT_WORKFLOW_ID = 'kinergy.kinesiology.scheduling' as const;
@@ -17,16 +35,7 @@ export const SCHEDULING_WORKFLOW_PHASES = [
 
 export type SchedulingWorkflowPhase = (typeof SCHEDULING_WORKFLOW_PHASES)[number];
 
-export const SCHEDULING_INTENTS = [
-  'CHECK_AVAILABILITY',
-  'LIST_APPOINTMENTS',
-  'BOOK_APPOINTMENT',
-  'RESCHEDULE_APPOINTMENT',
-  'CANCEL_APPOINTMENT',
-  'UNKNOWN',
-] as const;
-
-export type SchedulingIntent = (typeof SCHEDULING_INTENTS)[number];
+export { SCHEDULING_INTENTS, type SchedulingIntent };
 
 /**
  * Reference to Kynergy's canonical AiConversation persistence.
@@ -92,6 +101,13 @@ export interface ValidatedSchedulingWorkingState {
   readonly requestedSlot: ValidatedRequestedSlot | null;
   readonly clarification: SchedulingClarificationPrompt | null;
   readonly pendingOperation: SchedulingPendingOperation | null;
+  readonly availabilityResult?: AvailabilityCheckResult | null;
+  readonly availabilityQuerySignature?: string | null;
+  readonly responseMessage?: string | null;
+  readonly bookingOperation?: PendingBookingOperation | null;
+  readonly discoveredAppointments?: readonly DiscoveredAppointmentSummary[] | null;
+  readonly rescheduleOperation?: PendingRescheduleOperation | null;
+  readonly cancelOperation?: PendingCancelOperation | null;
 }
 
 export interface SchedulingExecutionMetadata {
@@ -99,6 +115,7 @@ export interface SchedulingExecutionMetadata {
   readonly workflowId: string;
   readonly correlationId: string | null;
   readonly updatedAtIso: string | null;
+  readonly lastActorId?: string | null;
 }
 
 export interface SchedulingErrorState {
@@ -210,6 +227,17 @@ export const validatedSchedulingWorkingStateSchema = z
     requestedSlot: validatedRequestedSlotSchema.nullable(),
     clarification: schedulingClarificationPromptSchema.nullable(),
     pendingOperation: schedulingPendingOperationSchema.nullable(),
+    availabilityResult: checkAppointmentAvailabilityToolOutputSchema.nullable().optional(),
+    availabilityQuerySignature: z.string().nullable().optional(),
+    responseMessage: z.string().nullable().optional(),
+    bookingOperation: pendingBookingOperationSchema.nullable().optional(),
+    discoveredAppointments: z
+      .array(discoveredAppointmentSummarySchema)
+      .readonly()
+      .nullable()
+      .optional(),
+    rescheduleOperation: pendingRescheduleOperationSchema.nullable().optional(),
+    cancelOperation: pendingCancelOperationSchema.nullable().optional(),
   })
   .strict();
 
@@ -219,6 +247,7 @@ export const schedulingExecutionMetadataSchema = z
     workflowId: z.string().trim().min(1),
     correlationId: z.string().trim().min(1).nullable(),
     updatedAtIso: z.string().datetime().nullable(),
+    lastActorId: z.string().trim().min(1).nullable().optional(),
   })
   .strict();
 
@@ -270,6 +299,7 @@ export function createInitialSchedulingAgentState(params: {
   lastUserMessageId?: string | null;
   correlationId?: string | null;
   updatedAtIso?: string | null;
+  lastActorId?: string | null;
 }): SchedulingAgentState {
   const initial: SchedulingAgentState = {
     phase: 'INITIALIZING',
@@ -286,11 +316,29 @@ export function createInitialSchedulingAgentState(params: {
       workflowId: SCHEDULING_AGENT_WORKFLOW_ID,
       correlationId: params.correlationId ?? null,
       updatedAtIso: params.updatedAtIso ?? null,
+      ...(params.lastActorId !== undefined ? { lastActorId: params.lastActorId } : {}),
     },
     error: null,
   };
 
   return validateSchedulingAgentState(initial);
+}
+
+/**
+ * Projects an untrusted SchedulingExtractionResult into SchedulingAgentState.untrustedExtraction
+ * without promoting any extracted text to resolved/validated domain entities.
+ */
+export function toUntrustedSchedulingExtraction(
+  extraction: SchedulingExtractionResult,
+): UntrustedSchedulingExtraction {
+  return {
+    rawClientQuery: extraction.entities.beneficiary.rawMention,
+    rawProfessionalQuery: extraction.entities.assignedProfessional.rawMention,
+    rawDateText: extraction.entities.requestedDate.rawMention,
+    rawTimeText: extraction.entities.requestedTime.rawMention,
+    rawServiceTypeText: extraction.entities.serviceType.rawMention,
+    rawReasonText: extraction.entities.reason.rawMention,
+  };
 }
 
 /**

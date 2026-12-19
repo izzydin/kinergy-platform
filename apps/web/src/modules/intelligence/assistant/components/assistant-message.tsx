@@ -7,7 +7,9 @@ import { MessageCitations } from './message-citations';
 import { MessageMetadata } from './message-metadata';
 import { MessageActions } from './message-actions';
 import { MessageFeedback } from './message-feedback';
+import { SchedulingInteractionRenderer } from './scheduling-interaction-renderer';
 import type { ChatMessage } from '../types/assistant.types';
+import type { SchedulingTurnActionMetadata } from '../types/scheduling-interaction.types';
 
 export interface AssistantMessageProps {
   message: ChatMessage;
@@ -16,6 +18,11 @@ export interface AssistantMessageProps {
   onReconcile?: () => void;
   onRegenerate?: () => void;
   isRegenerating?: boolean;
+  isSchedulingActionPending?: boolean;
+  onSchedulingAction?: (params: {
+    readonly userPrompt: string;
+    readonly action?: SchedulingTurnActionMetadata;
+  }) => void;
   onPreviewDocument?: (
     documentId: string,
     pageNumber?: number | null,
@@ -44,12 +51,17 @@ export const AssistantMessage: React.FC<AssistantMessageProps> = React.memo(
     onReconcile,
     onRegenerate,
     isRegenerating,
+    isSchedulingActionPending,
+    onSchedulingAction,
     onPreviewDocument,
   }) => {
     const isPending =
       message.status === 'pending' ||
       message.status === 'submitting' ||
       message.status === 'retrieving';
+    const isInFlightStatus =
+      isPending || message.status === 'generating' || message.status === 'cancelling';
+    const canInvokeSchedulingAction = message.status === 'success';
     const hasText = Boolean(message.content && message.content.trim().length > 0);
     const isTerminalSuccess = message.status === 'success';
 
@@ -105,6 +117,18 @@ export const AssistantMessage: React.FC<AssistantMessageProps> = React.memo(
                 <MarkdownRenderer content={message.content} />
               </div>
             )}
+
+            {/* Structured Scheduling Interaction (AI-13.10.3 / AI-13.10.6) */}
+            {!isInFlightStatus &&
+              (message.schedulingInteraction || message.schedulingInteractionInvalid) && (
+                <SchedulingInteractionRenderer
+                  interaction={message.schedulingInteraction}
+                  isInvalid={message.schedulingInteractionInvalid}
+                  isSubmittingAction={isSchedulingActionPending}
+                  onAction={canInvokeSchedulingAction ? onSchedulingAction : undefined}
+                  onReconcile={onReconcile}
+                />
+              )}
 
             {/* Insufficient Knowledge Guidance Notice (ER.06 Condition C) */}
             {isAbstention && (

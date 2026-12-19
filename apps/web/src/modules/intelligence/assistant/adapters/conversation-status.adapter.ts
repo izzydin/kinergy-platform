@@ -5,6 +5,7 @@ import type {
   MessageResponse,
 } from '../types/conversation-contract.types';
 import type { ChatMessage, MessageRole, MessageStatus } from '../types/assistant.types';
+import { parseSchedulingUiInteractionSafe } from '../schemas/scheduling-interaction.schemas';
 
 /**
  * Pure adapter functions mapping backend AI-09.3 persistence statuses to the frontend generation FSM.
@@ -114,6 +115,9 @@ export function toDomainChatMessage(msg: MessageResponse): ChatMessage {
   const metaFinishReason =
     typeof rawMeta?.finishReason === 'string' ? rawMeta.finishReason : undefined;
   const metaIsGrounded = typeof rawMeta?.isGrounded === 'boolean' ? rawMeta.isGrounded : undefined;
+  const rawScheduling = rawMeta?.schedulingInteraction;
+  const parsedScheduling =
+    rawScheduling !== undefined ? parseSchedulingUiInteractionSafe(rawScheduling) : null;
 
   return {
     id: msg.id,
@@ -157,6 +161,8 @@ export function toDomainChatMessage(msg: MessageResponse): ChatMessage {
           }
         : undefined,
     error: legacyStatus === 'error' ? 'Error al generar la respuesta.' : undefined,
+    ...(parsedScheduling?.ok ? { schedulingInteraction: parsedScheduling.data } : {}),
+    ...(parsedScheduling && !parsedScheduling.ok ? { schedulingInteractionInvalid: true } : {}),
   };
 }
 

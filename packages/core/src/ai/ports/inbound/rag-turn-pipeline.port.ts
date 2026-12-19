@@ -30,6 +30,7 @@ export interface RAGTurnExecutionCommand {
   readonly turnId: string;
   readonly userMessageId: string;
   readonly userPrompt: string;
+  readonly userMessageMetadata?: Readonly<Record<string, unknown>> | null;
   readonly canonicalHistory: readonly ChatMessage[];
   readonly attemptId: string;
   readonly attemptNumber: number;

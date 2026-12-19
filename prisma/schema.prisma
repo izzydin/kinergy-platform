@@ -1617,3 +1617,27 @@ model AiLanggraphCheckpointWrite {
   @@map("ai_langgraph_checkpoint_writes")
 }
 
+model AiSchedulingBookingOperation {
+  operationId       String    @id @map("operation_id") @db.VarChar(128)
+  idempotencyKey    String    @unique @map("idempotency_key") @db.VarChar(128)
+  tenantId          String    @map("tenant_id") @db.VarChar(128)
+  facilityId        String?   @map("facility_id") @db.VarChar(128)
+  actorId           String    @map("actor_id") @db.VarChar(128)
+  conversationId    String    @map("conversation_id") @db.VarChar(128)
+  proposalHash      String    @map("proposal_hash") @db.VarChar(128)
+  status            String    @map("status") @db.VarChar(32)
+  appointmentId     String?   @map("appointment_id") @db.VarChar(128)
+  appointmentStatus String?   @map("appointment_status") @db.VarChar(32)
+  errorCode         String?   @map("error_code") @db.VarChar(64)
+  message           String?   @map("message") @db.Text
+  snapshotJson      Json      @map("snapshot_json")
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  confirmedAt       DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId, conversationId], name: "idx_ai_bk_op_tenant_conv")
+  @@index([tenantId, status], name: "idx_ai_bk_op_tenant_status")
+  @@map("ai_scheduling_booking_operations")
+}
+

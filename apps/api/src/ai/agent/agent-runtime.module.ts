@@ -7,8 +7,10 @@ import { AI_CONFIG_TOKEN } from '../ai.tokens';
 import type { AiConfiguration } from '../config/ai.config';
 import { PrismaService } from '../../platform/persistence/prisma/prisma.service';
 import { InMemoryLangGraphCheckpointerAdapter } from './adapters/in-memory-langgraph-checkpointer.adapter';
+import { InMemorySchedulingBookingOperationStoreAdapter } from './adapters/in-memory-scheduling-booking-operation-store.adapter';
 import { LangGraphRuntimeAdapter } from './adapters/langgraph-runtime.adapter';
 import { PrismaLangGraphCheckpointerAdapter } from './adapters/prisma-langgraph-checkpointer.adapter';
+import { PrismaSchedulingBookingOperationStoreAdapter } from './adapters/prisma-scheduling-booking-operation-store.adapter';
 import {
   ILangGraphCheckpointerProvider,
   LANGGRAPH_CHECKPOINTER_PROVIDER,
@@ -19,6 +21,41 @@ import { LANGGRAPH_RUNTIME_PORT } from './ports/langgraph-runtime.port';
 import { LangGraphExecutionService } from './services/langgraph-execution.service';
 import { LangGraphRegistryService } from './services/langgraph-registry.service';
 import { SchedulingConversationContinuityService } from './services/scheduling-conversation-continuity.service';
+import { SchedulingTurnRouterService } from './services/scheduling-turn-router.service';
+import { SchedulingRoutingClassifierService } from './services/scheduling-routing-classifier.service';
+import { SchedulingIntentExtractorService } from './services/scheduling-intent-extractor.service';
+import { ClientModuleLookupAdapter } from './adapters/client-module-lookup.adapter';
+import { IdentityProfessionalLookupAdapter } from './adapters/identity-professional-lookup.adapter';
+import {
+  SCHEDULING_CLIENT_LOOKUP_PORT,
+  SCHEDULING_PROFESSIONAL_LOOKUP_PORT,
+} from './ports/scheduling-identity-lookup.port';
+import { SCHEDULING_APPOINTMENT_DISCOVERY_PORT } from './ports/scheduling-appointment-discovery.port';
+import { SCHEDULING_AVAILABILITY_PORT } from './ports/scheduling-availability.port';
+import { SCHEDULING_BOOKING_OPERATION_STORE_PORT } from './ports/scheduling-booking-operation-store.port';
+import { SCHEDULING_BOOKING_PORT } from './ports/scheduling-booking.port';
+import { SCHEDULING_MODIFICATION_EXECUTION_PORT } from './ports/scheduling-modification-execution.port';
+import { SchedulingAppointmentDiscoveryService } from './services/scheduling-appointment-discovery.service';
+import { SchedulingAvailabilityService } from './services/scheduling-availability.service';
+import { SchedulingBookingService } from './services/scheduling-booking.service';
+import { SchedulingIdentityResolverService } from './services/scheduling-identity-resolver.service';
+import { SchedulingModificationExecutionService } from './services/scheduling-modification-execution.service';
+import { SchedulingToolBoundaryService } from './services/scheduling-tool-boundary.service';
+import { SchedulingToolRegistryService } from './services/scheduling-tool-registry.service';
+import { CancelAppointmentToolHandler } from './tools/cancel-appointment.tool';
+import { CheckAppointmentAvailabilityToolHandler } from './tools/check-appointment-availability.tool';
+import { CreateAppointmentToolHandler } from './tools/create-appointment.tool';
+import { FindAppointmentsToolHandler } from './tools/find-appointments.tool';
+import { RescheduleAppointmentToolHandler } from './tools/reschedule-appointment.tool';
+import { ListKinesiologyServiceTypesToolHandler } from './tools/list-kinesiology-service-types.tool';
+import {
+  GetClientByIdToolHandler,
+  GetProfessionalByIdToolHandler,
+  SearchClientsToolHandler,
+  SearchProfessionalsToolHandler,
+} from './tools/scheduling-identity-tools';
+import { SchedulingEntityNormalizerService } from './services/scheduling-entity-normalizer.service';
+import { SCHEDULING_EXTRACTION_PORT } from './ports/scheduling-extraction.port';
 import { TrustedExecutionContextService } from './security/trusted-execution-context.service';
 
 export function createCheckpointerProvider(
@@ -72,6 +109,65 @@ export function createCheckpointerProvider(
     },
     TrustedExecutionContextService,
     SchedulingConversationContinuityService,
+    SchedulingTurnRouterService,
+    SchedulingRoutingClassifierService,
+    SchedulingIntentExtractorService,
+    SchedulingEntityNormalizerService,
+    SchedulingToolBoundaryService,
+    ClientModuleLookupAdapter,
+    {
+      provide: SCHEDULING_CLIENT_LOOKUP_PORT,
+      useExisting: ClientModuleLookupAdapter,
+    },
+    IdentityProfessionalLookupAdapter,
+    {
+      provide: SCHEDULING_PROFESSIONAL_LOOKUP_PORT,
+      useExisting: IdentityProfessionalLookupAdapter,
+    },
+    SearchClientsToolHandler,
+    GetClientByIdToolHandler,
+    SearchProfessionalsToolHandler,
+    GetProfessionalByIdToolHandler,
+    ListKinesiologyServiceTypesToolHandler,
+    CheckAppointmentAvailabilityToolHandler,
+    FindAppointmentsToolHandler,
+    CreateAppointmentToolHandler,
+    RescheduleAppointmentToolHandler,
+    CancelAppointmentToolHandler,
+    SchedulingToolRegistryService,
+    SchedulingIdentityResolverService,
+    SchedulingAppointmentDiscoveryService,
+    {
+      provide: SCHEDULING_APPOINTMENT_DISCOVERY_PORT,
+      useExisting: SchedulingAppointmentDiscoveryService,
+    },
+    SchedulingAvailabilityService,
+    {
+      provide: SCHEDULING_AVAILABILITY_PORT,
+      useExisting: SchedulingAvailabilityService,
+    },
+    SchedulingBookingService,
+    {
+      provide: SCHEDULING_BOOKING_PORT,
+      useExisting: SchedulingBookingService,
+    },
+    SchedulingModificationExecutionService,
+    {
+      provide: SCHEDULING_MODIFICATION_EXECUTION_PORT,
+      useExisting: SchedulingModificationExecutionService,
+    },
+    {
+      provide: SCHEDULING_BOOKING_OPERATION_STORE_PORT,
+      useFactory: (prisma?: PrismaService) =>
+        prisma
+          ? new PrismaSchedulingBookingOperationStoreAdapter(prisma)
+          : new InMemorySchedulingBookingOperationStoreAdapter(),
+      inject: [{ token: PrismaService, optional: true }],
+    },
+    {
+      provide: SCHEDULING_EXTRACTION_PORT,
+      useExisting: SchedulingIntentExtractorService,
+    },
   ],
   exports: [
     LANGGRAPH_CHECKPOINTER_PROVIDER,
@@ -82,6 +178,37 @@ export function createCheckpointerProvider(
     LangGraphExecutionService,
     TrustedExecutionContextService,
     SchedulingConversationContinuityService,
+    SchedulingTurnRouterService,
+    SchedulingRoutingClassifierService,
+    SCHEDULING_EXTRACTION_PORT,
+    SchedulingIntentExtractorService,
+    SchedulingEntityNormalizerService,
+    SchedulingToolBoundaryService,
+    SCHEDULING_CLIENT_LOOKUP_PORT,
+    SCHEDULING_PROFESSIONAL_LOOKUP_PORT,
+    SearchClientsToolHandler,
+    GetClientByIdToolHandler,
+    SearchProfessionalsToolHandler,
+    GetProfessionalByIdToolHandler,
+    ListKinesiologyServiceTypesToolHandler,
+    CheckAppointmentAvailabilityToolHandler,
+    FindAppointmentsToolHandler,
+    CreateAppointmentToolHandler,
+    RescheduleAppointmentToolHandler,
+    CancelAppointmentToolHandler,
+    SchedulingToolRegistryService,
+    SchedulingIdentityResolverService,
+    SCHEDULING_APPOINTMENT_DISCOVERY_PORT,
+    SchedulingAppointmentDiscoveryService,
+    SCHEDULING_AVAILABILITY_PORT,
+    SchedulingAvailabilityService,
+    SCHEDULING_BOOKING_PORT,
+    SCHEDULING_MODIFICATION_EXECUTION_PORT,
+    SCHEDULING_BOOKING_OPERATION_STORE_PORT,
+    SchedulingBookingService,
+    SchedulingModificationExecutionService,
+    RescheduleAppointmentToolHandler,
+    CancelAppointmentToolHandler,
   ],
 })
 export class AgentRuntimeModule {
@@ -127,6 +254,57 @@ export class AgentRuntimeModule {
         },
         TrustedExecutionContextService,
         SchedulingConversationContinuityService,
+        SchedulingTurnRouterService,
+        SchedulingRoutingClassifierService,
+        SchedulingIntentExtractorService,
+        SchedulingEntityNormalizerService,
+        SchedulingToolBoundaryService,
+        ClientModuleLookupAdapter,
+        {
+          provide: SCHEDULING_CLIENT_LOOKUP_PORT,
+          useExisting: ClientModuleLookupAdapter,
+        },
+        IdentityProfessionalLookupAdapter,
+        {
+          provide: SCHEDULING_PROFESSIONAL_LOOKUP_PORT,
+          useExisting: IdentityProfessionalLookupAdapter,
+        },
+        SearchClientsToolHandler,
+        GetClientByIdToolHandler,
+        SearchProfessionalsToolHandler,
+        GetProfessionalByIdToolHandler,
+        ListKinesiologyServiceTypesToolHandler,
+        CheckAppointmentAvailabilityToolHandler,
+        FindAppointmentsToolHandler,
+        CreateAppointmentToolHandler,
+        SchedulingToolRegistryService,
+        SchedulingIdentityResolverService,
+        SchedulingAppointmentDiscoveryService,
+        {
+          provide: SCHEDULING_APPOINTMENT_DISCOVERY_PORT,
+          useExisting: SchedulingAppointmentDiscoveryService,
+        },
+        SchedulingAvailabilityService,
+        {
+          provide: SCHEDULING_AVAILABILITY_PORT,
+          useExisting: SchedulingAvailabilityService,
+        },
+        SchedulingBookingService,
+        {
+          provide: SCHEDULING_BOOKING_PORT,
+          useExisting: SchedulingBookingService,
+        },
+        {
+          provide: SCHEDULING_BOOKING_OPERATION_STORE_PORT,
+          useFactory: () =>
+            prisma
+              ? new PrismaSchedulingBookingOperationStoreAdapter(prisma)
+              : new InMemorySchedulingBookingOperationStoreAdapter(),
+        },
+        {
+          provide: SCHEDULING_EXTRACTION_PORT,
+          useExisting: SchedulingIntentExtractorService,
+        },
       ],
       exports: [
         LANGGRAPH_CHECKPOINTER_PROVIDER,
@@ -137,6 +315,31 @@ export class AgentRuntimeModule {
         LangGraphExecutionService,
         TrustedExecutionContextService,
         SchedulingConversationContinuityService,
+        SchedulingTurnRouterService,
+        SchedulingRoutingClassifierService,
+        SCHEDULING_EXTRACTION_PORT,
+        SchedulingIntentExtractorService,
+        SchedulingEntityNormalizerService,
+        SchedulingToolBoundaryService,
+        SCHEDULING_CLIENT_LOOKUP_PORT,
+        SCHEDULING_PROFESSIONAL_LOOKUP_PORT,
+        SearchClientsToolHandler,
+        GetClientByIdToolHandler,
+        SearchProfessionalsToolHandler,
+        GetProfessionalByIdToolHandler,
+        ListKinesiologyServiceTypesToolHandler,
+        CheckAppointmentAvailabilityToolHandler,
+        FindAppointmentsToolHandler,
+        CreateAppointmentToolHandler,
+        SchedulingToolRegistryService,
+        SchedulingIdentityResolverService,
+        SCHEDULING_APPOINTMENT_DISCOVERY_PORT,
+        SchedulingAppointmentDiscoveryService,
+        SCHEDULING_AVAILABILITY_PORT,
+        SchedulingAvailabilityService,
+        SCHEDULING_BOOKING_PORT,
+        SCHEDULING_BOOKING_OPERATION_STORE_PORT,
+        SchedulingBookingService,
       ],
     };
   }

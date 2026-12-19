@@ -1,4 +1,5 @@
 import type { ApiError } from '../../../../shared/api/api-error';
+import type { SchedulingUiInteractionDto } from './scheduling-interaction.types';
 
 /**
  * Message author role in conversation turns.
@@ -141,6 +142,8 @@ export interface ChatMessage {
   readonly retryAfterSeconds?: number;
   readonly correlationId?: string;
   readonly sequenceNumber?: number;
+  readonly schedulingInteraction?: SchedulingUiInteractionDto;
+  readonly schedulingInteractionInvalid?: boolean;
 }
 
 /**

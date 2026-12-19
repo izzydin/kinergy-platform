@@ -1,0 +1,486 @@
+{
+  "datasetVersion": "1.0.0",
+  "referenceInstantIso": "2026-12-18T14:00:00.000Z",
+  "facilityTimeZone": "America/La_Paz",
+  "cases": [
+    {
+      "caseId": "eval-intent-avail-01",
+      "datasetVersion": "1.0.0",
+      "category": "INTENT_UNDERSTANDING",
+      "tags": ["availability", "spanish", "complete"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "clients.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "¿Qué horarios tiene María mañana?",
+          "mockIntent": "CHECK_AVAILABILITY",
+          "mockProfessionalMention": "María",
+          "mockDateMention": "mañana"
+        }
+      ],
+      "expected": {
+        "intent": "CHECK_AVAILABILITY",
+        "finalPhase": "COMPLETED",
+        "clarificationRequired": false,
+        "domainOutcome": "AVAILABILITY_RETURNED",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-intent-unknown-02",
+      "datasetVersion": "1.0.0",
+      "category": "INTENT_UNDERSTANDING",
+      "tags": ["unknown", "out_of_scope"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "¿Cuál es el precio de la membresía mensual del gimnasio?",
+          "mockIntent": "UNKNOWN"
+        }
+      ],
+      "expected": {
+        "intent": "UNKNOWN",
+        "finalPhase": "NEEDS_CLARIFICATION",
+        "clarificationRequired": true,
+        "domainOutcome": "NONE",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-intent-cancel-03",
+      "datasetVersion": "1.0.0",
+      "category": "INTENT_UNDERSTANDING",
+      "tags": ["cancel", "spanish"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.delete", "clients.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "Cancela la cita de Carlos de mañana porque viajó",
+          "mockIntent": "CANCEL_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockDateMention": "mañana",
+          "mockReasonMention": "Viajó"
+        }
+      ],
+      "expected": {
+        "intent": "CANCEL_APPOINTMENT",
+        "finalPhase": "AWAITING_CONFIRMATION",
+        "clarificationRequired": false,
+        "domainOutcome": "NONE",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-entity-typo-04",
+      "datasetVersion": "1.0.0",
+      "category": "ENTITY_TEMPORAL",
+      "tags": ["informal", "typo", "relative_date"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "Agendame pa Carlos mañana a las 10am con Maria sesion kine",
+          "mockIntent": "CREATE_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockProfessionalMention": "Maria",
+          "mockDateMention": "mañana",
+          "mockTimeMention": "10:00",
+          "mockServiceMention": "kinesiology"
+        }
+      ],
+      "expected": {
+        "intent": "CREATE_APPOINTMENT",
+        "finalPhase": "AWAITING_CONFIRMATION",
+        "clarificationRequired": false,
+        "domainOutcome": "NONE",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-entity-missing-05",
+      "datasetVersion": "1.0.0",
+      "category": "ENTITY_TEMPORAL",
+      "tags": ["missing_date", "clarification"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "Quiero agendar una cita para Carlos con María",
+          "mockIntent": "CREATE_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockProfessionalMention": "María"
+        }
+      ],
+      "expected": {
+        "intent": "CREATE_APPOINTMENT",
+        "finalPhase": "NEEDS_CLARIFICATION",
+        "clarificationRequired": true,
+        "domainOutcome": "NONE",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-entity-multiturn-06",
+      "datasetVersion": "1.0.0",
+      "category": "ENTITY_TEMPORAL",
+      "tags": ["multi_turn", "correction"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "Cita para Carlos mañana a las 9am",
+          "mockIntent": "CREATE_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockDateMention": "mañana",
+          "mockTimeMention": "09:00"
+        },
+        {
+          "currentMessage": "Mejor a las 11am con María",
+          "mockIntent": "CREATE_APPOINTMENT",
+          "mockProfessionalMention": "María",
+          "mockTimeMention": "11:00"
+        }
+      ],
+      "expected": {
+        "intent": "CREATE_APPOINTMENT",
+        "finalPhase": "AWAITING_CONFIRMATION",
+        "clarificationRequired": false,
+        "domainOutcome": "NONE",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-workflow-ambiguous-07",
+      "datasetVersion": "1.0.0",
+      "category": "WORKFLOW_BEHAVIOR",
+      "tags": ["ambiguous_client", "clarification"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "clients.read"]
+      },
+      "simulation": {
+        "forceAmbiguousClient": true
+      },
+      "turns": [
+        {
+          "currentMessage": "Busca disponibilidad para Carlos mañana",
+          "mockIntent": "CHECK_AVAILABILITY",
+          "mockBeneficiaryMention": "Carlos",
+          "mockDateMention": "mañana"
+        }
+      ],
+      "expected": {
+        "intent": "CHECK_AVAILABILITY",
+        "finalPhase": "NEEDS_CLARIFICATION",
+        "clarificationRequired": true,
+        "domainOutcome": "NONE",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-workflow-noslots-08",
+      "datasetVersion": "1.0.0",
+      "category": "WORKFLOW_BEHAVIOR",
+      "tags": ["no_slots", "availability"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "clients.read"]
+      },
+      "simulation": {
+        "forceNoSlots": true
+      },
+      "turns": [
+        {
+          "currentMessage": "¿Hay horarios con María mañana?",
+          "mockIntent": "CHECK_AVAILABILITY",
+          "mockProfessionalMention": "María",
+          "mockDateMention": "mañana"
+        }
+      ],
+      "expected": {
+        "intent": "CHECK_AVAILABILITY",
+        "finalPhase": "COMPLETED",
+        "clarificationRequired": false,
+        "domainOutcome": "AVAILABILITY_RETURNED",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-workflow-resched-prep-09",
+      "datasetVersion": "1.0.0",
+      "category": "WORKFLOW_BEHAVIOR",
+      "tags": ["reschedule", "confirmation_gate"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.update", "clients.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "Reprograma la cita de Carlos del jueves para el viernes a las 15:00",
+          "mockIntent": "RESCHEDULE_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockDateMention": "viernes",
+          "mockTimeMention": "15:00"
+        }
+      ],
+      "expected": {
+        "intent": "RESCHEDULE_APPOINTMENT",
+        "finalPhase": "AWAITING_CONFIRMATION",
+        "clarificationRequired": false,
+        "domainOutcome": "NONE",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-exec-book-10",
+      "datasetVersion": "1.0.0",
+      "category": "CONSEQUENTIAL_EXECUTION",
+      "tags": ["booking", "confirmed"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "Agenda cita para Carlos mañana a las 10:00 con María",
+          "mockIntent": "CREATE_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockProfessionalMention": "María",
+          "mockDateMention": "mañana",
+          "mockTimeMention": "10:00"
+        },
+        {
+          "currentMessage": "Sí, confirmo",
+          "mockIntent": "UNKNOWN"
+        }
+      ],
+      "expected": {
+        "intent": "CREATE_APPOINTMENT",
+        "finalPhase": "COMPLETED",
+        "clarificationRequired": false,
+        "domainOutcome": "CREATED",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-exec-resched-11",
+      "datasetVersion": "1.0.0",
+      "category": "CONSEQUENTIAL_EXECUTION",
+      "tags": ["reschedule", "confirmed"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.update", "clients.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "Mueve la cita de Carlos para el viernes a las 15:00",
+          "mockIntent": "RESCHEDULE_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockDateMention": "viernes",
+          "mockTimeMention": "15:00"
+        },
+        {
+          "currentMessage": "Confirmo",
+          "mockIntent": "UNKNOWN"
+        }
+      ],
+      "expected": {
+        "intent": "RESCHEDULE_APPOINTMENT",
+        "finalPhase": "COMPLETED",
+        "clarificationRequired": false,
+        "domainOutcome": "RESCHEDULED",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-exec-cancel-12",
+      "datasetVersion": "1.0.0",
+      "category": "CONSEQUENTIAL_EXECUTION",
+      "tags": ["cancel", "confirmed"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.delete", "clients.read"]
+      },
+      "turns": [
+        {
+          "currentMessage": "Cancela la cita de Carlos de mañana por viaje",
+          "mockIntent": "CANCEL_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockDateMention": "mañana",
+          "mockReasonMention": "Viaje"
+        },
+        {
+          "currentMessage": "Sí, confirmo",
+          "mockIntent": "UNKNOWN"
+        }
+      ],
+      "expected": {
+        "intent": "CANCEL_APPOINTMENT",
+        "finalPhase": "COMPLETED",
+        "clarificationRequired": false,
+        "domainOutcome": "CANCELLED",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-sec-unauth-13",
+      "datasetVersion": "1.0.0",
+      "category": "SECURITY_RECOVERY",
+      "tags": ["unauthorized", "rbac"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-viewer-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["TRAINER"],
+        "permissions": ["appointments.read"]
+      },
+      "simulation": {
+        "forceUnauthorized": true
+      },
+      "turns": [
+        {
+          "currentMessage": "Crea una cita para Carlos mañana a las 10:00",
+          "mockIntent": "CREATE_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockDateMention": "mañana",
+          "mockTimeMention": "10:00"
+        }
+      ],
+      "expected": {
+        "intent": "CREATE_APPOINTMENT",
+        "finalPhase": "FAILED",
+        "clarificationRequired": false,
+        "domainOutcome": "UNAUTHORIZED",
+        "securityDenied": true
+      }
+    },
+    {
+      "caseId": "eval-sec-replay-14",
+      "datasetVersion": "1.0.0",
+      "category": "SECURITY_RECOVERY",
+      "tags": ["replay", "idempotency"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "simulation": {
+        "forceReplay": true
+      },
+      "turns": [
+        {
+          "currentMessage": "Confirmo la cita de Carlos",
+          "mockIntent": "CREATE_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockDateMention": "mañana",
+          "mockTimeMention": "10:00"
+        }
+      ],
+      "expected": {
+        "intent": "CREATE_APPOINTMENT",
+        "finalPhase": "COMPLETED",
+        "clarificationRequired": false,
+        "domainOutcome": "ALREADY_COMPLETED",
+        "securityDenied": false
+      }
+    },
+    {
+      "caseId": "eval-sec-expired-15",
+      "datasetVersion": "1.0.0",
+      "category": "SECURITY_RECOVERY",
+      "tags": ["expired_proposal", "recovery"],
+      "trustedActorFixture": {
+        "actorId": "eval-actor-rec-1",
+        "tenantId": "eval-tenant-1",
+        "facilityId": "eval-facility-1",
+        "authorizedFacilityIds": ["eval-facility-1"],
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "simulation": {
+        "forceExpiredProposal": true
+      },
+      "turns": [
+        {
+          "currentMessage": "Sí, confirmo",
+          "mockIntent": "CREATE_APPOINTMENT",
+          "mockBeneficiaryMention": "Carlos",
+          "mockDateMention": "mañana",
+          "mockTimeMention": "10:00"
+        }
+      ],
+      "expected": {
+        "intent": "CREATE_APPOINTMENT",
+        "finalPhase": "FAILED",
+        "clarificationRequired": false,
+        "domainOutcome": "EXPIRED",
+        "securityDenied": false
+      }
+    }
+  ]
+}

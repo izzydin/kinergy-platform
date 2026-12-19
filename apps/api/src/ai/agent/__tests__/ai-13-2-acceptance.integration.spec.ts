@@ -1,4 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing';
+﻿import { Test, TestingModule } from '@nestjs/testing';
 import { AiConversation, ConversationNotFoundError } from '@kinergy-platform/core';
 import { PrismaAiConversationRepository } from '@kinergy-platform/core/server';
 import { END, START, StateGraph, interrupt } from '@langchain/langgraph';
@@ -62,7 +62,7 @@ function buildSyntheticAcceptanceGraph(): ILangGraphDefinition<
 
           return {
             phase: 'GATHERING_INFO',
-            intent: 'BOOK_APPOINTMENT',
+            intent: 'CREATE_APPOINTMENT',
           };
         })
         .addEdge(START, 'process')
@@ -206,13 +206,13 @@ describe('AI-13.2.5 Scheduling Agent State Integration & Acceptance (PostgreSQL)
       userMessageId: 'msg-acc-2',
       executionId: 'exec-acc-2',
       requiredPermissions: ['appointments.create'],
-      untrustedExtractionUpdate: { rawProfessionalQuery: 'MarÃ­a' },
+      untrustedExtractionUpdate: { rawProfessionalQuery: 'MarÃƒÂ­a' },
     });
 
     expect(turn2.disposition).toBe('CONTINUED_ACTIVE_WORKFLOW');
     expect(turn2.executionResult.output?.conversationRef.lastTurnId).toBe('turn-acc-2');
     expect(turn2.executionResult.output?.untrustedExtraction.rawClientQuery).toBe('Carlos');
-    expect(turn2.executionResult.output?.untrustedExtraction.rawProfessionalQuery).toBe('MarÃ­a');
+    expect(turn2.executionResult.output?.untrustedExtraction.rawProfessionalQuery).toBe('MarÃƒÂ­a');
 
     await mod.close();
   });

@@ -925,6 +925,117 @@ export class AiMetricsService {
     this.registry.resetValues();
   }
 
+  public recordSchedulingGraphExecution(params: {
+    readonly graphId: string;
+    readonly disposition: string;
+    readonly status: string;
+    readonly durationMs: number;
+  }): void {
+    this.safeExecute(() => {
+      const labels: AiMetricLabels = {
+        graph_id: params.graphId,
+        disposition: params.disposition,
+        status: params.status,
+      };
+      this.registry.increment(AI_METRIC_NAMES.SCHEDULING_GRAPH_EXECUTIONS_TOTAL, labels, 1);
+      this.registry.observe(
+        AI_METRIC_NAMES.SCHEDULING_GRAPH_DURATION_MS,
+        Math.max(0, params.durationMs),
+        labels,
+      );
+    });
+  }
+
+  public recordSchedulingIntentExtraction(params: {
+    readonly intent: string;
+    readonly outcome: string;
+  }): void {
+    this.safeExecute(() => {
+      this.registry.increment(
+        AI_METRIC_NAMES.SCHEDULING_INTENT_EXTRACTIONS_TOTAL,
+        {
+          intent: params.intent,
+          outcome: params.outcome,
+        },
+        1,
+      );
+    });
+  }
+
+  public recordSchedulingClarification(params: { readonly reason: string }): void {
+    this.safeExecute(() => {
+      this.registry.increment(
+        AI_METRIC_NAMES.SCHEDULING_CLARIFICATIONS_TOTAL,
+        { reason: params.reason },
+        1,
+      );
+    });
+  }
+
+  public recordSchedulingToolCall(params: {
+    readonly toolName: string;
+    readonly accessMode: 'READ_ONLY' | 'MUTATING';
+    readonly outcome: string;
+    readonly durationMs: number;
+    readonly retries?: number;
+  }): void {
+    this.safeExecute(() => {
+      const labels: AiMetricLabels = {
+        tool_name: params.toolName,
+        access_mode: params.accessMode,
+        outcome: params.outcome,
+      };
+      this.registry.increment(AI_METRIC_NAMES.SCHEDULING_TOOL_CALLS_TOTAL, labels, 1);
+      this.registry.observe(
+        AI_METRIC_NAMES.SCHEDULING_TOOL_DURATION_MS,
+        Math.max(0, params.durationMs),
+        labels,
+      );
+      if (params.retries && params.retries > 0) {
+        this.registry.increment(
+          AI_METRIC_NAMES.SCHEDULING_TOOL_RETRIES_TOTAL,
+          { tool_name: params.toolName },
+          params.retries,
+        );
+      }
+    });
+  }
+
+  public recordSchedulingOperation(params: {
+    readonly operationType: 'BOOK' | 'RESCHEDULE' | 'CANCEL';
+    readonly outcome: string;
+    readonly durationMs: number;
+  }): void {
+    this.safeExecute(() => {
+      const labels: AiMetricLabels = {
+        operation_type: params.operationType,
+        outcome: params.outcome,
+      };
+      this.registry.increment(AI_METRIC_NAMES.SCHEDULING_OPERATIONS_TOTAL, labels, 1);
+      this.registry.observe(
+        AI_METRIC_NAMES.SCHEDULING_OPERATION_DURATION_MS,
+        Math.max(0, params.durationMs),
+        labels,
+      );
+    });
+  }
+
+  public recordSchedulingSecurityEvent(params: {
+    readonly boundary: string;
+    readonly reasonCode: string;
+  }): void {
+    this.safeExecute(() => {
+      this.registry.increment(
+        AI_METRIC_NAMES.SCHEDULING_SECURITY_EVENTS_TOTAL,
+        {
+          boundary: params.boundary,
+          reason_code: params.reasonCode,
+        },
+        1,
+      );
+    });
+  }
+
   private safeExecute(fn: () => void): void {
     if (!this.enabled) return;
     try {

@@ -1,4 +1,4 @@
-import { Test } from '@nestjs/testing';
+﻿import { Test } from '@nestjs/testing';
 import {
   AiConversation,
   ConversationNotFoundError,
@@ -44,7 +44,7 @@ class ContinuityTestGraph implements ILangGraphDefinition<
       .addNode('step', (state) => {
         // Turn 1: client only -> stay GATHERING_INFO
         if (state.untrustedExtraction.rawClientQuery && !state.untrustedExtraction.rawDateText) {
-          return { phase: 'GATHERING_INFO' as const, intent: 'BOOK_APPOINTMENT' as const };
+          return { phase: 'GATHERING_INFO' as const, intent: 'CREATE_APPOINTMENT' as const };
         }
         // Turn 2: date added -> interrupt for confirmation, then complete on resume
         if (state.untrustedExtraction.rawDateText) {
@@ -54,7 +54,7 @@ class ContinuityTestGraph implements ILangGraphDefinition<
           });
           return {
             phase: 'COMPLETED' as const,
-            intent: 'BOOK_APPOINTMENT' as const,
+            intent: 'CREATE_APPOINTMENT' as const,
             validatedState: {
               ...state.validatedState,
               pendingOperation:

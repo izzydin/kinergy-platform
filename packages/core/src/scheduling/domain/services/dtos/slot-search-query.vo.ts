@@ -11,6 +11,7 @@ export interface SlotSearchQueryProps {
   readonly endDate: Date;
   readonly appointmentType?: AppointmentType;
   readonly stepIntervalMinutes?: number;
+  readonly excludeAppointmentId?: string;
 }
 
 /** Value Object representing single therapist & room slot search query */
@@ -23,6 +24,7 @@ export class SlotSearchQuery {
   public readonly endDate: Date;
   public readonly appointmentType?: AppointmentType;
   public readonly stepIntervalMinutes: number;
+  public readonly excludeAppointmentId?: string;
 
   constructor(props: SlotSearchQueryProps) {
     if (!props.therapistId || props.therapistId.trim().length === 0) {
@@ -50,6 +52,7 @@ export class SlotSearchQuery {
     this.endDate = new Date(props.endDate.getTime());
     this.appointmentType = props.appointmentType;
     this.stepIntervalMinutes = props.stepIntervalMinutes ?? 15;
+    this.excludeAppointmentId = props.excludeAppointmentId?.trim() || undefined;
     Object.freeze(this);
   }
 }
@@ -66,6 +69,7 @@ export interface MultiResourceSlotSearchQueryProps {
   readonly endDate: Date;
   readonly appointmentType?: AppointmentType;
   readonly stepIntervalMinutes?: number;
+  readonly excludeAppointmentId?: string;
 }
 
 /** Value Object representing flexible multi-resource combination slot search query */
@@ -80,6 +84,7 @@ export class MultiResourceSlotSearchQuery {
   public readonly endDate: Date;
   public readonly appointmentType?: AppointmentType;
   public readonly stepIntervalMinutes: number;
+  public readonly excludeAppointmentId?: string;
 
   constructor(props: MultiResourceSlotSearchQueryProps) {
     if (!props.duration) {
@@ -103,6 +108,7 @@ export class MultiResourceSlotSearchQuery {
     this.endDate = new Date(props.endDate.getTime());
     this.appointmentType = props.appointmentType;
     this.stepIntervalMinutes = props.stepIntervalMinutes ?? 15;
+    this.excludeAppointmentId = props.excludeAppointmentId?.trim() || undefined;
     Object.freeze(this);
   }
 }

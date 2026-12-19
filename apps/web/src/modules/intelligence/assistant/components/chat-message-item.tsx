@@ -2,6 +2,7 @@ import React from 'react';
 import { UserMessage } from './user-message';
 import { AssistantMessage } from './assistant-message';
 import type { ChatMessage } from '../types/assistant.types';
+import type { SchedulingTurnActionMetadata } from '../types/scheduling-interaction.types';
 
 export interface ChatMessageItemProps {
   message: ChatMessage;
@@ -10,6 +11,11 @@ export interface ChatMessageItemProps {
   onReconcile?: (messageId: string) => void;
   onRegenerate?: (messageId: string) => void;
   isRegenerating?: boolean;
+  isSchedulingActionPending?: boolean;
+  onSchedulingAction?: (params: {
+    readonly userPrompt: string;
+    readonly action?: SchedulingTurnActionMetadata;
+  }) => void;
   onPreviewDocument?: (
     documentId: string,
     pageNumber?: number | null,
@@ -32,6 +38,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = React.memo(
     onReconcile,
     onRegenerate,
     isRegenerating,
+    isSchedulingActionPending,
+    onSchedulingAction,
     onPreviewDocument,
   }) => {
     const handleRetry = React.useCallback(() => {
@@ -58,6 +66,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = React.memo(
         onReconcile={onReconcile ? handleReconcile : undefined}
         onRegenerate={onRegenerate ? handleRegenerate : undefined}
         isRegenerating={isRegenerating}
+        isSchedulingActionPending={isSchedulingActionPending}
+        onSchedulingAction={onSchedulingAction}
         onPreviewDocument={onPreviewDocument}
       />
     );

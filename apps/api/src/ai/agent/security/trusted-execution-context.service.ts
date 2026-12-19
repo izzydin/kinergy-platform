@@ -30,6 +30,7 @@ export interface AuthorizedGraphExecutionParams<TInput = Record<string, unknown>
   readonly correlationId?: string;
   readonly requestId?: string;
   readonly input?: TInput;
+  readonly turnInput?: Readonly<Record<string, unknown>>;
   readonly resumePayload?: unknown;
   readonly recursionLimit?: number;
   readonly timeoutMs?: number;
@@ -62,6 +63,8 @@ export class TrustedExecutionContextService {
     readonly trustedAuth: TrustedAiContext;
     readonly conversationId: string;
     readonly executionId: string;
+    readonly requestedFacilityId?: string | null;
+    readonly authorizedFacilityIds?: readonly string[];
     readonly correlationId?: string;
     readonly requestId?: string;
   }): TrustedGraphExecutionContext {
@@ -79,11 +82,28 @@ export class TrustedExecutionContextService {
       throw new ForbiddenGraphAccessException('Execution identification is required.');
     }
 
+    const effectiveAuthorizedFacilities =
+      params.authorizedFacilityIds ?? auth.authorizedFacilityIds ?? [];
+    const rawRequestedFacility =
+      params.requestedFacilityId !== undefined
+        ? params.requestedFacilityId
+        : (auth.facilityId ?? null);
+
+    this.assertFacilityAuthorized(rawRequestedFacility, effectiveAuthorizedFacilities);
+
+    const normalizedFacilityId =
+      typeof rawRequestedFacility === 'string' && rawRequestedFacility.trim().length > 0
+        ? rawRequestedFacility.trim()
+        : null;
+
     // Intentionally omit email/PII; expose only minimum security context needed by backend tools.
     return Object.freeze({
       actorId: auth.actorId.trim(),
       tenantId: auth.tenantId.trim(),
-      facilityId: null,
+      facilityId: normalizedFacilityId,
+      ...(effectiveAuthorizedFacilities.length > 0
+        ? { authorizedFacilityIds: Object.freeze([...effectiveAuthorizedFacilities]) }
+        : {}),
       roles: Object.freeze([...auth.roles]),
       permissions: Object.freeze([...auth.permissions]),
       conversationId: params.conversationId.trim(),
@@ -182,11 +202,12 @@ export class TrustedExecutionContextService {
       trustedAuth: params.trustedAuth,
       conversationId: params.conversationId,
       executionId: params.executionId,
+      requestedFacilityId: params.requestedFacilityId,
+      authorizedFacilityIds: params.authorizedFacilityIds,
       correlationId: params.correlationId,
       requestId: params.requestId,
     });
 
-    this.assertFacilityAuthorized(params.requestedFacilityId, params.authorizedFacilityIds);
     this.assertPermissionsAuthorized(trustedContext, params.requiredPermissions);
     await this.assertConversationOwnership(trustedContext, trustedContext.conversationId);
 
@@ -198,6 +219,7 @@ export class TrustedExecutionContextService {
       threadId: trustedContext.conversationId,
       trustedContext,
       input: sanitizedInput,
+      turnInput: params.turnInput,
       resumePayload: params.resumePayload,
       recursionLimit: params.recursionLimit,
       timeoutMs: params.timeoutMs,

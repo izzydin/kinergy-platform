@@ -243,6 +243,7 @@ export class ExecuteConversationTurnUseCase {
       turnId,
       userMessageId: userMessage.id.value,
       userPrompt: userMessage.content,
+      userMessageMetadata: userMessage.metadata,
       canonicalHistory: historyChatMessages,
       attemptId: assistantAttempt.id.value,
       attemptNumber: assistantAttempt.attemptNumber,

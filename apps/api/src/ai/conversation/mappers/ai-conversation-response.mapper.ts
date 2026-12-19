@@ -29,6 +29,7 @@ import {
   RevokeFeedbackResponseDto,
   RegenerateTurnResponseDto,
 } from '../dtos/ai-conversation.dtos';
+import { schedulingUiInteractionSchema } from '../contracts/scheduling-conversation-interaction.contract';
 
 /**
  * Pure mapping functions translating application-level use case results into API response DTOs.
@@ -154,6 +155,14 @@ export class AiConversationResponseMapper {
         }
         if (typeof m.metadata['isGrounded'] === 'boolean') {
           safeMeta['isGrounded'] = m.metadata['isGrounded'];
+        }
+        if (m.metadata['schedulingInteraction'] !== undefined) {
+          const parsedScheduling = schedulingUiInteractionSchema.safeParse(
+            m.metadata['schedulingInteraction'],
+          );
+          if (parsedScheduling.success) {
+            safeMeta['schedulingInteraction'] = parsedScheduling.data;
+          }
         }
         if (Object.keys(safeMeta).length > 0) {
           msgDto.metadata = safeMeta;

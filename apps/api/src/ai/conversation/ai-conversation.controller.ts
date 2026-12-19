@@ -93,6 +93,7 @@ import {
   AiConversationErrorResponseDto,
 } from './dtos/ai-conversation.dtos';
 import { AiConversationResponseMapper } from './mappers/ai-conversation-response.mapper';
+import { schedulingTurnActionMetadataSchema } from './contracts/scheduling-conversation-interaction.contract';
 
 /**
  * Controller exposing REST endpoints for AI conversation lifecycle and persistence management.
@@ -178,6 +179,8 @@ export class AiConversationController {
     @TrustedAi() auth: TrustedAiContext,
     @Body() body: CreateConversationRequestDto,
   ): Promise<CreateConversationResponseDto> {
+    this.assertValidSchedulingActionMetadata(body.metadata);
+
     const result = await this.createConvUseCase.execute({
       tenantId: auth.tenantId,
       userId: auth.actorId,
@@ -243,6 +246,8 @@ export class AiConversationController {
     @Param('id') conversationId: string,
     @Body() body: ReserveTurnRequestDto,
   ): Promise<ReserveTurnResponseDto> {
+    this.assertValidSchedulingActionMetadata(body.metadata);
+
     const result = await this.reserveTurnUseCase.execute({
       tenantId: auth.tenantId,
       userId: auth.actorId,
@@ -257,6 +262,24 @@ export class AiConversationController {
     });
 
     return AiConversationResponseMapper.toReserveTurnResponse(result);
+  }
+
+  private assertValidSchedulingActionMetadata(metadata?: Record<string, unknown>): void {
+    if (
+      !metadata ||
+      !('schedulingAction' in metadata) ||
+      metadata['schedulingAction'] === undefined
+    ) {
+      return;
+    }
+
+    const parsed = schedulingTurnActionMetadataSchema.safeParse(metadata['schedulingAction']);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        errorCode: 'INVALID_SCHEDULING_ACTION',
+        message: 'Invalid metadata.schedulingAction payload.',
+      });
+    }
   }
 
   /**

@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useMemo } from 're
 import { ArrowDown, Bot, Loader2, MessageSquare, Sparkles } from 'lucide-react';
 import { Button } from '@kinergy-platform/ui';
 import type { ChatMessage } from '../types/assistant.types';
+import type { SchedulingTurnActionMetadata } from '../types/scheduling-interaction.types';
 import { ChatMessageItem } from './chat-message-item';
 
 export interface ChatMessageFeedProps {
@@ -14,6 +15,10 @@ export interface ChatMessageFeedProps {
   onRetryMessage?: (messageId: string) => void;
   onReconcileMessage?: (messageId: string) => void;
   onRegenerateMessage?: (messageId: string) => void;
+  onSchedulingAction?: (params: {
+    readonly userPrompt: string;
+    readonly action?: SchedulingTurnActionMetadata;
+  }) => void;
   hasMoreMessages?: boolean;
   isLoadingMore?: boolean;
   onLoadMoreMessages?: () => void;
@@ -54,6 +59,7 @@ export const ChatMessageFeed: React.FC<ChatMessageFeedProps> = React.memo(
     onRetryMessage,
     onReconcileMessage,
     onRegenerateMessage,
+    onSchedulingAction,
     hasMoreMessages = false,
     isLoadingMore = false,
     onLoadMoreMessages,
@@ -285,6 +291,8 @@ export const ChatMessageFeed: React.FC<ChatMessageFeedProps> = React.memo(
                 onReconcile={onReconcileMessage ? () => onReconcileMessage(msg.id) : undefined}
                 onRegenerate={isEligibleForRegeneration ? onRegenerateMessage : undefined}
                 isRegenerating={isGenerating}
+                isSchedulingActionPending={isGenerating}
+                onSchedulingAction={onSchedulingAction}
                 onPreviewDocument={onPreviewDocument}
               />
             );

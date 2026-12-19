@@ -1,4 +1,4 @@
-import { AppointmentTypeEnum } from '@kinergy-platform/core';
+﻿import { AppointmentTypeEnum } from '@kinergy-platform/core';
 import { END, START, StateGraph } from '@langchain/langgraph';
 import {
   InMemoryLangGraphCheckpointerAdapter,
@@ -94,7 +94,7 @@ describe('SchedulingAgentState Contract & LangGraph Annotation (AI-13.2.1)', () 
     const graph = new StateGraph(SchedulingAgentAnnotation)
       .addNode('extract', () => ({
         phase: 'GATHERING_INFO' as const,
-        intent: 'BOOK_APPOINTMENT' as const,
+        intent: 'CREATE_APPOINTMENT' as const,
         untrustedExtraction: {
           rawClientQuery: 'Carlos',
           rawProfessionalQuery: 'Maria',
@@ -139,7 +139,7 @@ describe('SchedulingAgentState Contract & LangGraph Annotation (AI-13.2.1)', () 
 
     const validatedResult = validateSchedulingAgentState(result);
     expect(validatedResult.phase).toBe('AWAITING_CONFIRMATION');
-    expect(validatedResult.intent).toBe('BOOK_APPOINTMENT');
+    expect(validatedResult.intent).toBe('CREATE_APPOINTMENT');
     expect(validatedResult.untrustedExtraction.rawClientQuery).toBe('Carlos');
     expect(validatedResult.validatedState.clientRef?.id).toBe('client-uuid-1');
     expect(validatedResult.validatedState.requestedSlot?.serviceType).toBe(

@@ -1,4 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing';
+﻿import { Test, TestingModule } from '@nestjs/testing';
 import {
   AiConversation,
   ConversationNotFoundError,
@@ -447,7 +447,7 @@ describe('Workflow Persistence & Recovery PostgreSQL Integration (AI-13.2.4)', (
           isInterrupted: false,
           values: {
             phase: 'GATHERING_INFO',
-            intent: 'BOOK_APPOINTMENT',
+            intent: 'CREATE_APPOINTMENT',
             conversationRef: {
               conversationId: convIncompat,
               lastTurnId: 't1',

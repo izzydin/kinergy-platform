@@ -8,6 +8,7 @@ export interface TrustedGraphExecutionContext {
   readonly actorId: string;
   readonly tenantId: string;
   readonly facilityId?: string | null;
+  readonly authorizedFacilityIds?: readonly string[];
   readonly roles: readonly string[];
   readonly permissions: readonly string[];
   readonly conversationId: string;
@@ -21,6 +22,7 @@ export interface GraphExecutionRequest<TInput = Record<string, unknown>> {
   readonly threadId: string;
   readonly trustedContext: TrustedGraphExecutionContext;
   readonly input?: TInput;
+  readonly turnInput?: Readonly<Record<string, unknown>>;
   readonly resumePayload?: unknown;
   readonly recursionLimit?: number;
   readonly timeoutMs?: number;

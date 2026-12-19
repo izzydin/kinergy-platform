@@ -18,6 +18,7 @@ import {
 import { useGenerationLifecycle } from '../hooks/use-generation-lifecycle';
 import { toDomainChatMessage } from '../adapters/conversation-status.adapter';
 import type { ChatMessage } from '../types/assistant.types';
+import type { SchedulingTurnActionMetadata } from '../types/scheduling-interaction.types';
 import type { ApiError } from '../../../../shared/api/api-error';
 import { ConversationSidebar } from './conversation-sidebar';
 import { ChatWorkspaceHeader } from './chat-workspace-header';
@@ -435,6 +436,24 @@ export const ChatWorkspace: React.FC = () => {
     [submitMessage],
   );
 
+  const handleSchedulingAction = React.useCallback(
+    async (params: {
+      readonly userPrompt: string;
+      readonly action?: SchedulingTurnActionMetadata;
+    }) => {
+      if (!conversationId) {
+        return;
+      }
+      await submitMessage({
+        prompt: params.userPrompt,
+        schedulingAction: params.action,
+        searchMode: 'HYBRID',
+        topK: 5,
+      });
+    },
+    [conversationId, submitMessage],
+  );
+
   const handleRegenerateMessage = React.useCallback(
     async (messageId: string) => {
       await regenerateMessage({
@@ -603,6 +622,7 @@ export const ChatWorkspace: React.FC = () => {
               onRetryMessage={handleRetryMessage}
               onReconcileMessage={() => void reconcileGeneration()}
               onRegenerateMessage={handleRegenerateMessage}
+              onSchedulingAction={(params) => void handleSchedulingAction(params)}
               isGenerating={isGenerating}
               onPreviewDocument={handlePreviewDocument}
             />

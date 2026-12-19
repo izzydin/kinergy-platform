@@ -18,6 +18,7 @@ import type {
   RAGSourceCitationDto,
 } from '../types/assistant.types';
 import type { MessageHistoryResponse, MessageResponse } from '../types/conversation-contract.types';
+import type { SchedulingTurnActionMetadata } from '../types/scheduling-interaction.types';
 import { normalizeApiError } from '../../../../shared/api/api-error';
 
 export interface UseGenerationLifecycleOptions {
@@ -31,6 +32,7 @@ export interface SubmitMessageOptions {
   readonly prompt: string;
   readonly searchMode?: RetrievalSearchMode;
   readonly topK?: number;
+  readonly schedulingAction?: SchedulingTurnActionMetadata;
 }
 
 export interface RegenerateMessageOptions {
@@ -353,6 +355,7 @@ export function useGenerationLifecycle({
     prompt,
     searchMode = 'HYBRID',
     topK = 5,
+    schedulingAction,
   }: SubmitMessageOptions): Promise<void> => {
     const trimmed = prompt.trim();
 
@@ -512,10 +515,20 @@ export function useGenerationLifecycle({
           : `turn_${Date.now()}`;
 
       try {
-        const reserveResult = await conversationApi.reserveTurn(targetConvId, {
-          clientTurnId,
-          userPrompt: trimmed,
-        });
+        const reserveResult = schedulingAction
+          ? await conversationApi.submitSchedulingActionTurn(
+              targetConvId,
+              {
+                clientTurnId,
+                userPrompt: trimmed,
+                action: schedulingAction,
+              },
+              { signal: controller.signal },
+            )
+          : await conversationApi.reserveTurn(targetConvId, {
+              clientTurnId,
+              userPrompt: trimmed,
+            });
         if (reserveResult && reserveResult.turnId) {
           backendTurnManaged = true;
           resolvedTurnId = reserveResult.turnId;

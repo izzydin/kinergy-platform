@@ -122,7 +122,7 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
     this.metricsService?.recordRequestStarted({ operation, provider: 'langgraph' });
 
     try {
-      return await this.runWithTracing(operation, async () => {
+      return await this.runWithTracing(operation, request.graphId, frozenContext, async () => {
         // Validate lifecycle transition against persisted state before invoking graph
         if (typeof compiled.getState === 'function') {
           const snapshot = await this.getState<TOutput>({
@@ -157,6 +157,7 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
           timeoutMs,
           signal: executionController.signal,
           configurable: {
+            ...(request.turnInput ? { turnInput: request.turnInput } : {}),
             trustedContext: frozenContext,
           },
         });
@@ -276,9 +277,14 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
     }
   }
 
-  private async runWithTracing<T>(operation: string, fn: () => Promise<T>): Promise<T> {
+  private async runWithTracing<T extends { status?: string }>(
+    operation: string,
+    graphId: string,
+    ctx: TrustedGraphExecutionContext,
+    fn: (span: { setAttribute: (k: string, v: string) => void }) => Promise<T>,
+  ): Promise<T> {
     if (!this.tracingService) {
-      return fn();
+      return fn({ setAttribute: () => undefined });
     }
     return this.tracingService.startSpan(
       {
@@ -287,11 +293,18 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
         attributes: {
           'ai.operation': operation,
           'ai.provider': 'langgraph',
+          'ai.graph_id': graphId,
+          'ai.execution_id': ctx.executionId,
+          ...(ctx.correlationId ? { 'ai.correlation_id': ctx.correlationId } : {}),
+          ...(ctx.requestId ? { 'ai.request_id': ctx.requestId } : {}),
         },
       },
       async (span) => {
         try {
-          const res = await fn();
+          const res = await fn(span);
+          if (res && typeof res.status === 'string') {
+            span.setAttribute('ai.graph_status', res.status);
+          }
           span.setOutcome('SUCCESS');
           return res;
         } catch (err) {

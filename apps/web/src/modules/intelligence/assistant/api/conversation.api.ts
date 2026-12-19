@@ -25,6 +25,8 @@ import type {
   RegenerateTurnRequest,
   RegenerateTurnResponse,
 } from '../types/conversation-contract.types';
+import type { SchedulingTurnActionMetadata } from '../types/scheduling-interaction.types';
+import { schedulingTurnActionMetadataSchema } from '../schemas/scheduling-interaction.schemas';
 import {
   validateCreateConversationRequest,
   validateReserveTurnRequest,
@@ -777,5 +779,39 @@ export const conversationApi = {
     } catch (error) {
       throw normalizeConversationApiError(error, 'regenerateMessage');
     }
+  },
+
+  /**
+   * Submits an explicit structured scheduling action (slot selection, candidate disambiguation,
+   * or operation-bound confirmation/rejection) through the canonical reserveTurn boundary.
+   */
+  async submitSchedulingActionTurn(
+    conversationId: string,
+    params: {
+      readonly clientTurnId: string;
+      readonly userPrompt: string;
+      readonly action: SchedulingTurnActionMetadata;
+    },
+    options?: RequestOptions,
+  ): Promise<ReserveTurnResponse> {
+    const parsedAction = schedulingTurnActionMetadataSchema.safeParse(params.action);
+    if (!parsedAction.success) {
+      throw normalizeConversationApiError(
+        new Error('Invalid scheduling turn action payload.'),
+        'submitSchedulingActionTurn',
+      );
+    }
+
+    return this.reserveTurn(
+      conversationId,
+      {
+        clientTurnId: params.clientTurnId,
+        userPrompt: params.userPrompt,
+        metadata: {
+          schedulingAction: parsedAction.data,
+        },
+      },
+      options,
+    );
   },
 };

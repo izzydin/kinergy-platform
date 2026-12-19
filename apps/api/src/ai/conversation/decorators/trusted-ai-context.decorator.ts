@@ -15,6 +15,8 @@ import { AuthenticatedUserPayload } from '../../../platform/identity/decorators/
 export interface TrustedAiContext {
   readonly actorId: string;
   readonly tenantId: string;
+  readonly facilityId?: string | null;
+  readonly authorizedFacilityIds?: readonly string[];
   readonly email?: string;
   readonly roles: readonly string[];
   readonly permissions: readonly string[];

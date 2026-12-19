@@ -37,8 +37,15 @@ export class SchedulingWorkflowRecoveryPolicy {
     readonly conversationId: string;
     readonly resumePayload?: unknown;
     readonly expectExistingCheckpoint?: boolean;
+    readonly allowInterruptedWithoutResume?: boolean;
   }): WorkflowRecoveryAssessment {
-    const { snapshot, conversationId, resumePayload, expectExistingCheckpoint } = params;
+    const {
+      snapshot,
+      conversationId,
+      resumePayload,
+      expectExistingCheckpoint,
+      allowInterruptedWithoutResume,
+    } = params;
 
     if (!snapshot) {
       if (resumePayload !== undefined || expectExistingCheckpoint) {
@@ -62,7 +69,7 @@ export class SchedulingWorkflowRecoveryPolicy {
           `Persisted checkpoint for conversation '${conversationId}' has an active interrupt in terminal phase '${validatedState.phase}'.`,
         );
       }
-      if (resumePayload === undefined) {
+      if (resumePayload === undefined && !allowInterruptedWithoutResume) {
         throw new InvalidGraphLifecycleTransitionException(
           `Conversation '${conversationId}' has an interrupted workflow awaiting resumePayload.`,
         );
@@ -88,7 +95,13 @@ export class SchedulingWorkflowRecoveryPolicy {
       );
     }
 
-    if (validatedState.phase === 'COMPLETED') {
+    if (
+      validatedState.phase === 'COMPLETED' &&
+      !(
+        validatedState.intent === 'CHECK_AVAILABILITY' &&
+        validatedState.validatedState.availabilityResult !== null
+      )
+    ) {
       return {
         status: 'TERMINAL_COMPLETED',
         action: 'RESET_TERMINAL',
