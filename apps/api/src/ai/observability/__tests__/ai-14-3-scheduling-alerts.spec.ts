@@ -110,7 +110,11 @@ describe('AI-14.3.1 — Prometheus Alert Rules & Metric Alignment', () => {
   });
 
   it('emits valid Prometheus text for synthetic firing conditions and recovers cleanly', () => {
-    const metrics = new AiMetricsService(undefined, { enabled: true });
+    const targetEnvironment = 'development';
+    const metrics = new AiMetricsService(undefined, {
+      enabled: true,
+      environment: targetEnvironment,
+    });
 
     // Synthetic firing conditions
     metrics.recordSchedulingOperation({
@@ -189,6 +193,8 @@ describe('AI-14.3.1 — Prometheus Alert Rules & Metric Alignment', () => {
     });
 
     const firingText = metrics.renderPrometheusMetrics();
+    expect(firingText).toContain('# HELP ai_requests_failed_total');
+    expect(firingText).toContain('# TYPE ai_requests_failed_total counter');
     expect(firingText).toContain(
       'ai_scheduling_operations_total{operation_type="BOOK",outcome="OUTCOME_UNKNOWN"} 1',
     );
@@ -202,7 +208,19 @@ describe('AI-14.3.1 — Prometheus Alert Rules & Metric Alignment', () => {
       'ai_provider_timeouts_total{operation="scheduling.extraction",provider="ollama",role="chat"} 1',
     );
     expect(firingText).toContain(
-      'ai_requests_failed_total{environment="development",error_category="EXTRACTION_SCHEMA_VALIDATION_FAILED",model="qwen3:4b",operation="scheduling.extraction",provider="ollama"} 1',
+      `ai_requests_failed_total{environment="${targetEnvironment}",error_category="EXTRACTION_SCHEMA_VALIDATION_FAILED",model="qwen3:4b",operation="scheduling.extraction",provider="ollama"} 1`,
+    );
+    expect(firingText).toContain(
+      `ai_requests_failed_total{environment="${targetEnvironment}",error_category="ROUTING_ERROR",model="routing-classifier",operation="scheduling.routing",provider="ollama"} 1`,
+    );
+    expect(firingText).toContain(
+      `ai_requests_total{environment="${targetEnvironment}",model="qwen3:4b",operation="scheduling.extraction",provider="ollama",status="FAILED"} 1`,
+    );
+    expect(firingText).toContain(
+      `ai_requests_total{environment="${targetEnvironment}",model="routing-classifier",operation="scheduling.routing",provider="ollama",status="FAILED"} 1`,
+    );
+    expect(firingText).toContain(
+      `ai_request_duration_ms_count{environment="${targetEnvironment}",model="qwen3:4b",operation="scheduling.extraction",provider="ollama",status="FAILED"} 1`,
     );
     expect(firingText).toContain(
       'ai_provider_availability{model="qwen3:4b",provider="ollama",role="chat"} 0',
@@ -253,5 +271,51 @@ describe('AI-14.3.1 — Prometheus Alert Rules & Metric Alignment', () => {
     );
     expect(recoveredText).toContain('ai_db_connectivity{component="postgres"} 1');
     expect(recoveredText).toContain('ai_db_connections_active{state="active"} 10');
+  });
+
+  it('maintains consistent environment labels across request counters and isolates independent registries', () => {
+    const devMetrics = new AiMetricsService(undefined, {
+      enabled: true,
+      environment: 'development',
+    });
+    const testMetrics = new AiMetricsService(undefined, {
+      enabled: true,
+      environment: 'test',
+    });
+
+    devMetrics.recordRequestFailed({
+      operation: 'scheduling.extraction',
+      provider: 'ollama',
+      model: 'qwen3:4b',
+      errorCategory: 'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+      durationMs: 400,
+    });
+    testMetrics.recordRequestCompleted({
+      operation: 'scheduling.extraction',
+      provider: 'ollama',
+      model: 'qwen3:4b',
+      status: 'SUCCESS',
+      durationMs: 150,
+    });
+
+    const devText = devMetrics.renderPrometheusMetrics();
+    const testText = testMetrics.renderPrometheusMetrics();
+
+    expect(devText).toContain(
+      'ai_requests_failed_total{environment="development",error_category="EXTRACTION_SCHEMA_VALIDATION_FAILED",model="qwen3:4b",operation="scheduling.extraction",provider="ollama"} 1',
+    );
+    expect(devText).toContain(
+      'ai_requests_total{environment="development",model="qwen3:4b",operation="scheduling.extraction",provider="ollama",status="FAILED"} 1',
+    );
+    expect(devText).not.toContain('environment="test"');
+
+    expect(testText).toContain(
+      'ai_requests_total{environment="test",model="qwen3:4b",operation="scheduling.extraction",provider="ollama",status="SUCCESS"} 1',
+    );
+    expect(testText).toContain(
+      'ai_request_duration_ms_count{environment="test",model="qwen3:4b",operation="scheduling.extraction",provider="ollama",status="SUCCESS"} 1',
+    );
+    expect(testText).not.toContain('environment="development"');
+    expect(testText).not.toContain('ai_requests_failed_total{');
   });
 });

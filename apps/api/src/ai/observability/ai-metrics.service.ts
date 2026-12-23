@@ -27,6 +27,7 @@ export interface AiMetricsExporterPort {
 export interface AiMetricsServiceOptions {
   readonly enabled?: boolean;
   readonly maxSeriesPerMetric?: number;
+  readonly environment?: string;
 }
 
 function resolveMetricsEnabledFromEnv(): boolean {
@@ -50,6 +51,7 @@ export class AiMetricsService {
   private readonly logger = new Logger(AiMetricsService.name);
   private readonly registry: AiMetricsRegistry;
   private readonly enabled: boolean;
+  private readonly environment: string;
   private internalErrorCount = 0;
   private hasLoggedExporterWarning = false;
 
@@ -61,6 +63,11 @@ export class AiMetricsService {
     options?: AiMetricsServiceOptions,
   ) {
     this.enabled = options?.enabled ?? resolveMetricsEnabledFromEnv();
+    const configuredEnvironment = options?.environment?.trim();
+    this.environment =
+      configuredEnvironment && configuredEnvironment.length > 0
+        ? configuredEnvironment
+        : (process.env.NODE_ENV ?? 'development');
     this.registry = new AiMetricsRegistry(options?.maxSeriesPerMetric);
     this.registerDefaultMetrics();
   }
@@ -119,7 +126,7 @@ export class AiMetricsService {
         provider: labels.provider,
         model: labels.model,
         status: labels.status,
-        environment: labels.environment ?? process.env.NODE_ENV ?? 'development',
+        environment: labels.environment ?? this.environment,
       };
       this.registry.increment(AI_METRIC_NAMES.REQUESTS_TOTAL, metricLabels);
       this.registry.observe(AI_METRIC_NAMES.REQUEST_DURATION_MS, labels.durationMs, metricLabels);
@@ -138,7 +145,7 @@ export class AiMetricsService {
     environment?: string;
   }): void {
     this.safeExecute(() => {
-      const env = labels.environment ?? process.env.NODE_ENV ?? 'development';
+      const env = labels.environment ?? this.environment;
       const terminalStatus = labels.status ?? 'FAILED';
       const requestLabels = {
         operation: labels.operation,
@@ -356,7 +363,7 @@ export class AiMetricsService {
         error_category: labels.errorCategory,
         error_code: labels.errorCode,
         is_terminal: labels.isTerminal,
-        environment: labels.environment ?? process.env.NODE_ENV ?? 'development',
+        environment: labels.environment ?? this.environment,
       };
       this.registry.increment(AI_METRIC_NAMES.INGESTION_FAILURES, metricLabels);
       this.notifyExporter(AI_METRIC_NAMES.INGESTION_FAILURES, 1, metricLabels);
@@ -372,7 +379,7 @@ export class AiMetricsService {
       const metricLabels = {
         error_category: labels.errorCategory,
         error_code: labels.errorCode,
-        environment: labels.environment ?? process.env.NODE_ENV ?? 'development',
+        environment: labels.environment ?? this.environment,
       };
       this.registry.increment(AI_METRIC_NAMES.INGESTION_VALIDATION_REJECTIONS, metricLabels);
       this.notifyExporter(AI_METRIC_NAMES.INGESTION_VALIDATION_REJECTIONS, 1, metricLabels);
