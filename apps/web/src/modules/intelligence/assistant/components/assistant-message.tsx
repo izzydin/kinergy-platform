@@ -65,9 +65,14 @@ export const AssistantMessage: React.FC<AssistantMessageProps> = React.memo(
     const hasText = Boolean(message.content && message.content.trim().length > 0);
     const isTerminalSuccess = message.status === 'success';
 
+    const hasSchedulingInteraction = Boolean(
+      message.schedulingInteraction || message.schedulingInteractionInvalid,
+    );
+
     // Insufficient Knowledge / Abstention detection (ER.06 Condition C)
     const isAbstention =
       isTerminalSuccess &&
+      !hasSchedulingInteraction &&
       (message.grounded === false ||
         message.metadata?.finishReason === 'insufficient_context' ||
         message.metadata?.finishReason === 'INSUFFICIENT_EVIDENCE' ||

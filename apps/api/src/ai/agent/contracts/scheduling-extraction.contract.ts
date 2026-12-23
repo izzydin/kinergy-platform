@@ -1,6 +1,15 @@
 import { AppointmentTypeEnum } from '@kinergy-platform/core';
 import { z } from 'zod';
-import { SchedulingIntent, schedulingIntentSchema } from './scheduling-intent.taxonomy';
+import {
+  ProhibitedExtractionFieldException,
+  SchedulingExtractionException,
+  SemanticExtractionValidationException,
+} from '../errors/scheduling-extraction.exceptions';
+import {
+  SCHEDULING_INTENT_DEFINITIONS,
+  SchedulingIntent,
+  schedulingIntentSchema,
+} from './scheduling-intent.taxonomy';
 
 export const SCHEDULING_EXTRACTION_SCHEMA_VERSION = 1 as const;
 
@@ -310,13 +319,295 @@ export function createEmptySchedulingExtractionResult(
     },
     metadata: {
       schemaVersion: SCHEDULING_EXTRACTION_SCHEMA_VERSION,
-      status: 'INCOMPLETE',
+      status: intent === 'UNKNOWN' ? 'UNSUPPORTED' : 'INCOMPLETE',
       missingFields: [],
       ambiguousFields: [],
       unrecognizedValues: [],
       sourceEvidence: [],
     },
   };
+}
+
+const ABSENT_ONLY_STATUSES: ReadonlySet<string> = new Set(['ABSENT']);
+const UNRESOLVED_NORMALIZATION_STATUSES: ReadonlySet<string> = new Set([
+  'ABSENT',
+  'AMBIGUOUS',
+  'UNRECOGNIZED',
+]);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isBlankString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length === 0;
+}
+
+function normalizeEntityCandidate(
+  entityRaw: unknown,
+  rawKey: 'rawMention' | 'rawDescription',
+  normalizedKey: string | null,
+  normalizedStatuses: ReadonlySet<string>,
+  hasAmbiguityNote: boolean,
+): unknown {
+  if (!isPlainRecord(entityRaw)) {
+    return entityRaw;
+  }
+
+  const status = entityRaw['status'];
+  let copy: Record<string, unknown> | null = null;
+  const ensureCopy = (): Record<string, unknown> => {
+    if (!copy) {
+      copy = { ...entityRaw };
+    }
+    return copy;
+  };
+
+  if (status === 'ABSENT' && isBlankString(entityRaw[rawKey])) {
+    ensureCopy()[rawKey] = null;
+  }
+
+  if (
+    normalizedKey !== null &&
+    typeof status === 'string' &&
+    normalizedStatuses.has(status) &&
+    isBlankString(entityRaw[normalizedKey])
+  ) {
+    ensureCopy()[normalizedKey] = null;
+  }
+
+  if (hasAmbiguityNote && isBlankString(entityRaw['ambiguityNote'])) {
+    ensureCopy()['ambiguityNote'] = null;
+  }
+
+  return copy ?? entityRaw;
+}
+
+/**
+ * Conservatively normalizes explicitly allowlisted empty/whitespace-only nullable
+ * strings to null according to field-specific status rules, without mutating input
+ * or repairing missing/malformed structures.
+ */
+export function normalizeSchedulingExtractionCandidate(candidate: unknown): unknown {
+  if (!isPlainRecord(candidate)) {
+    return candidate;
+  }
+
+  let rootCopy: Record<string, unknown> | null = null;
+  const ensureRootCopy = (): Record<string, unknown> => {
+    if (!rootCopy) {
+      rootCopy = { ...candidate };
+    }
+    return rootCopy;
+  };
+
+  const rawIntent = candidate['intentClassification'];
+  if (isPlainRecord(rawIntent) && isBlankString(rawIntent['ambiguityReason'])) {
+    ensureRootCopy()['intentClassification'] = {
+      ...rawIntent,
+      ambiguityReason: null,
+    };
+  }
+
+  const rawEntities = candidate['entities'];
+  if (isPlainRecord(rawEntities)) {
+    const normalizedEntities: Record<string, unknown> = { ...rawEntities };
+    let entitiesChanged = false;
+
+    const specs: ReadonlyArray<{
+      key: keyof ExtractedSchedulingEntities;
+      rawKey: 'rawMention' | 'rawDescription';
+      normalizedKey: string | null;
+      normalizedStatuses: ReadonlySet<string>;
+      hasAmbiguityNote: boolean;
+    }> = [
+      {
+        key: 'beneficiary',
+        rawKey: 'rawMention',
+        normalizedKey: 'normalizedName',
+        normalizedStatuses: ABSENT_ONLY_STATUSES,
+        hasAmbiguityNote: true,
+      },
+      {
+        key: 'assignedProfessional',
+        rawKey: 'rawMention',
+        normalizedKey: 'normalizedName',
+        normalizedStatuses: ABSENT_ONLY_STATUSES,
+        hasAmbiguityNote: true,
+      },
+      {
+        key: 'requestedDate',
+        rawKey: 'rawMention',
+        normalizedKey: 'normalizedIsoDate',
+        normalizedStatuses: UNRESOLVED_NORMALIZATION_STATUSES,
+        hasAmbiguityNote: true,
+      },
+      {
+        key: 'requestedTime',
+        rawKey: 'rawMention',
+        normalizedKey: 'normalizedTime24h',
+        normalizedStatuses: UNRESOLVED_NORMALIZATION_STATUSES,
+        hasAmbiguityNote: true,
+      },
+      {
+        key: 'appointmentReference',
+        rawKey: 'rawDescription',
+        normalizedKey: null,
+        normalizedStatuses: ABSENT_ONLY_STATUSES,
+        hasAmbiguityNote: true,
+      },
+      {
+        key: 'serviceType',
+        rawKey: 'rawMention',
+        normalizedKey: 'normalizedType',
+        normalizedStatuses: UNRESOLVED_NORMALIZATION_STATUSES,
+        hasAmbiguityNote: true,
+      },
+      {
+        key: 'reason',
+        rawKey: 'rawMention',
+        normalizedKey: null,
+        normalizedStatuses: ABSENT_ONLY_STATUSES,
+        hasAmbiguityNote: false,
+      },
+    ];
+
+    for (const spec of specs) {
+      if (spec.key in rawEntities) {
+        const before = rawEntities[spec.key];
+        const after = normalizeEntityCandidate(
+          before,
+          spec.rawKey,
+          spec.normalizedKey,
+          spec.normalizedStatuses,
+          spec.hasAmbiguityNote,
+        );
+        if (after !== before) {
+          normalizedEntities[spec.key] = after;
+          entitiesChanged = true;
+        }
+      }
+    }
+
+    if (entitiesChanged) {
+      ensureRootCopy()['entities'] = normalizedEntities;
+    }
+  }
+
+  return rootCopy ?? candidate;
+}
+
+function validateEntitySemantics(
+  path: string,
+  status: ExtractionFieldStatus,
+  rawValue: string | null,
+  normalizedValue?: unknown,
+  ambiguityNote?: string | null,
+): void {
+  switch (status) {
+    case 'ABSENT':
+      if (normalizedValue !== undefined && normalizedValue !== null) {
+        throw new SchedulingExtractionException(
+          'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+          `Semantic validation failed at ${path}: status ABSENT requires normalized value to be null.`,
+        );
+      }
+      if (ambiguityNote !== undefined && ambiguityNote !== null) {
+        throw new SchedulingExtractionException(
+          'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+          `Semantic validation failed at ${path}: status ABSENT requires ambiguityNote to be null.`,
+        );
+      }
+      if (rawValue !== null) {
+        throw new SemanticExtractionValidationException(
+          path,
+          'ABSENT_WITH_NON_NULL_RAW_VALUE',
+          `Semantic validation failed at ${path}: status ABSENT requires raw value to be null.`,
+        );
+      }
+      return;
+    case 'PRESENT':
+      if (rawValue === null) {
+        throw new SchedulingExtractionException(
+          'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+          `Semantic validation failed at ${path}: status PRESENT requires a non-null raw value.`,
+        );
+      }
+      return;
+    case 'AMBIGUOUS':
+      if (rawValue === null) {
+        throw new SchedulingExtractionException(
+          'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+          `Semantic validation failed at ${path}: status AMBIGUOUS requires a non-null raw value.`,
+        );
+      }
+      return;
+    case 'UNRECOGNIZED':
+      if (rawValue === null) {
+        throw new SchedulingExtractionException(
+          'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+          `Semantic validation failed at ${path}: status UNRECOGNIZED requires a non-null raw value.`,
+        );
+      }
+      if (normalizedValue !== undefined && normalizedValue !== null) {
+        throw new SchedulingExtractionException(
+          'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+          `Semantic validation failed at ${path}: status UNRECOGNIZED requires normalized value to be null.`,
+        );
+      }
+      return;
+  }
+}
+
+/**
+ * Deterministically validates semantic consistency between entity statuses and
+ * extracted values after structural Zod validation.
+ */
+export function validateSchedulingExtractionSemantics(result: SchedulingExtractionResult): void {
+  const { entities } = result;
+  validateEntitySemantics(
+    'entities.beneficiary',
+    entities.beneficiary.status,
+    entities.beneficiary.rawMention,
+    entities.beneficiary.normalizedName,
+    entities.beneficiary.ambiguityNote,
+  );
+  validateEntitySemantics(
+    'entities.assignedProfessional',
+    entities.assignedProfessional.status,
+    entities.assignedProfessional.rawMention,
+    entities.assignedProfessional.normalizedName,
+    entities.assignedProfessional.ambiguityNote,
+  );
+  validateEntitySemantics(
+    'entities.requestedDate',
+    entities.requestedDate.status,
+    entities.requestedDate.rawMention,
+    entities.requestedDate.normalizedIsoDate,
+    entities.requestedDate.ambiguityNote,
+  );
+  validateEntitySemantics(
+    'entities.requestedTime',
+    entities.requestedTime.status,
+    entities.requestedTime.rawMention,
+    entities.requestedTime.normalizedTime24h,
+    entities.requestedTime.ambiguityNote,
+  );
+  validateEntitySemantics(
+    'entities.appointmentReference',
+    entities.appointmentReference.status,
+    entities.appointmentReference.rawDescription,
+    undefined,
+    entities.appointmentReference.ambiguityNote,
+  );
+  validateEntitySemantics(
+    'entities.serviceType',
+    entities.serviceType.status,
+    entities.serviceType.rawMention,
+    entities.serviceType.normalizedType,
+    entities.serviceType.ambiguityNote,
+  );
+  validateEntitySemantics('entities.reason', entities.reason.status, entities.reason.rawMention);
 }
 
 function assertNoProhibitedFields(node: unknown, path = 'root'): void {
@@ -330,9 +621,7 @@ function assertNoProhibitedFields(node: unknown, path = 'root'): void {
   const record = node as Record<string, unknown>;
   for (const field of PROHIBITED_EXTRACTION_FIELDS) {
     if (field in record) {
-      throw new Error(
-        `SchedulingExtractionResult must not contain prohibited identity or canonical ID field '${field}' at ${path}.`,
-      );
+      throw new ProhibitedExtractionFieldException(field, path);
     }
   }
   for (const [key, value] of Object.entries(record)) {
@@ -341,10 +630,58 @@ function assertNoProhibitedFields(node: unknown, path = 'root'): void {
 }
 
 /**
- * Validates runtime shape, schema version, non-empty absent semantics, and absence
- * of any prohibited identity, authorization, or canonical ID fields.
+ * Deterministically derives authoritative metadata.status from the validated intent,
+ * clarity flag, taxonomy required/optional signals, and entity statuses.
+ */
+export function deriveSchedulingExtractionMetadataStatus(
+  result: SchedulingExtractionResult,
+): ExtractionOverallStatus {
+  const { intent, isClear } = result.intentClassification;
+  if (intent === 'UNKNOWN') {
+    return 'UNSUPPORTED';
+  }
+  if (!isClear) {
+    return 'AMBIGUOUS';
+  }
+
+  const definition = SCHEDULING_INTENT_DEFINITIONS[intent];
+  const entityMap = result.entities as unknown as Record<
+    string,
+    { readonly status: ExtractionFieldStatus } | undefined
+  >;
+  const relevantSignals = [...definition.requiredSignals, ...definition.optionalSignals];
+
+  if (relevantSignals.some((signal) => entityMap[signal]?.status === 'AMBIGUOUS')) {
+    return 'AMBIGUOUS';
+  }
+  if (definition.requiredSignals.some((signal) => entityMap[signal]?.status !== 'PRESENT')) {
+    return 'INCOMPLETE';
+  }
+  return 'COMPLETE';
+}
+
+/**
+ * Validates prohibited-field boundaries, field-specific normalization, runtime shape,
+ * schema version, non-empty absent semantics, deterministic semantic consistency,
+ * and authoritative taxonomy-driven metadata.status derivation.
  */
 export function validateSchedulingExtractionResult(candidate: unknown): SchedulingExtractionResult {
   assertNoProhibitedFields(candidate);
-  return schedulingExtractionResultSchema.parse(candidate) as SchedulingExtractionResult;
+  const normalizedCandidate = normalizeSchedulingExtractionCandidate(candidate);
+  assertNoProhibitedFields(normalizedCandidate);
+  const result = schedulingExtractionResultSchema.parse(
+    normalizedCandidate,
+  ) as SchedulingExtractionResult;
+  validateSchedulingExtractionSemantics(result);
+  const derivedStatus = deriveSchedulingExtractionMetadataStatus(result);
+  if (result.metadata.status === derivedStatus) {
+    return result;
+  }
+  return {
+    ...result,
+    metadata: {
+      ...result.metadata,
+      status: derivedStatus,
+    },
+  };
 }

@@ -1,0 +1,161 @@
+# ==============================================================================
+# Kinergy Platform — AI-14.3.1 Scheduling Agent Prometheus Alert Rules
+# Based on AI-11 AiMetricsService (apps/api/src/ai/observability/ai-metrics.types.ts)
+# Note: Thresholds marked [PROPOSED] require operational approval before enforcement.
+# ==============================================================================
+
+groups:
+  - name: kinergy_ai_scheduling_critical
+    interval: 30s
+    rules:
+      - alert: KynergySchedulingOutcomeUnknownDetected
+        expr: increase(ai_scheduling_operations_total{outcome="OUTCOME_UNKNOWN"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: ai-scheduling
+          abort_condition: 'true'
+        annotations:
+          summary: 'Unreconciled OUTCOME_UNKNOWN scheduling operation detected'
+          impact: 'An appointment mutation timed out or crashed mid-commit; clinic calendar state may diverge from user-visible response.'
+          response: 'Reconcile ai_scheduling_booking_operations against appointments using operation_id and correlation_id. If spiking, set AI_LANGGRAPH_ENABLED=false and restart API.'
+
+      - alert: KynergySchedulingExtractionTimeoutAbort
+        expr: >-
+          sum(rate(ai_provider_timeouts_total{operation="scheduling.extraction"}[10m]))
+          / clamp_min(sum(rate(ai_scheduling_graph_executions_total[10m])), 0.001) > 0.10
+        for: 5m
+        labels:
+          severity: critical
+          component: ai-scheduling
+          abort_condition: 'true'
+        annotations:
+          summary: 'Scheduling intent extraction timeout rate exceeds 10% (AI-13.11 abort threshold)'
+          impact: 'Scheduling turns are failing closed due to Ollama/qwen3:4b timeouts.'
+          response: 'Inspect Ollama GPU/queue health and AI_OLLAMA_REQUEST_TIMEOUT_MS. Per AI-13.11 abort criteria, set AI_LANGGRAPH_ENABLED=false and restart API if SLA degrades.'
+
+      - alert: KynergySchedulingGraphExecutionFailureRateHigh
+        # [PROPOSED] 5% failure rate threshold pending AI-14.7 canary approval
+        expr: >-
+          sum(rate(ai_scheduling_graph_executions_total{status="FAILED"}[5m]))
+          / clamp_min(sum(rate(ai_scheduling_graph_executions_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          component: ai-scheduling
+          threshold_status: proposed
+        annotations:
+          summary: '[PROPOSED] Scheduling graph execution failure rate > 5%'
+          impact: 'LangGraph runtime or PostgreSQL checkpoint persistence is failing for active scheduling conversations.'
+          response: 'Check API logs by x-correlation-id, verify ai_langgraph_checkpoints DB connectivity, and verify LANGGRAPH_CHECKPOINTER_PROVIDER=postgres.'
+
+      - alert: KynergySchedulingRoutingClassificationFailure
+        # [PROPOSED] >3 routing failures in 5m pending AI-14.7 canary approval
+        expr: increase(ai_requests_failed_total{operation="scheduling.routing"}[5m]) > 3
+        for: 5m
+        labels:
+          severity: critical
+          component: ai-scheduling
+          threshold_status: proposed
+        annotations:
+          summary: '[PROPOSED] Scheduling routing classification failures detected'
+          impact: 'While AI_LANGGRAPH_ENABLED=true, routing failures block both scheduling and ordinary RAG turns in AiConversation.'
+          response: 'Verify Ollama qwen3:4b availability and checkpointer health. If persistent, set AI_LANGGRAPH_ENABLED=false to restore ordinary RAG isolation.'
+
+      - alert: KynergySchedulingSecurityBoundaryDenials
+        expr: increase(ai_scheduling_security_events_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: ai-scheduling
+          threshold_status: established
+        annotations:
+          summary: 'Scheduling security boundary denial or tool limit violation'
+          impact: 'Potential cross-tenant access attempt, unauthorized actor resume, or tool-call loop limit breach.'
+          response: 'Audit SecurityAuditService events and API logs for boundary and reason_code; verify no cross-tenant leakage.'
+
+      - alert: KynergySchedulingInferenceProviderUnavailable
+        expr: ai_provider_availability{role="chat"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: ai-inference
+          threshold_status: established
+        annotations:
+          summary: 'Ollama chat inference provider unavailable'
+          impact: 'All scheduling NL routing, intent extraction, and RAG generation requests fail closed.'
+          response: 'Verify Ollama process, GPU health, and network/TLS reachability from API.'
+
+      - alert: KynergySchedulingDatabaseConnectivityLost
+        expr: ai_db_connectivity == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: ai-database
+          threshold_status: established
+        annotations:
+          summary: 'PostgreSQL database connectivity lost'
+          impact: 'LangGraph checkpointing, booking operations, and core platform queries are unavailable.'
+          response: 'Verify PostgreSQL primary health, network path, and kinergy_app credentials.'
+
+  - name: kinergy_ai_scheduling_warnings
+    interval: 30s
+    rules:
+      - alert: KynergySchedulingExtractionSchemaValidationSpike
+        # [PROPOSED] 5% DEF-FG2-01 schema validation failure rate pending canary approval
+        expr: >-
+          sum(rate(ai_requests_failed_total{operation="scheduling.extraction",error_category="EXTRACTION_SCHEMA_VALIDATION_FAILED"}[15m]))
+          / clamp_min(sum(rate(ai_scheduling_graph_executions_total[15m])), 0.001) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          component: ai-scheduling
+          defect_ref: DEF-FG2-01
+          threshold_status: proposed
+        annotations:
+          summary: '[PROPOSED] Elevated DEF-FG2-01 extraction schema validation failures (> 5%)'
+          impact: 'Terse or ambiguous Spanish user phrasing is failing schema validation and failing closed without RAG fallback.'
+          response: 'Review anonymized failure counts and model behavior; verify qwen3:4b quantization and context window settings.'
+
+      - alert: KynergySchedulingSlotConflictSpike
+        # [PROPOSED] >5 slot conflicts in 15m pending canary approval
+        expr: increase(ai_scheduling_operations_total{outcome="SLOT_CONFLICT"}[15m]) > 5
+        for: 5m
+        labels:
+          severity: warning
+          component: ai-scheduling
+          threshold_status: proposed
+        annotations:
+          summary: '[PROPOSED] Elevated scheduling slot conflicts (> 5 in 15m)'
+          impact: 'Concurrent bookings are colliding on identical calendar slots; double-booking is prevented but user retries increase.'
+          response: 'Verify SlotFinderEngine freshness and confirm zero duplicate appointments were created.'
+
+      - alert: KynergySchedulingDatabasePoolSaturation
+        # [PROPOSED] >60 active/idle connections (assuming max_connections=100; adjust per target DB)
+        expr: sum(ai_db_connections_active) > 60
+        for: 5m
+        labels:
+          severity: warning
+          component: ai-database
+          threshold_status: proposed
+        annotations:
+          summary: '[PROPOSED] PostgreSQL connection count exceeds 60% of baseline 100-connection budget'
+          impact: 'Approaching database connection saturation across API replicas and checkpointer.'
+          response: 'Inspect pg_stat_activity by state and verify connection_limit per API replica.'
+
+      - alert: KynergySchedulingGraphLatencyP95High
+        # [PROPOSED] 15000ms P95 graph duration pending AI-14.4/AI-14.7 approval
+        expr: >-
+          histogram_quantile(
+            0.95,
+            sum(rate(ai_scheduling_graph_duration_ms_bucket[10m])) by (le)
+          ) > 15000
+        for: 10m
+        labels:
+          severity: warning
+          component: ai-scheduling
+          threshold_status: proposed
+        annotations:
+          summary: '[PROPOSED] Scheduling graph P95 execution duration exceeds 15,000 ms'
+          impact: 'Approaching 25,000 ms LangGraph execution timeout and degrading clinic UX.'
+          response: 'Inspect Ollama queue depth, GPU utilization, and PostgreSQL checkpoint latency.'

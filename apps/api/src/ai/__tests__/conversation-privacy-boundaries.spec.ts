@@ -252,4 +252,72 @@ describe('AI-10.9-05: Conversation, Prompt, and AI Response Privacy Boundaries',
       );
     });
   });
+
+  describe('7. CI Prefix Boundary Regression (DEMO-04.2.2)', () => {
+    const ordinarySpanishWords = ['circuitos', 'ciudadano', 'cinturón', 'científico'];
+    const validIdentifiers = [
+      'CI 12345678',
+      'CI: 12345678',
+      'C.I.12345678',
+      'DNI-12345678',
+      'MRN 998877',
+      'SSN 123-45-6789',
+    ];
+
+    it('does not flag or redact ordinary Spanish words starting with "ci" across prompt, history, and response paths', () => {
+      const text =
+        'Los ejercicios de sobrecarga progresiva y circuitos funcionales benefician al ciudadano con cinturón lumbar y respaldo científico.';
+
+      // 1. Prompt evaluation (repeated invocations for lastIndex determinism)
+      for (let i = 0; i < 3; i++) {
+        const promptEval = guard.evaluatePrompt(text);
+        expect(promptEval.classification).toBe('OPERATIONAL_SAFE');
+        expect(promptEval.detectedSignals).not.toContain('NATIONAL_OR_MEDICAL_ID');
+      }
+
+      // 2. History sanitization
+      const history: ChatMessage[] = [{ role: 'assistant', content: text }];
+      const sanitizedHistory = guard.sanitizeHistoryMessages(history);
+      expect(sanitizedHistory[0]!.content).toBe(text);
+
+      // 3. Final response sanitization (repeated invocations)
+      for (let i = 0; i < 3; i++) {
+        const resp = guard.validateAndSanitizeResponse(text);
+        expect(resp.safe).toBe(true);
+        expect(resp.redactionApplied).toBe(false);
+        expect(resp.sanitizedAnswer).toBe(text);
+        for (const word of ordinarySpanishWords) {
+          expect(resp.sanitizedAnswer).toContain(word);
+        }
+      }
+    });
+
+    it('continues to detect and redact valid CI, DNI, MRN, and SSN identifiers across all privacy paths', () => {
+      for (const id of validIdentifiers) {
+        const sample = `Referencia del registro ${id} en el sistema.`;
+
+        // 1. Prompt evaluation (repeated)
+        for (let i = 0; i < 2; i++) {
+          const promptEval = guard.evaluatePrompt(sample);
+          expect(promptEval.classification).toBe('PROHIBITED_CLINICAL_OR_PHI');
+          expect(promptEval.detectedSignals).toContain('NATIONAL_OR_MEDICAL_ID');
+        }
+
+        // 2. History sanitization
+        const sanitizedHistory = guard.sanitizeHistoryMessages([{ role: 'user', content: sample }]);
+        expect(sanitizedHistory[0]!.content).toBe(
+          ConversationPrivacyGuardService.REDACTED_HISTORY_PLACEHOLDER,
+        );
+
+        // 3. Final response sanitization (repeated)
+        for (let i = 0; i < 2; i++) {
+          const resp = guard.validateAndSanitizeResponse(sample);
+          expect(resp.safe).toBe(true);
+          expect(resp.redactionApplied).toBe(true);
+          expect(resp.sanitizedAnswer).toContain('[REDACTED_ID]');
+          expect(resp.sanitizedAnswer).not.toContain(id);
+        }
+      }
+    });
+  });
 });

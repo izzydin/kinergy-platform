@@ -1,4 +1,4 @@
-import { DynamicModule, Module, Optional } from '@nestjs/common';
+import { DynamicModule, Module, OnModuleInit, Optional } from '@nestjs/common';
 import {
   AI_CONVERSATION_REPOSITORY_PORT,
   IAiConversationRepositoryPort,
@@ -6,6 +6,8 @@ import {
 import { AI_CONFIG_TOKEN } from '../ai.tokens';
 import type { AiConfiguration } from '../config/ai.config';
 import { PrismaService } from '../../platform/persistence/prisma/prisma.service';
+import { SchedulingModule } from '../../scheduling/scheduling.module';
+import { SchedulingClarificationGraph } from './graphs/scheduling-clarification.graph';
 import { InMemoryLangGraphCheckpointerAdapter } from './adapters/in-memory-langgraph-checkpointer.adapter';
 import { InMemorySchedulingBookingOperationStoreAdapter } from './adapters/in-memory-scheduling-booking-operation-store.adapter';
 import { LangGraphRuntimeAdapter } from './adapters/langgraph-runtime.adapter';
@@ -89,6 +91,7 @@ export function createCheckpointerProvider(
  * Imported once by AiModule to guarantee a single runtime instance without circular dependencies.
  */
 @Module({
+  imports: [SchedulingModule],
   providers: [
     {
       provide: LANGGRAPH_CHECKPOINTER_PROVIDER,
@@ -136,6 +139,7 @@ export function createCheckpointerProvider(
     CancelAppointmentToolHandler,
     SchedulingToolRegistryService,
     SchedulingIdentityResolverService,
+    SchedulingClarificationGraph,
     SchedulingAppointmentDiscoveryService,
     {
       provide: SCHEDULING_APPOINTMENT_DISCOVERY_PORT,
@@ -198,6 +202,7 @@ export function createCheckpointerProvider(
     CancelAppointmentToolHandler,
     SchedulingToolRegistryService,
     SchedulingIdentityResolverService,
+    SchedulingClarificationGraph,
     SCHEDULING_APPOINTMENT_DISCOVERY_PORT,
     SchedulingAppointmentDiscoveryService,
     SCHEDULING_AVAILABILITY_PORT,
@@ -211,7 +216,23 @@ export function createCheckpointerProvider(
     CancelAppointmentToolHandler,
   ],
 })
-export class AgentRuntimeModule {
+export class AgentRuntimeModule implements OnModuleInit {
+  constructor(
+    @Optional()
+    private readonly registry?: LangGraphRegistryService,
+    @Optional()
+    private readonly clarificationGraph?: SchedulingClarificationGraph,
+  ) {}
+
+  public onModuleInit(): void {
+    if (
+      this.registry &&
+      this.clarificationGraph &&
+      !this.registry.has(this.clarificationGraph.graphId)
+    ) {
+      this.registry.register(this.clarificationGraph);
+    }
+  }
   public static register(
     config: AiConfiguration,
     @Optional() prisma?: PrismaService,

@@ -61,11 +61,13 @@ export interface AiConfiguration {
   generationMaxRetries: number;
   generationRetryBaseDelayMs: number;
   generationRetryMaxDelayMs: number;
-  // LangGraph Agent Runtime Configuration (AI-13.1)
+  // LangGraph Agent Runtime Configuration (AI-13.1 & AI-14.4.2)
   langgraphEnabled: boolean;
   langgraphRecursionLimit: number;
   langgraphExecutionTimeoutMs: number;
   langgraphCheckpointerProvider: 'memory' | 'postgres';
+  langgraphCanaryTenantIds?: readonly string[];
+  langgraphCanaryUserIds?: readonly string[];
   // Aliases for backwards compatibility
   llmModel: string;
   timeoutMs: number;

@@ -1,6 +1,11 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { SchedulingRoutingClassificationResult } from '../contracts/scheduling-routing.contract';
 import type { SchedulingExtractionResult } from '../contracts/scheduling-extraction.contract';
+import {
+  getRemainingSchedulingBudgetMs,
+  isSchedulingCallerCancelled,
+  type SchedulingTurnBudget,
+} from '../contracts/scheduling-turn-budget';
 import { SchedulingExtractionException } from '../errors/scheduling-extraction.exceptions';
 import {
   type ISchedulingIntentExtractorPort,
@@ -21,6 +26,7 @@ export interface ClassifyRoutingTurnInput {
   readonly correlationId?: string;
   readonly executionId?: string;
   readonly signal?: AbortSignal;
+  readonly turnBudget?: SchedulingTurnBudget;
 }
 
 const COMPOUND_CLINICAL_QUESTION_PATTERN =
@@ -28,6 +34,15 @@ const COMPOUND_CLINICAL_QUESTION_PATTERN =
 
 const CLINICAL_INFO_QUESTION_PATTERN =
   /\b(que es|cuales son|por que|como funciona|explicame|beneficios de|ejercicios? (para|ayudan|puedo)|fortalecer|cuanto dura|duracion de|cuanto cuesta|precio de|como me preparo)\b/i;
+
+const INFORMATIONAL_POLICY_OR_PREP_PATTERN =
+  /\b(que debo llevar|que necesito llevar|que hay que llevar|que ropa|zapatillas|a que hora (debo |tengo que )?llegar|cuanto antes (debo )?llegar|primera sesion|antes de (mi|la) primera sesion|requisitos? para|politica de|reglas? de|condiciones? de|normas? de|con cuanta anticipacion|cuanto tiempo antes|cuantas horas antes|plazo (?:minimo )?para (?:cancelar|reprogramar)|para que no me descuenten|sin penalizacion|como puedo (reprogramar|cancelar)|como funciona (la |el )?(cancelacion|reprogramacion)|se pierde la sesion|tolerancia de atraso|diferencia entre|que servicios? (ofrece|tienen|hay)|horarios? de atencion|en que consiste)\b/i;
+
+const EXPLICIT_MUTATION_INTENT_PATTERN =
+  /(?:\b(?:quiero|necesito|deseo|quisiera|voy a|podria|(?<!como\s)puedo)\s+(?:agendar|reservar|sacar|programar|reprogramar|mover|cambiar|cancelar)\s+(?:una|un|mi|la|el|su)?\s*(?:cita|sesion|turno|reserva|evaluacion|hora)\b|\b(?:cancela|reprograma|agenda|reserva|cambia|mueve)\s+(?:mi|la|una|el|su)?\s*(?:proxima\s+)?(?:cita|sesion|turno|reserva)\b|\b(?:tienen|hay)\s+(?:disponibilidad|horarios?\s+disponibles?)\b|\bhorarios?\s+disponibles?\b)/i;
+
+const SCHEDULING_KEYWORD_PATTERN =
+  /\b(cita|citas|turno|turnos|reserva|reservar|agenda|agendar|reprogramar|mover|cambiar|cancelar|horario|horarios|disponibilidad)\b/i;
 
 const ACTIVE_FOLLOWUP_PHASES = new Set([
   'NEEDS_CLARIFICATION',
@@ -72,6 +87,7 @@ export class SchedulingRoutingClassifierService {
 
     // 1. In an active workflow, deterministic confirmation/rejection phrases route directly
     // to scheduling without needing an extra LLM extraction call.
+    const normalizedInput = this.confirmationRecognizer.normalize(trimmed);
     if (input.hasActiveWorkflow && input.activePhase === 'AWAITING_CONFIRMATION') {
       const recognition = this.confirmationRecognizer.recognize(trimmed);
       if (
@@ -109,19 +125,65 @@ export class SchedulingRoutingClassifierService {
 
     let outcome: SchedulingExtractionOutcome;
     try {
+      const budget = input.turnBudget;
+      if (budget && isSchedulingCallerCancelled(budget)) {
+        throw new SchedulingExtractionException(
+          'EXTRACTION_CANCELLED',
+          'Scheduling extraction was cancelled before completion.',
+        );
+      }
+      const remainingMs = budget ? getRemainingSchedulingBudgetMs(budget) : undefined;
+      if (remainingMs !== undefined && remainingMs <= 0) {
+        throw new SchedulingExtractionException(
+          'EXTRACTION_TIMEOUT',
+          'Scheduling extraction timed out waiting for the LLM provider.',
+        );
+      }
       outcome = await this.extractor.extract({
         currentMessage: trimmed,
         recentContext: input.recentContext,
-        referenceDateIso: input.referenceDateIso,
+        referenceDateIso: input.referenceDateIso ?? new Date().toISOString().slice(0, 10),
         correlationId: input.correlationId,
         executionId: input.executionId,
-        signal: input.signal,
+        timeoutMs: remainingMs,
+        signal: budget ? budget.deadlineSignal : input.signal,
       });
     } catch (error: unknown) {
+      if (this.isDeterministicInformationalFallback(normalizedInput)) {
+        return {
+          category: 'NON_SCHEDULING',
+          intent: 'UNKNOWN',
+          source: 'EXTRACTOR_FALLBACK',
+          isClear: true,
+          needsClarification: false,
+          ambiguityReason: null,
+          hasMixedClinicalSignal: false,
+        };
+      }
+
       const code =
         error instanceof SchedulingExtractionException ? error.code : 'EXTRACTION_PROVIDER_FAILED';
       const message =
         error instanceof Error ? error.message : 'Scheduling extraction failed unexpectedly.';
+
+      if (
+        input.hasActiveWorkflow &&
+        input.activePhase !== null &&
+        input.activePhase !== undefined &&
+        ACTIVE_FOLLOWUP_PHASES.has(input.activePhase)
+      ) {
+        return {
+          category: 'SCHEDULING',
+          intent: 'UNKNOWN',
+          source: 'ACTIVE_WORKFLOW',
+          isClear: true,
+          needsClarification: false,
+          ambiguityReason: null,
+          hasMixedClinicalSignal: false,
+          extractionFailure: { code, message },
+        };
+      }
+
       return {
         category: 'UNKNOWN',
         intent: 'UNKNOWN',
@@ -147,12 +209,40 @@ export class SchedulingRoutingClassifierService {
     const { intent, isClear, ambiguityReason } = extraction.intentClassification;
     const normalized = this.confirmationRecognizer.normalize(rawMessage);
     const hasCompoundClinical = COMPOUND_CLINICAL_QUESTION_PATTERN.test(normalized);
-    const hasClinicalInfoSignal = CLINICAL_INFO_QUESTION_PATTERN.test(normalized);
+    const hasClinicalInfoSignal =
+      CLINICAL_INFO_QUESTION_PATTERN.test(normalized) ||
+      INFORMATIONAL_POLICY_OR_PREP_PATTERN.test(normalized);
     const hasSchedulingSignal = this.hasAnySchedulingEntity(extraction);
 
-    // Active workflow: distinguish follow-up/clarification from unrelated clinical question.
+    // Active workflow: distinguish informational interruptions from follow-up/clarification.
     if (input.hasActiveWorkflow) {
+      if (this.shouldRouteInformationalDuringActiveWorkflow(normalized, input.activePhase)) {
+        return {
+          category: 'NON_SCHEDULING',
+          intent: 'UNKNOWN',
+          source: 'EXTRACTOR_FALLBACK',
+          isClear: true,
+          needsClarification: false,
+          ambiguityReason: null,
+          hasMixedClinicalSignal: false,
+          extractionOutcome: outcome,
+        };
+      }
+
       if (intent !== 'UNKNOWN') {
+        if (!isClear && extraction.metadata.status === 'AMBIGUOUS') {
+          return {
+            category: 'AMBIGUOUS',
+            intent,
+            source: 'INTENT_EXTRACTOR',
+            isClear: false,
+            needsClarification: true,
+            ambiguityReason:
+              ambiguityReason ?? 'La intención de agendamiento requiere aclaración previa.',
+            hasMixedClinicalSignal: hasCompoundClinical,
+            extractionOutcome: outcome,
+          };
+        }
         return {
           category: 'SCHEDULING',
           intent,
@@ -161,6 +251,21 @@ export class SchedulingRoutingClassifierService {
           needsClarification: !isClear,
           ambiguityReason,
           hasMixedClinicalSignal: hasCompoundClinical,
+          extractionOutcome: outcome,
+        };
+      }
+
+      if (EXPLICIT_MUTATION_INTENT_PATTERN.test(normalized)) {
+        return {
+          category: 'AMBIGUOUS',
+          intent: 'UNKNOWN',
+          source: 'INTENT_EXTRACTOR',
+          isClear: false,
+          needsClarification: true,
+          ambiguityReason:
+            ambiguityReason ??
+            'La solicitud parece referirse a una acción de agendamiento y requiere aclaración.',
+          hasMixedClinicalSignal: false,
           extractionOutcome: outcome,
         };
       }
@@ -197,7 +302,20 @@ export class SchedulingRoutingClassifierService {
       }
     }
 
-    // No active workflow: protect clinical RAG & handle mixed/ambiguous safely.
+    // No active workflow: protect clinical/policy RAG & handle mixed/ambiguous safely.
+    if (this.isDeterministicInformationalFallback(normalized)) {
+      return {
+        category: 'NON_SCHEDULING',
+        intent: 'UNKNOWN',
+        source: 'EXTRACTOR_FALLBACK',
+        isClear: true,
+        needsClarification: false,
+        ambiguityReason: null,
+        hasMixedClinicalSignal: false,
+        extractionOutcome: outcome,
+      };
+    }
+
     if (intent !== 'UNKNOWN') {
       if (hasCompoundClinical) {
         return {
@@ -253,6 +371,21 @@ export class SchedulingRoutingClassifierService {
       };
     }
 
+    if (EXPLICIT_MUTATION_INTENT_PATTERN.test(normalized)) {
+      return {
+        category: 'AMBIGUOUS',
+        intent: 'UNKNOWN',
+        source: 'INTENT_EXTRACTOR',
+        isClear: false,
+        needsClarification: true,
+        ambiguityReason:
+          ambiguityReason ??
+          'La solicitud parece referirse a una acción de agendamiento y requiere aclaración.',
+        hasMixedClinicalSignal: false,
+        extractionOutcome: outcome,
+      };
+    }
+
     if (!isClear && extraction.metadata.status === 'AMBIGUOUS') {
       return {
         category: 'AMBIGUOUS',
@@ -276,6 +409,38 @@ export class SchedulingRoutingClassifierService {
       hasMixedClinicalSignal: false,
       extractionOutcome: outcome,
     };
+  }
+
+  private shouldRouteInformationalDuringActiveWorkflow(
+    normalizedInput: string,
+    activePhase?: string | null,
+  ): boolean {
+    if (activePhase === 'AWAITING_CONFIRMATION') {
+      const recognition = this.confirmationRecognizer.recognize(normalizedInput);
+      if (
+        recognition.kind === 'CONFIRM_BOOKING' ||
+        recognition.kind === 'CONFIRM_RESCHEDULE' ||
+        recognition.kind === 'CONFIRM_CANCEL' ||
+        recognition.kind === 'CONFIRM_GENERIC' ||
+        recognition.kind === 'REJECT'
+      ) {
+        return false;
+      }
+    }
+    return this.isDeterministicInformationalFallback(normalizedInput);
+  }
+
+  private isDeterministicInformationalFallback(normalizedInput: string): boolean {
+    if (EXPLICIT_MUTATION_INTENT_PATTERN.test(normalizedInput)) {
+      return false;
+    }
+    if (INFORMATIONAL_POLICY_OR_PREP_PATTERN.test(normalizedInput)) {
+      return true;
+    }
+    return (
+      CLINICAL_INFO_QUESTION_PATTERN.test(normalizedInput) &&
+      !SCHEDULING_KEYWORD_PATTERN.test(normalizedInput)
+    );
   }
 
   private hasAnySchedulingEntity(extraction: SchedulingExtractionResult): boolean {

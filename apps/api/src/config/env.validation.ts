@@ -105,6 +105,19 @@ export const envSchema = z
       .default(false),
     AI_LLM_PROVIDER: z.enum(['mock', 'ollama']).default('mock'),
     AI_EMBEDDING_PROVIDER: z.enum(['mock', 'ollama']).default('mock'),
+    AI_LANGGRAPH_ENABLED: z
+      .union([z.boolean(), z.string()])
+      .transform((val) => (typeof val === 'boolean' ? val : val === 'true' || val === '1'))
+      .default(false),
+    AI_LANGGRAPH_RECURSION_LIMIT: z.coerce.number().int().positive().max(100).default(10),
+    AI_LANGGRAPH_EXECUTION_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(120000)
+      .default(25000),
+    AI_LANGGRAPH_CANARY_TENANT_IDS: z.string().optional(),
+    AI_LANGGRAPH_CANARY_USER_IDS: z.string().optional(),
     LANGGRAPH_CHECKPOINTER_PROVIDER: z.enum(['memory', 'postgres']).optional(),
     AI_OLLAMA_BASE_URL: z.string().default('http://127.0.0.1:11434'),
     AI_OLLAMA_REQUEST_TIMEOUT_MS: z.coerce.number().positive().default(30000),
@@ -300,6 +313,20 @@ export const envSchema = z
           message:
             'LANGGRAPH_CHECKPOINTER_PROVIDER cannot be "memory" in production; use "postgres".',
           path: ['LANGGRAPH_CHECKPOINTER_PROVIDER'],
+        });
+      }
+      if (data.AI_LANGGRAPH_CANARY_TENANT_IDS?.includes('*')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Wildcard "*" is prohibited in AI_LANGGRAPH_CANARY_TENANT_IDS.',
+          path: ['AI_LANGGRAPH_CANARY_TENANT_IDS'],
+        });
+      }
+      if (data.AI_LANGGRAPH_CANARY_USER_IDS?.includes('*')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Wildcard "*" is prohibited in AI_LANGGRAPH_CANARY_USER_IDS.',
+          path: ['AI_LANGGRAPH_CANARY_USER_IDS'],
         });
       }
     }

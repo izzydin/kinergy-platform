@@ -793,4 +793,103 @@ describe('Availability Conversation Workflow (AI-13.5.4)', () => {
     expect(turn2.validatedState.availabilityResult).toBeNull();
     expect(turn2.validatedState.availabilityQuerySignature).toBeNull();
   });
+
+  it('17. DEMO-04.2.1-R5.2 — Availability prompt produces AVAILABILITY_SLOTS even if extractor pollutes beneficiary with full sentence', async () => {
+    const { runTurn, availabilityPort } = createHarness();
+    const availabilitySpy = jest.spyOn(availabilityPort, 'checkAvailability');
+
+    const base = buildExtraction({
+      professional: 'María',
+      date: '2026-12-28',
+      dateIso: '2026-12-28',
+      serviceText: 'evaluación',
+      serviceType: AppointmentTypeEnum.EVALUATION,
+    });
+    const pollutedExtraction = {
+      ...base,
+      entities: {
+        ...base.entities,
+        beneficiary: {
+          rawMention: '¿Qué horarios hay disponibles para evaluación con María el 2026-12-28?',
+          normalizedName: null,
+          status: 'PRESENT' as const,
+          ambiguityNote: null,
+        },
+      },
+    };
+
+    const state = await runTurn({
+      threadId: 't-17-r52',
+      conversationId: 'c-17-r52',
+      executionId: 'e-17-r52',
+      message: '¿Qué horarios hay disponibles para evaluación con María el 2026-12-28?',
+      extraction: pollutedExtraction,
+    });
+
+    expect(state.validatedState.clientRef).toBeNull();
+    expect(availabilitySpy).toHaveBeenCalledTimes(1);
+    expect(state.phase).toBe('COMPLETED');
+    expect(state.validatedState.availabilityResult?.status).toBe('AVAILABLE');
+    expect(state.validatedState.availabilityResult?.slots.length).toBeGreaterThan(0);
+  });
+
+  it('18. DEMO-04.2.1-R5.2.2 — Short temporal/prepositional fragments in beneficiary or professional never reach identity resolution', async () => {
+    const { runTurn, availabilityPort } = createHarness();
+    const availabilitySpy = jest.spyOn(availabilityPort, 'checkAvailability');
+
+    // Case 1: beneficiary = "para mañana", valid professional = "María" -> availability succeeds without client lookup
+    const base = buildExtraction({
+      professional: 'María',
+      date: '2026-12-28',
+      dateIso: '2026-12-28',
+      serviceText: 'evaluación',
+      serviceType: AppointmentTypeEnum.EVALUATION,
+    });
+    const state1 = await runTurn({
+      threadId: 't-18a-r522',
+      conversationId: 'c-18a-r522',
+      executionId: 'e-18a-r522',
+      message: 'Horarios para mañana con María el 2026-12-28',
+      extraction: {
+        ...base,
+        entities: {
+          ...base.entities,
+          beneficiary: {
+            rawMention: 'para mañana',
+            normalizedName: null,
+            status: 'PRESENT' as const,
+            ambiguityNote: null,
+          },
+        },
+      },
+    });
+    expect(state1.validatedState.clientRef).toBeNull();
+    expect(state1.phase).toBe('COMPLETED');
+    expect(state1.validatedState.availabilityResult?.status).toBe('AVAILABLE');
+    expect(availabilitySpy).toHaveBeenCalledTimes(1);
+
+    // Case 2: assignedProfessional = "para mañana" -> rejected before resolveProfessional, clarifies assignedProfessional
+    const state2 = await runTurn({
+      threadId: 't-18b-r522',
+      conversationId: 'c-18b-r522',
+      executionId: 'e-18b-r522',
+      message: 'Horarios para mañana el 2026-12-28',
+      extraction: {
+        ...base,
+        entities: {
+          ...base.entities,
+          assignedProfessional: {
+            rawMention: 'para mañana',
+            normalizedName: null,
+            status: 'PRESENT' as const,
+            ambiguityNote: null,
+          },
+        },
+      },
+    });
+    expect(state2.validatedState.professionalRef).toBeNull();
+    expect(state2.phase).toBe('NEEDS_CLARIFICATION');
+    expect(state2.validatedState.clarification?.field).toBe('assignedProfessional');
+    expect(availabilitySpy).toHaveBeenCalledTimes(1);
+  });
 });

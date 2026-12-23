@@ -31,6 +31,10 @@ export interface InvocableLangGraph<TInput, TOutput> {
  */
 export interface ILangGraphRuntimePort {
   isEnabled(): boolean;
+  isEnabledForContext?(context: {
+    readonly tenantId?: string | null;
+    readonly actorId?: string | null;
+  }): boolean;
   getCheckpointer(): BaseCheckpointSaver;
   compile<TCompiled>(factory: (checkpointer: BaseCheckpointSaver) => TCompiled): TCompiled;
   invoke<TInput, TOutput>(

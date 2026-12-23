@@ -1,0 +1,176 @@
+{
+  "title": "Kinergy AI — Scheduling Agent & RAG Operations (AI-14.3.2)",
+  "uid": "kinergy-ai-scheduling-ops",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "tags": ["kinergy", "ai", "scheduling", "langgraph", "rag"],
+  "description": "Operational dashboard for Kynergy Scheduling Agent and RAG health. Uses only verified AI-11 metrics. Note: Prisma internal wait-queue and structured extraction streaming TTFT are not instrumented.",
+  "templating": {
+    "list": [
+      {
+        "name": "job",
+        "label": "Deployment / Scrape Job (Canary vs Prod)",
+        "type": "query",
+        "query": "label_values(ai_scheduling_graph_executions_total, job)",
+        "includeAll": true,
+        "multi": false
+      },
+      {
+        "name": "instance",
+        "label": "Instance",
+        "type": "query",
+        "query": "label_values(ai_scheduling_graph_executions_total{job=~\"$job\"}, instance)",
+        "includeAll": true,
+        "multi": false
+      },
+      {
+        "name": "environment",
+        "label": "Environment",
+        "type": "query",
+        "query": "label_values(ai_requests_failed_total{job=~\"$job\"}, environment)",
+        "includeAll": true,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Graph Execution Volume & Outcome Distribution",
+      "type": "timeseries",
+      "unit": "reqps",
+      "targets": [
+        {
+          "expr": "sum by (status, disposition) (rate(ai_scheduling_graph_executions_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+          "legendFormat": "{{status}} / {{disposition}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Graph Execution Latency (P50 / P95)",
+      "type": "timeseries",
+      "unit": "ms",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(ai_scheduling_graph_duration_ms_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le))",
+          "legendFormat": "P50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(ai_scheduling_graph_duration_ms_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le))",
+          "legendFormat": "P95"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Scheduling Business Operation Outcomes",
+      "type": "timeseries",
+      "unit": "short",
+      "targets": [
+        {
+          "expr": "sum by (operation_type, outcome) (increase(ai_scheduling_operations_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+          "legendFormat": "{{operation_type}} - {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "OUTCOME_UNKNOWN Events (Abort Signal)",
+      "type": "stat",
+      "unit": "short",
+      "targets": [
+        {
+          "expr": "sum(increase(ai_scheduling_operations_total{job=~\"$job\",instance=~\"$instance\",outcome=\"OUTCOME_UNKNOWN\"}[$__rate_interval]))",
+          "legendFormat": "OUTCOME_UNKNOWN"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Extraction Failures & Timeouts (DEF-FG2-01)",
+      "type": "timeseries",
+      "unit": "short",
+      "targets": [
+        {
+          "expr": "sum by (error_category) (increase(ai_requests_failed_total{job=~\"$job\",instance=~\"$instance\",environment=~\"$environment\",operation=\"scheduling.extraction\"}[$__rate_interval]))",
+          "legendFormat": "Extraction Failed: {{error_category}}"
+        },
+        {
+          "expr": "sum(increase(ai_provider_timeouts_total{job=~\"$job\",instance=~\"$instance\",operation=\"scheduling.extraction\"}[$__rate_interval]))",
+          "legendFormat": "Extraction Timeouts"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Graph / Checkpoint Failures & Security Denials",
+      "type": "timeseries",
+      "unit": "short",
+      "targets": [
+        {
+          "expr": "sum(increase(ai_scheduling_graph_executions_total{job=~\"$job\",instance=~\"$instance\",status=\"FAILED\"}[$__rate_interval]))",
+          "legendFormat": "Graph/Checkpoint FAILED"
+        },
+        {
+          "expr": "sum by (boundary, reason_code) (increase(ai_scheduling_security_events_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+          "legendFormat": "Security: {{boundary}} / {{reason_code}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "PostgreSQL Connectivity & Active Connections",
+      "type": "timeseries",
+      "unit": "short",
+      "targets": [
+        {
+          "expr": "min(ai_db_connectivity{job=~\"$job\",instance=~\"$instance\"})",
+          "legendFormat": "DB Connectivity (1=up, 0=down)"
+        },
+        {
+          "expr": "sum by (state) (ai_db_connections_active{job=~\"$job\",instance=~\"$instance\"})",
+          "legendFormat": "Connections ({{state}})"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Inference Service Availability & GPU Utilization",
+      "type": "timeseries",
+      "unit": "percent",
+      "targets": [
+        {
+          "expr": "min by (role, model) (ai_provider_availability{job=~\"$job\",instance=~\"$instance\"}) * 100",
+          "legendFormat": "Provider Available % ({{role}} / {{model}})"
+        },
+        {
+          "expr": "avg(ai_resource_gpu_utilization{job=~\"$job\",instance=~\"$instance\"})",
+          "legendFormat": "GPU Util % (requires AI_GPU_TELEMETRY_ENABLED=true)"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Ordinary RAG Health Alongside Scheduling Traffic",
+      "type": "timeseries",
+      "unit": "ms",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(ai_generation_duration_ms_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) by (le))",
+          "legendFormat": "RAG Generation P95 (ms)"
+        },
+        {
+          "expr": "sum by (operation) (increase(ai_requests_failed_total{job=~\"$job\",instance=~\"$instance\",environment=~\"$environment\",operation=~\"rag.*|scheduling.routing\"}[$__rate_interval]))",
+          "legendFormat": "Failures: {{operation}}"
+        }
+      ]
+    }
+  ]
+}

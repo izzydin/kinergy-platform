@@ -20,6 +20,12 @@ import {
   LangGraphRuntimeException,
 } from '../errors/langgraph-runtime.exceptions';
 import { SCHEDULING_CLARIFICATION_GRAPH_ID } from '../graphs/scheduling-clarification.graph';
+import type { SchedulingExtractionFailure } from '../contracts/scheduling-routing.contract';
+import {
+  getRemainingSchedulingBudgetMs,
+  isSchedulingCallerCancelled,
+  type SchedulingTurnBudget,
+} from '../contracts/scheduling-turn-budget';
 import type { SchedulingExtractionOutcome } from '../ports/scheduling-extraction.port';
 import type { SchedulingAgentState } from '../state/scheduling-agent-state.types';
 import {
@@ -49,6 +55,20 @@ export class SchedulingTurnRouterService {
     return this.continuityService.isWorkflowEnabled();
   }
 
+  public isSchedulingEnabledForContext(context: {
+    readonly tenantId?: string | null;
+    readonly actorId?: string | null;
+  }): boolean {
+    if (typeof this.continuityService.isWorkflowEnabledForContext === 'function') {
+      return this.continuityService.isWorkflowEnabledForContext(context);
+    }
+    if (typeof this.continuityService.isWorkflowEnabled === 'function') {
+      return this.continuityService.isWorkflowEnabled();
+    }
+    // Fallback only for minimal unit-test stubs that omit enablement methods
+    return true;
+  }
+
   public async inspectActiveWorkflow(
     command: RAGTurnExecutionCommand,
   ): Promise<{ readonly hasActiveWorkflow: boolean; readonly activePhase: string | null }> {
@@ -72,7 +92,11 @@ export class SchedulingTurnRouterService {
 
   public async executeSchedulingTurn(
     command: RAGTurnExecutionCommand,
-    options?: { readonly preExtractedOutcome?: SchedulingExtractionOutcome },
+    options?: {
+      readonly preExtractedOutcome?: SchedulingExtractionOutcome;
+      readonly preExtractedFailure?: SchedulingExtractionFailure;
+      readonly turnBudget?: SchedulingTurnBudget;
+    },
   ): Promise<RAGTurnExecutionResult> {
     const startedAt = Date.now();
     const rawAction = command.userMessageMetadata?.['schedulingAction'];
@@ -109,6 +133,63 @@ export class SchedulingTurnRouterService {
     };
 
     try {
+      const budget = options?.turnBudget;
+      const callerCancelled = budget
+        ? isSchedulingCallerCancelled(budget)
+        : Boolean(command.signal?.aborted);
+      if (callerCancelled) {
+        return {
+          outcome: 'CANCELLED',
+          content: '',
+          isGrounded: false,
+          sources: [],
+          metadata: {
+            model: 'langgraph-scheduling',
+            retrievalCount: 0,
+            latencyMs: Date.now() - startedAt,
+            finishReason: 'cancelled',
+          },
+          errorMessage: 'Operación de agendamiento cancelada.',
+        };
+      }
+
+      const remainingBudgetMs = budget ? getRemainingSchedulingBudgetMs(budget) : undefined;
+      const isTransientExtractionFailure = Boolean(
+        options?.preExtractedFailure &&
+        (options.preExtractedFailure.code === 'EXTRACTION_TIMEOUT' ||
+          options.preExtractedFailure.code === 'EXTRACTION_SCHEMA_VALIDATION_FAILED' ||
+          options.preExtractedFailure.code === 'EXTRACTION_MALFORMED_OUTPUT'),
+      );
+      const isEligibleClarificationRecovery = Boolean(
+        isTransientExtractionFailure && !action && !options?.preExtractedOutcome,
+      );
+
+      if (
+        remainingBudgetMs !== undefined &&
+        remainingBudgetMs <= 0 &&
+        !isEligibleClarificationRecovery
+      ) {
+        return this.buildSchedulingErrorResult(
+          'SCHEDULING_TIMEOUT',
+          'No se pudo completar la solicitud de agendamiento dentro del tiempo límite.',
+          Date.now() - startedAt,
+        );
+      }
+
+      const effectiveTimeoutMs =
+        remainingBudgetMs !== undefined
+          ? remainingBudgetMs > 0
+            ? remainingBudgetMs
+            : 2_000
+          : undefined;
+      const effectiveSignal =
+        budget &&
+        remainingBudgetMs !== undefined &&
+        remainingBudgetMs <= 0 &&
+        isEligibleClarificationRecovery
+          ? budget.callerSignal
+          : (budget?.deadlineSignal ?? command.signal);
+
       const continuityResult =
         await this.continuityService.continueOrStartWorkflow<SchedulingAgentState>({
           trustedAuth,
@@ -122,13 +203,23 @@ export class SchedulingTurnRouterService {
             : [PERMISSIONS.APPOINTMENTS.READ],
           correlationId: command.correlationId,
           requestId: command.requestId,
-          signal: command.signal,
+          timeoutMs: effectiveTimeoutMs,
+          signal: effectiveSignal,
           turnInput: {
             currentMessage: command.userPrompt,
             facilityTimeZone: DEFAULT_FACILITY_TIMEZONE,
             ...(action ? { schedulingAction: action } : {}),
             ...(options?.preExtractedOutcome
               ? { preExtractedOutcome: options.preExtractedOutcome }
+              : {}),
+            ...(options?.preExtractedFailure
+              ? { preExtractedFailure: options.preExtractedFailure }
+              : {}),
+            ...(budget
+              ? {
+                  deadlineMonotonicMs: budget.deadlineMonotonicMs,
+                  executionSignal: effectiveSignal,
+                }
               : {}),
           },
         });
@@ -426,14 +517,13 @@ export class SchedulingTurnRouterService {
     // 5. Clarification or identity disambiguation
     if (validated.clarification) {
       const clar = validated.clarification;
-      if (
-        (clar.field === 'client' || clar.field === 'professional') &&
-        clar.candidateOptions.length > 0
-      ) {
+      const isClientDisambig = clar.field === 'client' || clar.field === 'beneficiary';
+      const isProfDisambig = clar.field === 'professional' || clar.field === 'assignedProfessional';
+      if ((isClientDisambig || isProfDisambig) && clar.candidateOptions.length > 0) {
         return {
           kind: 'IDENTITY_DISAMBIGUATION',
           schemaVersion: SCHEDULING_UI_INTERACTION_SCHEMA_VERSION,
-          entityRole: clar.field === 'client' ? 'CLIENT' : 'PROFESSIONAL',
+          entityRole: isClientDisambig ? 'CLIENT' : 'PROFESSIONAL',
           candidates: clar.candidateOptions,
         };
       }

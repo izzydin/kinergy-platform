@@ -8,6 +8,7 @@ import {
 } from '../types/generation.types';
 import { useGenerationLifecycle } from '../hooks/use-generation-lifecycle';
 import { assistantApi } from '../api/assistant.api';
+import { conversationApi } from '../api/conversation.api';
 import { assistantStorageService } from '../services/assistant-storage.service';
 import type { RAGAnswerResponseDto } from '../types/assistant.types';
 
@@ -16,6 +17,18 @@ jest.mock('../api/conversation.api', () => ({
     createConversation: jest.fn().mockRejectedValue(new Error('Offline test mode')),
     reserveTurn: jest.fn().mockRejectedValue(new Error('Offline test mode')),
     cancelTurn: jest.fn().mockResolvedValue({}),
+    getConversation: jest.fn().mockResolvedValue({
+      id: 'conv_offline',
+      title: 'Offline',
+      turnCounter: 0,
+      messageCounter: 0,
+      lastActivityAt: '2026-12-22T00:00:00.000Z',
+      createdAt: '2026-12-22T00:00:00.000Z',
+      updatedAt: '2026-12-22T00:00:00.000Z',
+      isArchived: false,
+      turns: [],
+      activeTurnId: null,
+    }),
     getMessageHistory: jest
       .fn()
       .mockResolvedValue({ messages: [], nextCursor: null, hasMore: false }),
@@ -468,6 +481,249 @@ describe('Message Submission & Generation Lifecycle (AI-09.2.04)', () => {
         }),
         expect.any(AbortSignal),
       );
+    });
+  });
+
+  describe('3. DEMO-04.2.1-R2.2 — Authoritative Turn-Status Polling & Failure Visibility', () => {
+    const mockedConvApi = conversationApi as jest.Mocked<typeof conversationApi>;
+
+    const makeConvDetail = (
+      turns: Array<{
+        id: string;
+        turnIndex: number;
+        status: 'PENDING' | 'STREAMING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'INTERRUPTED';
+      }>,
+    ) => ({
+      id: 'conv_backend_1',
+      title: 'Backend Conv',
+      turnCounter: turns.length,
+      messageCounter: turns.length * 2,
+      lastActivityAt: '2026-12-22T12:00:00.000Z',
+      createdAt: '2026-12-22T12:00:00.000Z',
+      updatedAt: '2026-12-22T12:00:00.000Z',
+      isArchived: false,
+      activeTurnId:
+        turns.find((t) => t.status === 'PENDING' || t.status === 'STREAMING')?.id ?? null,
+      turns: turns.map((t) => ({
+        ...t,
+        clientTurnId: `client_${t.id}`,
+        activeAttemptId: `asst_${t.id}`,
+        activeAttemptNumber: 1,
+        createdAt: '2026-12-22T12:00:00.000Z',
+        completedAt:
+          t.status === 'COMPLETED' || t.status === 'FAILED' ? '2026-12-22T12:00:05.000Z' : null,
+      })),
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      mockedConvApi.createConversation.mockResolvedValue({
+        conversationId: 'conv_backend_1',
+        turnId: 'turn_1',
+        clientTurnId: 'client_turn_1',
+        turnIndex: 1,
+        userMessageId: 'usr_1',
+        assistantAttemptId: 'asst_1',
+        title: 'Consulta',
+        turnStatus: 'PENDING',
+        isIdempotentReplay: false,
+        idempotencyOutcome: 'CREATED',
+        createdAt: '2026-12-22T12:00:00.000Z',
+      });
+      mockedConvApi.getMessageHistory.mockResolvedValue({
+        messages: [
+          {
+            id: 'usr_1',
+            turnId: 'turn_1',
+            role: 'USER',
+            sequenceNumber: 1,
+            attemptNumber: 1,
+            isCanonical: false,
+            status: 'SUCCESS',
+            content: '¿Qué debo llevar?',
+            sources: null,
+            createdAt: '2026-12-22T12:00:00.000Z',
+            completedAt: '2026-12-22T12:00:00.000Z',
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
+      });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('continues polling on PENDING and STREAMING, then completes on COMPLETED', async () => {
+      mockedConvApi.getConversation
+        .mockResolvedValueOnce(makeConvDetail([{ id: 'turn_1', turnIndex: 1, status: 'PENDING' }]))
+        .mockResolvedValueOnce(
+          makeConvDetail([{ id: 'turn_1', turnIndex: 1, status: 'STREAMING' }]),
+        )
+        .mockResolvedValueOnce(
+          makeConvDetail([{ id: 'turn_1', turnIndex: 1, status: 'COMPLETED' }]),
+        );
+
+      const { Wrapper } = createTestWrapper();
+      const { result } = renderHook(() => useGenerationLifecycle({ tenantId, userId }), {
+        wrapper: Wrapper,
+      });
+
+      let done = false;
+      const promise = result.current.submitMessage({ prompt: '¿Qué debo llevar?' }).then(() => {
+        done = true;
+      });
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(100);
+      });
+      expect(done).toBe(false);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(800);
+      });
+      expect(result.current.state.status).toBe('STREAMING');
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(800);
+      });
+      await promise;
+
+      expect(done).toBe(true);
+      expect(result.current.state.status).toBe('COMPLETED');
+      expect(mockedConvApi.getMessageHistory).toHaveBeenCalledTimes(1);
+    });
+
+    it('detects terminal FAILED via getConversation immediately even when GET /messages omits non-canonical assistant attempt', async () => {
+      mockedConvApi.getConversation
+        .mockResolvedValueOnce(
+          makeConvDetail([{ id: 'turn_1', turnIndex: 1, status: 'STREAMING' }]),
+        )
+        .mockResolvedValueOnce(makeConvDetail([{ id: 'turn_1', turnIndex: 1, status: 'FAILED' }]));
+
+      const { Wrapper } = createTestWrapper();
+      const { result } = renderHook(() => useGenerationLifecycle({ tenantId, userId }), {
+        wrapper: Wrapper,
+      });
+
+      let caughtError: Error | undefined;
+      const promise = result.current
+        .submitMessage({ prompt: '¿Qué debo llevar?' })
+        .catch((err: unknown) => {
+          caughtError = err instanceof Error ? err : new Error(String(err));
+        });
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(900);
+      });
+      await promise;
+
+      expect(caughtError).toBeDefined();
+      expect(caughtError?.message).toContain('No se pudo completar la respuesta');
+      expect(caughtError?.message).not.toContain('ROUTING_CLASSIFICATION_FAILED');
+      expect(result.current.state.status).toBe('FAILED');
+      expect(result.current.isUnknownOutcome).toBe(false);
+      // Stops polling immediately after FAILED (2 calls total, not ~46)
+      expect(mockedConvApi.getConversation).toHaveBeenCalledTimes(2);
+    });
+
+    it('ignores older FAILED turns and continues polling until the target turn resolves', async () => {
+      mockedConvApi.reserveTurn.mockResolvedValue({
+        conversationId: 'conv_backend_1',
+        turnId: 'turn_2',
+        clientTurnId: 'client_turn_2',
+        turnIndex: 2,
+        userMessageId: 'usr_2',
+        assistantAttemptId: 'asst_2',
+        turnStatus: 'PENDING',
+        isIdempotentReplay: false,
+        idempotencyOutcome: 'CREATED',
+        createdAt: '2026-12-22T12:01:00.000Z',
+      });
+
+      mockedConvApi.getConversation
+        .mockResolvedValueOnce(
+          makeConvDetail([
+            { id: 'turn_1', turnIndex: 1, status: 'FAILED' },
+            { id: 'turn_2', turnIndex: 2, status: 'PENDING' },
+          ]),
+        )
+        .mockResolvedValueOnce(
+          makeConvDetail([
+            { id: 'turn_1', turnIndex: 1, status: 'FAILED' },
+            { id: 'turn_2', turnIndex: 2, status: 'COMPLETED' },
+          ]),
+        );
+
+      const { Wrapper } = createTestWrapper();
+      const { result } = renderHook(
+        () => useGenerationLifecycle({ tenantId, userId, conversationId: 'conv_backend_1' }),
+        { wrapper: Wrapper },
+      );
+
+      const promise = result.current.submitMessage({ prompt: 'Nueva consulta' });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(900);
+      });
+      await promise;
+
+      expect(result.current.state.status).toBe('COMPLETED');
+      expect(mockedConvApi.getConversation).toHaveBeenCalledTimes(2);
+    });
+
+    it('handles transient 503/network errors during polling within bounded limits and keeps OUTCOME_UNKNOWN distinct on timeout', async () => {
+      mockedConvApi.getConversation
+        .mockRejectedValueOnce(Object.assign(new Error('Service Unavailable'), { statusCode: 503 }))
+        .mockResolvedValue(makeConvDetail([{ id: 'turn_1', turnIndex: 1, status: 'PENDING' }]));
+
+      const { Wrapper } = createTestWrapper();
+      const { result } = renderHook(() => useGenerationLifecycle({ tenantId, userId }), {
+        wrapper: Wrapper,
+      });
+
+      let caughtError: Error | undefined;
+      const promise = result.current
+        .submitMessage({ prompt: '¿Qué debo llevar?' })
+        .catch((err: unknown) => {
+          caughtError = err instanceof Error ? err : new Error(String(err));
+        });
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(36_000);
+      });
+      await promise;
+
+      expect(caughtError?.message).toContain('Client timeout');
+      expect(result.current.isUnknownOutcome).toBe(true);
+      expect(result.current.state.status).not.toBe('FAILED');
+    });
+
+    it('prevents state updates after unmount while polling', async () => {
+      mockedConvApi.getConversation.mockResolvedValue(
+        makeConvDetail([{ id: 'turn_1', turnIndex: 1, status: 'PENDING' }]),
+      );
+
+      const { Wrapper } = createTestWrapper();
+      const { result, unmount } = renderHook(() => useGenerationLifecycle({ tenantId, userId }), {
+        wrapper: Wrapper,
+      });
+
+      const promise = result.current
+        .submitMessage({ prompt: '¿Qué debo llevar?' })
+        .catch(() => undefined);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(100);
+      });
+      unmount();
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1000);
+      });
+      await promise;
+      // Cleanly aborted on unmount without throwing unhandled errors
+      expect(mockedConvApi.getConversation).toHaveBeenCalledTimes(1);
     });
   });
 });

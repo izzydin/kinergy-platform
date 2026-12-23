@@ -20,6 +20,8 @@ import { toDomainChatMessage } from '../adapters/conversation-status.adapter';
 import type { ChatMessage } from '../types/assistant.types';
 import type { SchedulingTurnActionMetadata } from '../types/scheduling-interaction.types';
 import type { ApiError } from '../../../../shared/api/api-error';
+import { AlertCircle, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle, Button } from '@kinergy-platform/ui';
 import { ConversationSidebar } from './conversation-sidebar';
 import { ChatWorkspaceHeader } from './chat-workspace-header';
 import { DeleteConversationDialog } from './delete-conversation-dialog';
@@ -287,7 +289,62 @@ export const ChatWorkspace: React.FC = () => {
   const renameMutation = useRenameConversationMutation({ scope: { tenantId, userId } });
   const localRenameMutation = useUpdateConversationTitleMutation(tenantId, userId);
 
-  // Screen reader status announcement without token-level flood
+  const isUnknownOutcomeState =
+    state.status === 'UNKNOWN' &&
+    (!conversationId
+      ? state.conversationId === null || state.conversationId === 'new'
+      : state.conversationId === conversationId);
+
+  const isLifecycleFailedState =
+    state.status === 'FAILED' &&
+    (!conversationId
+      ? state.conversationId === null || state.conversationId === 'new'
+      : state.conversationId === conversationId);
+
+  const hasSchedulingOutcomeUnknownCard = useMemo(() => {
+    const msgs = activeConversation?.messages ?? [];
+    return msgs.some(
+      (m) =>
+        m.schedulingInteraction?.kind === 'OPERATION_ERROR' &&
+        m.schedulingInteraction.errorCode === 'OUTCOME_UNKNOWN' &&
+        (!state.turnId || !m.turnId || m.turnId === state.turnId),
+    );
+  }, [activeConversation?.messages, state.turnId]);
+
+  const hasPersistedLatestTurnFailure = useMemo(() => {
+    if (
+      !conversationId ||
+      !persistentConversation ||
+      persistentConversation.id !== conversationId
+    ) {
+      return false;
+    }
+    const turns = persistentConversation.turns ?? [];
+    if (turns.length === 0) {
+      return false;
+    }
+    const latestTurn = turns.reduce((latest, t) => (t.turnIndex > latest.turnIndex ? t : latest));
+    if (latestTurn.status !== 'FAILED') {
+      return false;
+    }
+    const msgs = activeConversation?.messages ?? [];
+    const hasAssistantReply = msgs.some(
+      (m) => m.turnId === latestTurn.id && m.role === 'assistant',
+    );
+    return !hasAssistantReply;
+  }, [conversationId, persistentConversation, activeConversation?.messages]);
+
+  const showVisibleUnknownAlert = isUnknownOutcomeState && !hasSchedulingOutcomeUnknownCard;
+  const showVisibleFailedAlert =
+    !showVisibleUnknownAlert &&
+    !isGenerating &&
+    (isLifecycleFailedState ||
+      (state.status !== 'COMPLETED' &&
+        state.status !== 'CANCELLED' &&
+        state.status !== 'INTERRUPTED' &&
+        hasPersistedLatestTurnFailure));
+
+  // Screen reader status announcement without token-level flood or duplicate role="alert" announcements
   const statusAnnouncement = React.useMemo(() => {
     switch (state.status) {
       case 'PENDING':
@@ -301,13 +358,15 @@ export const ChatWorkspace: React.FC = () => {
       case 'INTERRUPTED':
         return 'Conexión interrumpida antes de completar respuesta.';
       case 'UNKNOWN':
-        return 'Estado de generación indeterminado. Verificando con el servidor...';
+        return showVisibleUnknownAlert
+          ? ''
+          : 'Estado de generación indeterminado. Verificando con el servidor...';
       case 'FAILED':
-        return 'Error al generar la respuesta.';
+        return showVisibleFailedAlert ? '' : 'Error al generar la respuesta.';
       default:
         return '';
     }
-  }, [state.status]);
+  }, [state.status, showVisibleFailedAlert, showVisibleUnknownAlert]);
 
   // Actions
   const handleSelectConversation = React.useCallback(
@@ -626,6 +685,44 @@ export const ChatWorkspace: React.FC = () => {
               isGenerating={isGenerating}
               onPreviewDocument={handlePreviewDocument}
             />
+
+            {showVisibleFailedAlert && (
+              <div className="px-4 pb-2" data-testid="generation-failed-banner-container">
+                <Alert variant="destructive" data-testid="generation-failed-alert">
+                  <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                  <AlertTitle>No se pudo generar la respuesta</AlertTitle>
+                  <AlertDescription>
+                    No se pudo completar la respuesta en este momento. Por favor intenta nuevamente.
+                  </AlertDescription>
+                </Alert>
+              </div>
+            )}
+
+            {showVisibleUnknownAlert && (
+              <div className="px-4 pb-2" data-testid="generation-unknown-banner-container">
+                <Alert variant="warning" data-testid="generation-unknown-alert">
+                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                  <AlertTitle>Resultado pendiente de verificación</AlertTitle>
+                  <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <span>
+                      No se pudo confirmar si la solicitud se completó en el servidor. Verifica el
+                      estado antes de volver a enviar la misma operación.
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 self-start sm:self-center"
+                      data-testid="generation-unknown-reconcile-button"
+                      onClick={() => void reconcileGeneration(conversationId)}
+                    >
+                      <RefreshCw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      Verificar estado
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              </div>
+            )}
 
             <ChatComposer
               onSend={handleSendMessage}

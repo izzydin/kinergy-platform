@@ -12,6 +12,10 @@ import {
   AiFailureClassifier,
 } from '@kinergy-platform/core';
 import { SchedulingTurnRouterService } from '../../agent/services/scheduling-turn-router.service';
+import {
+  createSchedulingTurnBudget,
+  DEFAULT_SCHEDULING_TURN_BUDGET_MS,
+} from '../../agent/contracts/scheduling-turn-budget';
 import { SchedulingRoutingClassifierService } from '../../agent/services/scheduling-routing-classifier.service';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
 
@@ -42,12 +46,21 @@ export class RAGTurnPipelineAdapter implements IRAGTurnPipelinePort {
   ) {}
 
   public async executeTurn(command: RAGTurnExecutionCommand): Promise<RAGTurnExecutionResult> {
+    const isCanaryEligible = this.schedulingTurnRouter
+      ? typeof this.schedulingTurnRouter.isSchedulingEnabledForContext === 'function'
+        ? this.schedulingTurnRouter.isSchedulingEnabledForContext({
+            tenantId: command.tenantId,
+            actorId: command.actorContext.userId,
+          })
+        : this.schedulingTurnRouter.isSchedulingEnabled()
+      : false;
+
     if (
       command.userMessageMetadata &&
       'schedulingAction' in command.userMessageMetadata &&
       command.userMessageMetadata['schedulingAction'] !== undefined
     ) {
-      if (!this.schedulingTurnRouter) {
+      if (!this.schedulingTurnRouter || !isCanaryEligible) {
         return {
           outcome: 'FAILED',
           content: '',
@@ -66,141 +79,158 @@ export class RAGTurnPipelineAdapter implements IRAGTurnPipelinePort {
       this.logger.log(
         `Routing turn '${command.turnId}' to scheduling (STRUCTURED_ACTION) correlationId=${command.correlationId ?? 'none'}`,
       );
-      return this.schedulingTurnRouter.executeSchedulingTurn(command);
+      const { budget, dispose } = createSchedulingTurnBudget(
+        DEFAULT_SCHEDULING_TURN_BUDGET_MS,
+        command.signal,
+      );
+      try {
+        return await this.schedulingTurnRouter.executeSchedulingTurn(command, {
+          turnBudget: budget,
+        });
+      } finally {
+        dispose();
+      }
     }
 
-    if (
-      this.schedulingTurnRouter &&
-      this.schedulingRoutingClassifier &&
-      this.schedulingTurnRouter.isSchedulingEnabled()
-    ) {
-      const routingStartedAt = Date.now();
-      let hasActiveWorkflow: boolean;
-      let activePhase: string | null;
-      try {
-        const inspected = await this.schedulingTurnRouter.inspectActiveWorkflow(command);
-        hasActiveWorkflow = inspected.hasActiveWorkflow;
-        activePhase = inspected.activePhase;
-      } catch (inspectError: unknown) {
-        const sanitized = AiFailureClassifier.sanitizeErrorMessage(
-          inspectError instanceof Error ? inspectError.message : 'Workflow inspection failed',
-        );
-        this.logger.warn(
-          `Scheduling workflow inspection failed for turn '${command.turnId}': ${sanitized}`,
-        );
-        return {
-          outcome: 'FAILED',
-          content: '',
-          isGrounded: false,
-          sources: [],
-          metadata: {
-            model: 'langgraph-scheduling-router',
-            retrievalCount: 0,
-            latencyMs: Date.now() - routingStartedAt,
-            finishReason: 'routing_inspection_failed',
-          },
-          errorCode: 'ROUTING_INSPECTION_FAILED',
-          errorMessage: 'No se pudo verificar el estado de la conversación de agendamiento.',
-        };
-      }
-
-      const recentContext = command.canonicalHistory.slice(-4).map((m) => ({
-        role: (m.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
-        content: m.content,
-      }));
-
-      const classification = await this.schedulingRoutingClassifier.classifyTurn({
-        currentMessage: command.userPrompt,
-        recentContext,
-        hasActiveWorkflow,
-        activePhase,
-        correlationId: command.correlationId,
-        executionId: command.turnId,
-        signal: command.signal,
-      });
-
-      if (classification.errorCode) {
-        this.metricsService?.recordRequestFailed({
-          operation: 'scheduling.routing',
-          provider: 'ollama',
-          model: 'routing-classifier',
-          errorCategory: 'ROUTING_ERROR',
-          errorCode: classification.errorCode,
-          durationMs: Date.now() - routingStartedAt,
-        });
-        this.logger.warn(
-          `Routing classification failed for turn '${command.turnId}': code=${classification.errorCode} correlationId=${command.correlationId ?? 'none'}`,
-        );
-        return {
-          outcome: 'FAILED',
-          content: '',
-          isGrounded: false,
-          sources: [],
-          metadata: {
-            model: 'langgraph-scheduling-router',
-            retrievalCount: 0,
-            latencyMs: Date.now() - routingStartedAt,
-            finishReason: 'routing_classification_failed',
-          },
-          errorCode: 'ROUTING_CLASSIFICATION_FAILED',
-          errorMessage:
-            'No se pudo interpretar la solicitud en este momento. Por favor intenta nuevamente.',
-        };
-      }
-
-      if (classification.category === 'SCHEDULING') {
-        this.metricsService?.recordRequestCompleted({
-          operation: 'scheduling.routing.selected_scheduling',
-          provider: 'langgraph',
-          model: 'langgraph-scheduling',
-          status: 'SUCCESS',
-          durationMs: Date.now() - routingStartedAt,
-        });
-        this.logger.log(
-          `Routing turn '${command.turnId}' to scheduling (intent=${classification.intent}, source=${classification.source}) correlationId=${command.correlationId ?? 'none'}`,
-        );
-        return this.schedulingTurnRouter.executeSchedulingTurn(command, {
-          preExtractedOutcome: classification.extractionOutcome,
-        });
-      }
-
-      if (classification.category === 'AMBIGUOUS') {
-        this.metricsService?.recordRequestCompleted({
-          operation: 'scheduling.routing.selected_ambiguous',
-          provider: 'langgraph',
-          model: 'langgraph-scheduling-router',
-          status: 'SUCCESS',
-          durationMs: Date.now() - routingStartedAt,
-        });
-        this.logger.log(
-          `Routing turn '${command.turnId}' to ambiguous clarification (intent=${classification.intent}) correlationId=${command.correlationId ?? 'none'}`,
-        );
-        return {
-          outcome: 'SUCCESS',
-          content:
-            classification.ambiguityReason ??
-            '¿Deseas gestionar una cita de kinesiología o hacer una consulta clínica general?',
-          isGrounded: false,
-          sources: [],
-          metadata: {
-            model: 'langgraph-scheduling-router',
-            retrievalCount: 0,
-            latencyMs: Date.now() - routingStartedAt,
-            finishReason: 'routing_clarification',
-          },
-        };
-      }
-
-      this.metricsService?.recordRequestCompleted({
-        operation: 'scheduling.routing.selected_rag',
-        provider: 'rag',
-        model: 'ai-08-rag',
-        status: 'SUCCESS',
-        durationMs: Date.now() - routingStartedAt,
-      });
-      this.logger.log(
-        `Routing turn '${command.turnId}' to RAG (category=${classification.category}, hasActiveWorkflow=${hasActiveWorkflow}) correlationId=${command.correlationId ?? 'none'}`,
+    if (this.schedulingTurnRouter && this.schedulingRoutingClassifier && isCanaryEligible) {
+      const { budget, dispose } = createSchedulingTurnBudget(
+        DEFAULT_SCHEDULING_TURN_BUDGET_MS,
+        command.signal,
       );
+      try {
+        const routingStartedAt = Date.now();
+        let hasActiveWorkflow: boolean;
+        let activePhase: string | null;
+        try {
+          const inspected = await this.schedulingTurnRouter.inspectActiveWorkflow(command);
+          hasActiveWorkflow = inspected.hasActiveWorkflow;
+          activePhase = inspected.activePhase;
+        } catch (inspectError: unknown) {
+          const sanitized = AiFailureClassifier.sanitizeErrorMessage(
+            inspectError instanceof Error ? inspectError.message : 'Workflow inspection failed',
+          );
+          this.logger.warn(
+            `Scheduling workflow inspection failed for turn '${command.turnId}': ${sanitized}`,
+          );
+          return {
+            outcome: 'FAILED',
+            content: '',
+            isGrounded: false,
+            sources: [],
+            metadata: {
+              model: 'langgraph-scheduling-router',
+              retrievalCount: 0,
+              latencyMs: Date.now() - routingStartedAt,
+              finishReason: 'routing_inspection_failed',
+            },
+            errorCode: 'ROUTING_INSPECTION_FAILED',
+            errorMessage: 'No se pudo verificar el estado de la conversación de agendamiento.',
+          };
+        }
+
+        const recentContext = command.canonicalHistory.slice(-4).map((m) => ({
+          role: (m.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
+          content: m.content,
+        }));
+
+        const classification = await this.schedulingRoutingClassifier.classifyTurn({
+          currentMessage: command.userPrompt,
+          recentContext,
+          hasActiveWorkflow,
+          activePhase,
+          correlationId: command.correlationId,
+          executionId: command.turnId,
+          signal: command.signal,
+          turnBudget: budget,
+        });
+
+        if (classification.errorCode) {
+          this.metricsService?.recordRequestFailed({
+            operation: 'scheduling.routing',
+            provider: 'ollama',
+            model: 'routing-classifier',
+            errorCategory: 'ROUTING_ERROR',
+            errorCode: classification.errorCode,
+            durationMs: Date.now() - routingStartedAt,
+          });
+          this.logger.warn(
+            `Routing classification failed for turn '${command.turnId}': code=${classification.errorCode} correlationId=${command.correlationId ?? 'none'}`,
+          );
+          return {
+            outcome: 'FAILED',
+            content: '',
+            isGrounded: false,
+            sources: [],
+            metadata: {
+              model: 'langgraph-scheduling-router',
+              retrievalCount: 0,
+              latencyMs: Date.now() - routingStartedAt,
+              finishReason: 'routing_classification_failed',
+            },
+            errorCode: 'ROUTING_CLASSIFICATION_FAILED',
+            errorMessage:
+              'No se pudo interpretar la solicitud en este momento. Por favor intenta nuevamente.',
+          };
+        }
+
+        if (classification.category === 'SCHEDULING') {
+          this.metricsService?.recordRequestCompleted({
+            operation: 'scheduling.routing.selected_scheduling',
+            provider: 'langgraph',
+            model: 'langgraph-scheduling',
+            status: 'SUCCESS',
+            durationMs: Date.now() - routingStartedAt,
+          });
+          this.logger.log(
+            `Routing turn '${command.turnId}' to scheduling (intent=${classification.intent}, source=${classification.source}) correlationId=${command.correlationId ?? 'none'}`,
+          );
+          return await this.schedulingTurnRouter.executeSchedulingTurn(command, {
+            preExtractedOutcome: classification.extractionOutcome,
+            preExtractedFailure: classification.extractionFailure,
+            turnBudget: budget,
+          });
+        }
+
+        if (classification.category === 'AMBIGUOUS') {
+          this.metricsService?.recordRequestCompleted({
+            operation: 'scheduling.routing.selected_ambiguous',
+            provider: 'langgraph',
+            model: 'langgraph-scheduling-router',
+            status: 'SUCCESS',
+            durationMs: Date.now() - routingStartedAt,
+          });
+          this.logger.log(
+            `Routing turn '${command.turnId}' to ambiguous clarification (intent=${classification.intent}) correlationId=${command.correlationId ?? 'none'}`,
+          );
+          return {
+            outcome: 'SUCCESS',
+            content:
+              classification.ambiguityReason ??
+              '¿Deseas gestionar una cita de kinesiología o hacer una consulta clínica general?',
+            isGrounded: false,
+            sources: [],
+            metadata: {
+              model: 'langgraph-scheduling-router',
+              retrievalCount: 0,
+              latencyMs: Date.now() - routingStartedAt,
+              finishReason: 'routing_clarification',
+            },
+          };
+        }
+
+        this.metricsService?.recordRequestCompleted({
+          operation: 'scheduling.routing.selected_rag',
+          provider: 'rag',
+          model: 'ai-08-rag',
+          status: 'SUCCESS',
+          durationMs: Date.now() - routingStartedAt,
+        });
+        this.logger.log(
+          `Routing turn '${command.turnId}' to RAG (category=${classification.category}, hasActiveWorkflow=${hasActiveWorkflow}) correlationId=${command.correlationId ?? 'none'}`,
+        );
+      } finally {
+        dispose();
+      }
     }
 
     try {

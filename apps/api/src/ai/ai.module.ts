@@ -618,6 +618,24 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
               ? 'postgres'
               : DEFAULT_AI_CONFIG.langgraphCheckpointerProvider;
           })(),
+          langgraphCanaryTenantIds: (() => {
+            const raw = configService.get<string>('AI_LANGGRAPH_CANARY_TENANT_IDS');
+            if (!raw || raw.trim() === '') return undefined;
+            const parsed = raw
+              .split(',')
+              .map((v) => v.trim())
+              .filter((v) => v.length > 0);
+            return parsed.length > 0 ? parsed : undefined;
+          })(),
+          langgraphCanaryUserIds: (() => {
+            const raw = configService.get<string>('AI_LANGGRAPH_CANARY_USER_IDS');
+            if (!raw || raw.trim() === '') return undefined;
+            const parsed = raw
+              .split(',')
+              .map((v) => v.trim())
+              .filter((v) => v.length > 0);
+            return parsed.length > 0 ? parsed : undefined;
+          })(),
           // Aliases
           llmModel,
           timeoutMs: requestTimeoutMs,

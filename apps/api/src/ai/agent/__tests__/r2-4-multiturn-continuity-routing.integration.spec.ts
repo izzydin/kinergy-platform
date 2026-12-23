@@ -109,6 +109,25 @@ class InMemoryRoomRepo implements RoomRepository {
 }
 
 describe('R2.4 — Multi-Turn Continuity and Routing Safety', () => {
+  beforeAll(() => {
+    jest.useFakeTimers({
+      now: new Date('2026-12-18T12:00:00.000Z'),
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'performance',
+      ],
+    });
+  });
+
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
   const fixedClock = {
     now: () => new Date(),
     today: () => new Date(),
@@ -504,7 +523,7 @@ describe('R2.4 — Multi-Turn Continuity and Routing Safety', () => {
     const t4 = await adapter.executeTurn(makeCommand('Sí, confirmo la reserva.', { convId }));
     expect(t4.outcome).toBe('SUCCESS');
     expect(getInteraction(t4)?.kind).toBe('OPERATION_RESULT');
-    expect(extractorFn).toHaveBeenCalledTimes(4);
+    expect(extractorFn).toHaveBeenCalledTimes(3);
     expect(ragExecuteFn).not.toHaveBeenCalled();
     expect(apptRepo.store.size).toBe(1);
   });
@@ -583,8 +602,11 @@ describe('R2.4 — Multi-Turn Continuity and Routing Safety', () => {
       makeCommand('Agenda cita para Carlos con María el 20 de diciembre a las 10.', { convId }),
     );
     const interaction1 = getInteraction(t1);
-    expect(interaction1?.kind).toBe('SCHEDULING_CLARIFICATION');
-    const candidateId = interaction1?.candidateOptions?.[1]?.id;
+    expect(interaction1?.kind).toBe('IDENTITY_DISAMBIGUATION');
+    const candidateId =
+      interaction1?.kind === 'IDENTITY_DISAMBIGUATION'
+        ? interaction1.candidates?.[1]?.id
+        : interaction1?.candidateOptions?.[1]?.id;
     expect(candidateId).toBe('c-carlos-2');
 
     const t2 = await adapter.executeTurn(
@@ -845,5 +867,88 @@ describe('R2.4 — Multi-Turn Continuity and Routing Safety', () => {
     const [r1, r2] = await Promise.all([p1, p2]);
     expect([r1.outcome, r2.outcome]).toContain('SUCCESS');
     expect([r1.errorCode, r2.errorCode]).toContain('GRAPH_THREAD_BUSY');
+  });
+
+  it('DEMO-04.2.1-R5.3.1 — preserves exact scheduling checkpoint across repeated informational interruptions (with incidental entities) and RAG failures', async () => {
+    const extractorFn = jest
+      .fn()
+      .mockResolvedValueOnce(
+        makeExtraction({ intent: 'CREATE_APPOINTMENT', beneficiary: 'Carlos' }),
+      )
+      .mockResolvedValueOnce(makeExtraction({ intent: 'UNKNOWN', serviceType: 'Kinesiología' }))
+      .mockResolvedValueOnce(
+        makeExtraction({ intent: 'CANCEL_APPOINTMENT', serviceType: 'Kinesiología' }),
+      )
+      .mockResolvedValueOnce(makeExtraction({ intent: 'UNKNOWN', serviceType: 'Kinesiología' }))
+      .mockResolvedValueOnce(
+        makeExtraction({
+          intent: 'UNKNOWN',
+          professional: 'María',
+          date: '2026-12-20',
+          time: '10:00',
+          serviceType: 'Kinesiología',
+        }),
+      );
+
+    const { adapter, ragExecuteFn, checkpointer, makeCommand } = await buildHarness({
+      extractorFn,
+    });
+    const convId = `conv-r531-interrupt-${randomUUID()}`;
+
+    // 1. Start scheduling workflow (NEEDS_CLARIFICATION for Carlos)
+    const t1 = await adapter.executeTurn(
+      makeCommand('Quiero agendar una cita para Carlos.', { convId }),
+    );
+    expect(getInteraction(t1)?.kind).toBe('SCHEDULING_CLARIFICATION');
+
+    const cpBefore = await checkpointer
+      .getCheckpointer()
+      .getTuple({ configurable: { thread_id: convId } });
+    expect(cpBefore).toBeDefined();
+
+    // 2. First informational interruption (with incidental serviceType) -> RAG
+    const t2 = await adapter.executeTurn(
+      makeCommand(
+        '¿Cuál es la diferencia entre los servicios del gimnasio y los de kinesiología en el centro?',
+        { convId },
+      ),
+    );
+    expect(t2.outcome).toBe('SUCCESS');
+    expect(getInteraction(t2)).toBeUndefined();
+    expect(ragExecuteFn).toHaveBeenCalledTimes(1);
+
+    // 3. Second informational policy interruption (misclassified as CANCEL_APPOINTMENT) -> RAG
+    const t3 = await adapter.executeTurn(
+      makeCommand(
+        '¿Con cuánta anticipación debo cancelar una cita para que no me descuenten la sesión?',
+        { convId },
+      ),
+    );
+    expect(t3.outcome).toBe('SUCCESS');
+    expect(getInteraction(t3)).toBeUndefined();
+    expect(ragExecuteFn).toHaveBeenCalledTimes(2);
+
+    // 4. RAG failure during active workflow preserves checkpoint untouched
+    ragExecuteFn.mockRejectedValueOnce(new Error('Ollama temporary failure'));
+    const t4 = await adapter.executeTurn(
+      makeCommand('¿Qué debo llevar para mi primera sesión de kinesiología?', { convId }),
+    );
+    expect(t4.outcome).toBe('FAILED');
+    expect(ragExecuteFn).toHaveBeenCalledTimes(3);
+
+    const cpAfterInterruptions = await checkpointer
+      .getCheckpointer()
+      .getTuple({ configurable: { thread_id: convId } });
+    expect(cpAfterInterruptions?.checkpoint.id).toBe(cpBefore?.checkpoint.id);
+    expect(cpAfterInterruptions?.checkpoint.channel_values).toEqual(
+      cpBefore?.checkpoint.channel_values,
+    );
+
+    // 5. Resume scheduling workflow cleanly
+    const t5 = await adapter.executeTurn(
+      makeCommand('Con María el 20 de diciembre a las 10 para kinesiología.', { convId }),
+    );
+    expect(t5.outcome).toBe('SUCCESS');
+    expect(getInteraction(t5)?.kind).toBe('PROPOSAL_CONFIRMATION');
   });
 });

@@ -199,6 +199,25 @@ function makeExtraction(
 }
 
 describe('AI-13.11.2 — Comprehensive Workflow Validation (Real Graph + Real Domain Handlers)', () => {
+  beforeAll(() => {
+    jest.useFakeTimers({
+      now: new Date('2026-12-18T12:00:00.000Z'),
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'performance',
+      ],
+    });
+  });
+
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
   const fixedClock = {
     now: () => new Date('2026-12-18T12:00:00.000Z'),
     today: () => new Date('2026-12-18T12:00:00.000Z'),

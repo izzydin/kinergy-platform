@@ -112,6 +112,25 @@ class InMemoryRoomRepo implements RoomRepository {
 }
 
 describe('R1.3 — Contextual Natural-Language Confirmation Recognition', () => {
+  beforeAll(() => {
+    jest.useFakeTimers({
+      now: new Date('2026-12-18T12:00:00.000Z'),
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'performance',
+      ],
+    });
+  });
+
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
   const fixedNow = new Date('2026-12-18T12:00:00.000Z');
   const fixedClock = {
     now: () => fixedNow,
@@ -584,8 +603,6 @@ describe('R1.3 — Contextual Natural-Language Confirmation Recognition', () => 
       .mockResolvedValueOnce(
         makeExtraction('RESCHEDULE_APPOINTMENT', { date: '2026-12-21', time: '11:00' }),
       )
-      .mockResolvedValueOnce(makeExtraction('UNKNOWN'))
-      .mockResolvedValueOnce(makeExtraction('UNKNOWN'))
       .mockResolvedValueOnce(
         makeExtraction('CANCEL_APPOINTMENT', { date: '2026-12-21', time: '11:00' }),
       )

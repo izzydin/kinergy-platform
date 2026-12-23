@@ -160,8 +160,26 @@ describe('FE.08 — Conversation Continuation & State Reconciliation', () => {
 
   it('2. Submits continuation turn: invokes reserveTurn and displays optimistic in-flight messages', async () => {
     mockedConversationApi.listConversations.mockResolvedValue(mockListResponse);
-    mockedConversationApi.getConversation.mockResolvedValue(mockDetailResponse);
     let turnCompleted = false;
+    mockedConversationApi.getConversation.mockImplementation(async () => ({
+      ...mockDetailResponse,
+      turns: turnCompleted
+        ? [
+            {
+              id: mockReserveTurnResponse.turnId,
+              turnIndex: 2,
+              status: 'COMPLETED',
+              clientTurnId: mockReserveTurnResponse.clientTurnId,
+              activeAttemptId: mockReserveTurnResponse.assistantAttemptId,
+              activeAttemptNumber: 1,
+              errorCode: null,
+              errorMessage: null,
+              createdAt: '2026-11-24T10:05:00Z',
+              completedAt: '2026-11-24T10:05:01Z',
+            },
+          ]
+        : [],
+    }));
     mockedConversationApi.getMessageHistory.mockImplementation(async () => {
       if (!turnCompleted) {
         return mockInitialMessages;

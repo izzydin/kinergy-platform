@@ -83,6 +83,7 @@ describe('OllamaChatToolLLMAdapter (AI-13.1.B)', () => {
         promptTokens: 42,
         completionTokens: 11,
         finishReason: 'stop',
+        doneReason: 'stop',
         totalDurationMs: 150,
       },
     });
@@ -221,6 +222,84 @@ describe('OllamaChatToolLLMAdapter (AI-13.1.B)', () => {
         signal: callerController.signal,
       }),
     ).rejects.toThrow(GenerationCancelledException);
+  });
+
+  it('maps length truncation, missing optional metadata, unknown done_reason, and timeout clamping accurately (R5.6.2-R6.1 Task 4)', async () => {
+    // 1. Length truncation in preferJsonSchemaFormat mode preserves finishReason='length' and doneReason='length'
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        model: 'qwen3:4b',
+        message: { role: 'assistant', content: '{"partial":true}' },
+        done: true,
+        done_reason: 'length',
+        prompt_eval_count: 100,
+        eval_count: 512,
+      }),
+    }) as unknown as typeof fetch;
+
+    const truncatedResult = await adapter.generateChatWithTools(
+      [{ role: 'user', content: 'extract' }],
+      sampleTools,
+      { preferJsonSchemaFormat: true },
+    );
+    expect(truncatedResult.metadata.finishReason).toBe('length');
+    expect(truncatedResult.metadata.doneReason).toBe('length');
+    expect(truncatedResult.metadata.promptTokens).toBe(100);
+    expect(truncatedResult.metadata.completionTokens).toBe(512);
+
+    // 2. Missing optional metadata does not fail a valid response
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        message: { role: 'assistant', content: 'ok' },
+      }),
+    }) as unknown as typeof fetch;
+
+    const minimalResult = await adapter.generateChatWithTools([{ role: 'user', content: 'hi' }]);
+    expect(minimalResult.metadata).toEqual({
+      modelIdentifier: 'qwen3:4b',
+      promptTokens: 0,
+      completionTokens: 0,
+      finishReason: 'stop',
+    });
+
+    // 3. Unknown done_reason or done=false does not silently map to 'stop'
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        model: 'qwen3:4b',
+        message: { role: 'assistant', content: 'partial' },
+        done: false,
+        done_reason: 'unload',
+      }),
+    }) as unknown as typeof fetch;
+
+    const unknownResult = await adapter.generateChatWithTools([{ role: 'user', content: 'hi' }]);
+    expect(unknownResult.metadata.finishReason).toBe('unknown');
+    expect(unknownResult.metadata.doneReason).toBe('unload');
+
+    // 4. Adapter timeout clamps to remaining budget when smaller than generationTimeoutMs (5000ms)
+    const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        message: { role: 'assistant', content: 'ok' },
+        done: true,
+        done_reason: 'stop',
+      }),
+    }) as unknown as typeof fetch;
+
+    await adapter.generateChatWithTools([{ role: 'user', content: 'hi' }], undefined, {
+      timeoutMs: 1200,
+    });
+    expect(setTimeoutSpy.mock.calls.some((call) => call[1] === 1200)).toBe(true);
+
+    setTimeoutSpy.mockClear();
+    await adapter.generateChatWithTools([{ role: 'user', content: 'hi' }], undefined, {
+      timeoutMs: 30_000,
+    });
+    expect(setTimeoutSpy.mock.calls.some((call) => call[1] === 5000)).toBe(true);
   });
 });
 

@@ -199,6 +199,16 @@ export class SchedulingEntityNormalizerService {
     }
 
     const collapsed = field.rawMention.trim().replace(/\s+/g, ' ');
+    if (!this.isPlausibleNameMention(collapsed)) {
+      return {
+        rawMention: null,
+        normalizedValue: null,
+        status: 'ABSENT',
+        reasonCode: null,
+        message: null,
+      };
+    }
+
     if (field.status === 'AMBIGUOUS') {
       const message =
         field.ambiguityNote ?? `${fieldName} is ambiguous and requires clarification.`;
@@ -225,6 +235,47 @@ export class SchedulingEntityNormalizerService {
       reasonCode: null,
       message: null,
     };
+  }
+
+  public isPlausibleNameMention(collapsed: string): boolean {
+    const trimmed = collapsed.trim().replace(/\s+/g, ' ');
+    if (!trimmed) {
+      return false;
+    }
+    // Strip candidate-selection status suffix if present (e.g., "Joan Peterson (ACTIVE)")
+    const withoutStatusSuffix = trimmed
+      .replace(/\s*\((?:ACTIVE|INACTIVE|PENDING)\)\s*$/i, '')
+      .trim();
+    if (!withoutStatusSuffix || withoutStatusSuffix.length > 60) {
+      return false;
+    }
+    if (/[?¿!¡]/.test(withoutStatusSuffix)) {
+      return false;
+    }
+    if (/\b\d{4}-\d{2}-\d{2}\b/.test(withoutStatusSuffix)) {
+      return false;
+    }
+    // Reject leading prepositions, articles, or temporal/scheduling starters
+    if (
+      /^(?:para|por|con|sin|sobre|hasta|desde|hacia|entre|segun|según|el|la|los|las|un|una|unos|unas|al|del|en)\b/i.test(
+        withoutStatusSuffix,
+      )
+    ) {
+      return false;
+    }
+    // Reject scheduling/temporal vocabulary
+    if (
+      /\b(horarios?|disponibles?|disponibilidad|agendar|reservar|reprogramar|cancelar|cancela|reprograma|agenda|reserva|cambia|mueve|cita|citas|sesion|sesiones|turno|turnos|evaluacion|evaluación|tratamiento|seguimiento|mañana|manana|hoy|ayer|proximo|próximo|proxima|próxima|tarde|noche|mediodia|mediodía|cuales?|cuánta|cuanta|anticipacion|anticipación)\b/i.test(
+        withoutStatusSuffix,
+      )
+    ) {
+      return false;
+    }
+    const words = withoutStatusSuffix.split(/\s+/);
+    if (words.length > 5) {
+      return false;
+    }
+    return true;
   }
 
   private normalizeReferenceField(

@@ -259,64 +259,176 @@ export function useGenerationLifecycle({
       turnId,
       assistantMessageId,
       signal,
-      pollIntervalMs = 350,
+      pollIntervalMs = 750,
       timeoutMs = 35_000,
     } = params;
     const deadline = Date.now() + timeoutMs;
+    let streamStarted = false;
 
     while (Date.now() <= deadline) {
-      if (signal.aborted) {
+      if (signal.aborted || activeTurnIdRef.current !== turnId) {
         const abortErr = new Error('The operation was aborted');
         abortErr.name = 'AbortError';
         throw abortErr;
       }
 
-      const history = await conversationApi.getMessageHistory(targetConvId, undefined, { signal });
-      const targetMsg =
-        history.messages.find((m) => m.id === assistantMessageId) ??
-        [...history.messages].reverse().find((m) => m.turnId === turnId && m.role === 'ASSISTANT');
+      if (typeof conversationApi.getConversation === 'function') {
+        let convDetail: Awaited<ReturnType<typeof conversationApi.getConversation>> | null = null;
+        try {
+          convDetail = await conversationApi.getConversation(targetConvId, { signal });
+        } catch (pollErr: unknown) {
+          if (signal.aborted || (pollErr instanceof Error && pollErr.name === 'AbortError')) {
+            throw pollErr;
+          }
+          const normalized = normalizeApiError(pollErr);
+          const isTransient =
+            normalized.statusCode === 0 ||
+            normalized.statusCode === 502 ||
+            normalized.statusCode === 503;
+          if (!isTransient) {
+            throw pollErr;
+          }
+        }
 
-      if (targetMsg) {
-        if (targetMsg.status === 'STREAMING') {
-          dispatch({ type: 'STREAM_START' });
-          void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
-            tenantId,
-            userId,
-          });
-        } else if (targetMsg.status === 'SUCCESS') {
-          await Promise.all([
-            conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
-              tenantId,
-              userId,
-            }),
-            conversationCachePolicies.invalidateConversationLists(queryClient, {
-              tenantId,
-              userId,
-            }),
-          ]);
-          dispatch({ type: 'COMPLETE' });
-          return;
-        } else if (targetMsg.status === 'FAILED') {
-          void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
-            tenantId,
-            userId,
-          });
-          throw new Error('Fallo de inferencia confirmado por el servidor.');
-        } else if (targetMsg.status === 'CANCELLED') {
-          void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
-            tenantId,
-            userId,
-          });
+        if (signal.aborted || activeTurnIdRef.current !== turnId) {
           const abortErr = new Error('The operation was aborted');
           abortErr.name = 'AbortError';
           throw abortErr;
-        } else if (targetMsg.status === 'INTERRUPTED') {
-          void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
-            tenantId,
-            userId,
+        }
+
+        const targetTurn = convDetail?.turns?.find((t) => t.id === turnId);
+        if (targetTurn) {
+          if (targetTurn.status === 'STREAMING') {
+            if (!streamStarted) {
+              streamStarted = true;
+              dispatch({ type: 'STREAM_START' });
+              void conversationCachePolicies.invalidateEntireConversation(
+                queryClient,
+                targetConvId,
+                { tenantId, userId },
+              );
+            }
+          } else if (targetTurn.status === 'COMPLETED') {
+            await conversationApi.getMessageHistory(targetConvId, undefined, { signal });
+            await Promise.all([
+              conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+                tenantId,
+                userId,
+              }),
+              conversationCachePolicies.invalidateConversationLists(queryClient, {
+                tenantId,
+                userId,
+              }),
+            ]);
+            dispatch({ type: 'COMPLETE' });
+            return;
+          } else if (targetTurn.status === 'FAILED') {
+            void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+              tenantId,
+              userId,
+            });
+            throw new Error(
+              'No se pudo completar la respuesta en este momento. Por favor intenta nuevamente.',
+            );
+          } else if (targetTurn.status === 'CANCELLED') {
+            void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+              tenantId,
+              userId,
+            });
+            const abortErr = new Error('The operation was aborted');
+            abortErr.name = 'AbortError';
+            throw abortErr;
+          } else if (targetTurn.status === 'INTERRUPTED') {
+            void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+              tenantId,
+              userId,
+            });
+            dispatch({ type: 'INTERRUPT' });
+            return;
+          }
+        } else if (!convDetail || !convDetail.turns) {
+          // Legacy/mock fallback when getConversation returns undefined or omits turns array
+          const history = await conversationApi.getMessageHistory(targetConvId, undefined, {
+            signal,
           });
-          dispatch({ type: 'INTERRUPT' });
-          return;
+          const targetMsg =
+            history.messages.find((m) => m.id === assistantMessageId) ??
+            [...history.messages]
+              .reverse()
+              .find((m) => m.turnId === turnId && m.role === 'ASSISTANT');
+          if (targetMsg?.status === 'SUCCESS') {
+            await Promise.all([
+              conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+                tenantId,
+                userId,
+              }),
+              conversationCachePolicies.invalidateConversationLists(queryClient, {
+                tenantId,
+                userId,
+              }),
+            ]);
+            dispatch({ type: 'COMPLETE' });
+            return;
+          }
+        }
+      } else {
+        const history = await conversationApi.getMessageHistory(targetConvId, undefined, {
+          signal,
+        });
+        const targetMsg =
+          history.messages.find((m) => m.id === assistantMessageId) ??
+          [...history.messages]
+            .reverse()
+            .find((m) => m.turnId === turnId && m.role === 'ASSISTANT');
+
+        if (targetMsg) {
+          if (targetMsg.status === 'STREAMING') {
+            if (!streamStarted) {
+              streamStarted = true;
+              dispatch({ type: 'STREAM_START' });
+              void conversationCachePolicies.invalidateEntireConversation(
+                queryClient,
+                targetConvId,
+                { tenantId, userId },
+              );
+            }
+          } else if (targetMsg.status === 'SUCCESS') {
+            await Promise.all([
+              conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+                tenantId,
+                userId,
+              }),
+              conversationCachePolicies.invalidateConversationLists(queryClient, {
+                tenantId,
+                userId,
+              }),
+            ]);
+            dispatch({ type: 'COMPLETE' });
+            return;
+          } else if (targetMsg.status === 'FAILED') {
+            void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+              tenantId,
+              userId,
+            });
+            throw new Error(
+              'No se pudo completar la respuesta en este momento. Por favor intenta nuevamente.',
+            );
+          } else if (targetMsg.status === 'CANCELLED') {
+            void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+              tenantId,
+              userId,
+            });
+            const abortErr = new Error('The operation was aborted');
+            abortErr.name = 'AbortError';
+            throw abortErr;
+          } else if (targetMsg.status === 'INTERRUPTED') {
+            void conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
+              tenantId,
+              userId,
+            });
+            dispatch({ type: 'INTERRUPT' });
+            return;
+          }
         }
       }
 

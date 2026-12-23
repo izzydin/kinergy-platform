@@ -45,8 +45,11 @@ export {
   ForbiddenGraphAccessException,
 } from './errors/langgraph-runtime.exceptions';
 export {
+  ProhibitedExtractionFieldException,
   SchedulingExtractionException,
+  SemanticExtractionValidationException,
   type SchedulingExtractionErrorCode,
+  type SemanticExtractionErrorCode,
 } from './errors/scheduling-extraction.exceptions';
 export { LangGraphRuntimeAdapter } from './adapters/langgraph-runtime.adapter';
 export { InMemoryLangGraphCheckpointerAdapter } from './adapters/in-memory-langgraph-checkpointer.adapter';
@@ -279,7 +282,10 @@ export {
   extractedReasonFieldSchema,
   schedulingExtractionResultSchema,
   createEmptySchedulingExtractionResult,
+  deriveSchedulingExtractionMetadataStatus,
+  normalizeSchedulingExtractionCandidate,
   validateSchedulingExtractionResult,
+  validateSchedulingExtractionSemantics,
   type ExtractionFieldStatus,
   type ExtractionOverallStatus,
   type SchedulingMissingInfoCode,

@@ -14,6 +14,7 @@ import type {
   CancelExecutionResult,
   RescheduleExecutionResult,
 } from '../contracts/scheduling-modification-execution.contract';
+import type { SchedulingExtractionFailure } from '../contracts/scheduling-routing.contract';
 import type { SchedulingExtractionResult } from '../contracts/scheduling-extraction.contract';
 import { createEmptySchedulingExtractionResult } from '../contracts/scheduling-extraction.contract';
 import type { SchedulingIntent } from '../contracts/scheduling-intent.taxonomy';
@@ -73,6 +74,9 @@ export interface SchedulingClarificationTurnInput {
   readonly referenceInstantIso?: string;
   readonly schedulingAction?: unknown;
   readonly preExtractedOutcome?: SchedulingExtractionOutcome;
+  readonly preExtractedFailure?: SchedulingExtractionFailure;
+  readonly deadlineMonotonicMs?: number;
+  readonly executionSignal?: AbortSignal;
 }
 
 interface TransientTurnArtifacts {
@@ -243,6 +247,9 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       referenceInstantIso: turnInput?.referenceInstantIso,
       schedulingAction: turnInput?.schedulingAction,
       preExtractedOutcome: turnInput?.preExtractedOutcome,
+      preExtractedFailure: turnInput?.preExtractedFailure,
+      deadlineMonotonicMs: turnInput?.deadlineMonotonicMs,
+      executionSignal: turnInput?.executionSignal,
     };
   }
 
@@ -519,6 +526,15 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       return this.handleStructuredActionExtract(state, execKey, turnInput);
     }
 
+    if (turnInput.preExtractedFailure) {
+      return this.handleExtractionFailure(
+        state,
+        execKey,
+        turnInput.preExtractedFailure.code,
+        turnInput.preExtractedFailure.message,
+      );
+    }
+
     if (!this.extractor && !turnInput.preExtractedOutcome) {
       this.transientByExecution.delete(execKey);
       return {
@@ -539,15 +555,91 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       : undefined;
 
     try {
-      const outcome =
-        turnInput.preExtractedOutcome ??
-        (await this.extractor!.extract({
-          currentMessage: turnInput.currentMessage,
-          recentContext: turnInput.recentContext,
-          referenceDateIso,
-          correlationId: trusted?.correlationId,
-          executionId: trusted?.executionId,
-        }));
+      const hasPureConfirmationUtterance =
+        state.phase === 'AWAITING_CONFIRMATION' &&
+        !turnInput.preExtractedOutcome &&
+        !/\b(pero|mejor|cambia|cambiar|otro|otra|para el|el dia|a las)\b/i.test(
+          turnInput.currentMessage,
+        ) &&
+        (() => {
+          const rec = this.confirmationRecognizer.recognize(turnInput.currentMessage).kind;
+          return (
+            rec === 'CONFIRM_BOOKING' ||
+            rec === 'CONFIRM_RESCHEDULE' ||
+            rec === 'CONFIRM_CANCEL' ||
+            rec === 'REJECT'
+          );
+        })();
+
+      const isPureReasonClarification =
+        state.phase === 'NEEDS_CLARIFICATION' &&
+        (state.validatedState.clarification?.field === 'cancellationReason' ||
+          state.validatedState.clarification?.field === 'reason') &&
+        !turnInput.preExtractedOutcome &&
+        turnInput.currentMessage.trim().length > 0 &&
+        !/\b(que es|cuales son|por que|como funciona|explicame|ejercicios?|dolor|contractura)\b/i.test(
+          turnInput.currentMessage,
+        );
+
+      const outcome = hasPureConfirmationUtterance
+        ? {
+            extraction: createEmptySchedulingExtractionResult('UNKNOWN'),
+            modelIdentifier: 'deterministic-confirmation',
+            promptVersion: '1',
+            attempts: 0,
+            durationMs: 0,
+          }
+        : isPureReasonClarification
+          ? (() => {
+              const base = createEmptySchedulingExtractionResult(state.intent);
+              return {
+                extraction: {
+                  ...base,
+                  intentClassification: {
+                    intent: state.intent,
+                    isClear: true,
+                    ambiguityReason: null,
+                  },
+                  entities: {
+                    ...base.entities,
+                    reason: {
+                      rawMention: turnInput.currentMessage.trim(),
+                      status: 'PRESENT' as const,
+                    },
+                  },
+                  metadata: {
+                    ...base.metadata,
+                    status: 'COMPLETE' as const,
+                  },
+                },
+                modelIdentifier: 'deterministic-reason-clarification',
+                promptVersion: '1',
+                attempts: 0,
+                durationMs: 0,
+              };
+            })()
+          : (turnInput.preExtractedOutcome ??
+            (await (async () => {
+              const remainingMs =
+                turnInput.deadlineMonotonicMs !== undefined
+                  ? Math.ceil(turnInput.deadlineMonotonicMs - performance.now())
+                  : undefined;
+              if (remainingMs !== undefined && remainingMs <= 0) {
+                throw new SchedulingExtractionException(
+                  'EXTRACTION_TIMEOUT',
+                  'Scheduling extraction timed out waiting for the LLM provider.',
+                );
+              }
+              return this.extractor!.extract({
+                currentMessage: turnInput.currentMessage,
+                recentContext: turnInput.recentContext,
+                referenceDateIso,
+                correlationId: trusted?.correlationId,
+                executionId: trusted?.executionId,
+                timeoutMs: remainingMs,
+                signal: turnInput.executionSignal,
+              });
+            })()));
 
       const latest = outcome.extraction;
       const pendingIntent: SchedulingIntent | null = state.validatedState.bookingOperation
@@ -636,13 +728,29 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
         error: null,
       };
     } catch (error: unknown) {
-      this.transientByExecution.delete(execKey);
       const code =
         error instanceof SchedulingExtractionException ? error.code : 'EXTRACTION_PROVIDER_FAILED';
       const message =
         error instanceof Error ? error.message : 'Scheduling extraction failed unexpectedly.';
+      return this.handleExtractionFailure(state, execKey, code, message);
+    }
+  }
+
+  private handleExtractionFailure(
+    state: SchedulingAgentState,
+    execKey: string,
+    code: SchedulingExtractionFailure['code'],
+    message: string,
+  ): Partial<SchedulingAgentState> {
+    this.transientByExecution.delete(execKey);
+    const isTransientClarificationFailure =
+      state.phase === 'NEEDS_CLARIFICATION' &&
+      (code === 'EXTRACTION_TIMEOUT' ||
+        code === 'EXTRACTION_SCHEMA_VALIDATION_FAILED' ||
+        code === 'EXTRACTION_MALFORMED_OUTPUT');
+    if (isTransientClarificationFailure) {
       return {
-        phase: 'FAILED',
+        phase: 'NEEDS_CLARIFICATION',
         error: {
           code,
           message,
@@ -650,6 +758,14 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
         },
       };
     }
+    return {
+      phase: 'FAILED',
+      error: {
+        code,
+        message,
+        recoverable: code !== 'EXTRACTION_CANCELLED',
+      },
+    };
   }
 
   private normalizeNode(
@@ -893,10 +1009,25 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
     }
 
     const norm = artifacts.normalization;
+    const rawClient = norm
+      ? norm.beneficiaryName.status === 'VALID'
+        ? norm.beneficiaryName.normalizedValue
+        : null
+      : state.untrustedExtraction.rawClientQuery;
+    const rawProf = norm
+      ? norm.professionalName.status === 'VALID'
+        ? norm.professionalName.normalizedValue
+        : null
+      : state.untrustedExtraction.rawProfessionalQuery;
+
     const clientQuery =
-      norm?.beneficiaryName.normalizedValue ?? state.untrustedExtraction.rawClientQuery;
+      rawClient && this.normalizer.isPlausibleNameMention(rawClient)
+        ? rawClient.trim().replace(/\s+/g, ' ')
+        : null;
     const profQuery =
-      norm?.professionalName.normalizedValue ?? state.untrustedExtraction.rawProfessionalQuery;
+      rawProf && this.normalizer.isPlausibleNameMention(rawProf)
+        ? rawProf.trim().replace(/\s+/g, ' ')
+        : null;
 
     // Invalidate stale canonical references when user corrects or clears a name
     let clientRef = this.identityResolver.invalidateIfNameChanged(
@@ -3446,6 +3577,33 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
     ) {
       return {
         phase: 'NEEDS_CLARIFICATION',
+      };
+    }
+
+    if (
+      state.error?.recoverable &&
+      (state.error.code === 'EXTRACTION_TIMEOUT' ||
+        state.error.code === 'EXTRACTION_SCHEMA_VALIDATION_FAILED' ||
+        state.error.code === 'EXTRACTION_MALFORMED_OUTPUT')
+    ) {
+      const existingClarification = state.validatedState.clarification;
+      const retryPrompt =
+        state.error.code === 'EXTRACTION_TIMEOUT'
+          ? 'No pude interpretar tu respuesta a tiempo. Por favor intenta indicarme los datos nuevamente.'
+          : 'No pude interpretar con claridad los datos de tu solicitud. Por favor indícalos nuevamente.';
+      return {
+        phase: 'NEEDS_CLARIFICATION',
+        error: null,
+        validatedState: {
+          ...state.validatedState,
+          clarification: {
+            field: existingClarification?.field ?? 'general',
+            prompt: existingClarification?.prompt
+              ? `${retryPrompt} ${existingClarification.prompt}`
+              : retryPrompt,
+            candidateOptions: existingClarification?.candidateOptions ?? [],
+          },
+        },
       };
     }
 

@@ -275,11 +275,7 @@ describe('Cancellation Preparation & Confirmation Workflow (AI-13.7.4)', () => {
 
   it('collects mandatory reason, builds immutable cancel proposal, and confirms without mutating', async () => {
     const { compiled, apptRepo } = await buildHarness({
-      extractions: [
-        makeExtraction({ client: 'Carlos' }),
-        makeExtraction({ intent: 'UNKNOWN', reason: 'El cliente tiene viaje' }),
-        makeExtraction({ intent: 'UNKNOWN' }),
-      ],
+      extractions: [makeExtraction({ client: 'Carlos' }), makeExtraction({ intent: 'UNKNOWN' })],
     });
 
     const ctx = makeContext();

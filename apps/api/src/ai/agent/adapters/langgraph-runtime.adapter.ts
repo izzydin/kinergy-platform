@@ -33,6 +33,33 @@ export class LangGraphRuntimeAdapter implements ILangGraphRuntimePort {
     return Boolean(this.config.enabled && this.config.langgraphEnabled);
   }
 
+  public isEnabledForContext(context: {
+    readonly tenantId?: string | null;
+    readonly actorId?: string | null;
+  }): boolean {
+    if (!this.isEnabled()) {
+      return false;
+    }
+
+    const allowedTenants = this.config.langgraphCanaryTenantIds;
+    if (allowedTenants && allowedTenants.length > 0) {
+      const tenantId = typeof context.tenantId === 'string' ? context.tenantId.trim() : '';
+      if (!tenantId || !allowedTenants.includes(tenantId)) {
+        return false;
+      }
+    }
+
+    const allowedUsers = this.config.langgraphCanaryUserIds;
+    if (allowedUsers && allowedUsers.length > 0) {
+      const actorId = typeof context.actorId === 'string' ? context.actorId.trim() : '';
+      if (!actorId || !allowedUsers.includes(actorId)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   public getCheckpointer(): BaseCheckpointSaver {
     return this.checkpointerProvider.getCheckpointer();
   }

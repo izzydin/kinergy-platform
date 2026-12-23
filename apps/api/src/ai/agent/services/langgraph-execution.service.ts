@@ -69,6 +69,16 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
     return this.runtime.isEnabled();
   }
 
+  public isEnabledForContext(context: {
+    readonly tenantId?: string | null;
+    readonly actorId?: string | null;
+  }): boolean {
+    if (typeof this.runtime.isEnabledForContext === 'function') {
+      return this.runtime.isEnabledForContext(context);
+    }
+    return this.isEnabled();
+  }
+
   public listRegisteredGraphIds(): readonly string[] {
     return this.registry.listGraphIds();
   }
@@ -78,9 +88,14 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
   ): Promise<GraphExecutionResult<TOutput>> {
     this.validateRequest(request);
 
-    if (!this.isEnabled()) {
+    if (
+      !this.isEnabledForContext({
+        tenantId: request.trustedContext.tenantId,
+        actorId: request.trustedContext.actorId,
+      })
+    ) {
       throw new InvalidGraphExecutionConfigException(
-        'LangGraph execution is disabled. Set AI_ENABLED=true and AI_LANGGRAPH_ENABLED=true.',
+        'LangGraph execution is disabled for this tenant/actor context.',
       );
     }
 
@@ -144,7 +159,10 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
           }
         }
 
-        const timeoutMs = request.timeoutMs ?? this.config.langgraphExecutionTimeoutMs;
+        const timeoutMs =
+          request.timeoutMs !== undefined
+            ? Math.min(this.config.langgraphExecutionTimeoutMs, Math.max(1, request.timeoutMs))
+            : this.config.langgraphExecutionTimeoutMs;
         const inputOrCommand =
           request.resumePayload !== undefined
             ? new Command({ resume: request.resumePayload })
@@ -399,7 +417,7 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
 
     if (callerSignal?.aborted || executionSignal?.aborted) {
       const reason = executionSignal?.reason;
-      if (reason instanceof Error && /exceeded timeout/i.test(reason.message)) {
+      if (reason instanceof Error && /exceeded timeout|deadline/i.test(reason.message)) {
         return new GraphTimeoutException(graphId, timeoutMs);
       }
       return new GraphCancelledException(graphId);

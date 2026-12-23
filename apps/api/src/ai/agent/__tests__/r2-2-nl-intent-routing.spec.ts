@@ -355,4 +355,479 @@ describe('R2.2 — Natural-Language Scheduling Intent Detection & Evaluation', (
     expect(res.source).toBe('EXTRACTOR_FALLBACK');
     expect(res.errorCode).toBe('EXTRACTION_TIMEOUT');
   });
+
+  describe('DEMO-04.2.1-R1.1 — Informational Fallback & Mutation Protection', () => {
+    it('classifies both original DEMO-04.2.1 informational prompts as NON_SCHEDULING on successful extraction', async () => {
+      const extractor = makeExtractor(() => ({
+        intent: 'UNKNOWN',
+        isClear: true,
+        status: 'COMPLETE',
+      }));
+      const service = new SchedulingRoutingClassifierService(extractor);
+
+      const res1 = await service.classifyTurn({
+        currentMessage:
+          '¿Qué debo llevar y a qué hora debo llegar para mi primera sesión de kinesiología?',
+        hasActiveWorkflow: false,
+      });
+      const res2 = await service.classifyTurn({
+        currentMessage:
+          '¿Con cuánta anticipación debo cancelar una cita para que no me descuenten la sesión?',
+        hasActiveWorkflow: false,
+      });
+
+      expect(res1.category).toBe('NON_SCHEDULING');
+      expect(res2.category).toBe('NON_SCHEDULING');
+    });
+
+    it.each([
+      {
+        label: 'Scenario 1 (accented)',
+        prompt: '¿Qué debo llevar y a qué hora debo llegar para mi primera sesión de kinesiología?',
+      },
+      {
+        label: 'Scenario 1 (unaccented)',
+        prompt: 'Que debo llevar y a que hora debo llegar para mi primera sesion de kinesiologia?',
+      },
+      {
+        label: 'Scenario 2 (accented)',
+        prompt:
+          '¿Con cuánta anticipación debo cancelar una cita para que no me descuenten la sesión?',
+      },
+      {
+        label: 'Scenario 2 (unaccented)',
+        prompt:
+          'Con cuanta anticipacion debo cancelar una cita para que no me descuenten la sesion?',
+      },
+      {
+        label: 'Cancellation policy inquiry',
+        prompt: '¿Cuál es la política de cancelación?',
+      },
+      {
+        label: 'Rescheduling instructions inquiry',
+        prompt: '¿Cómo puedo reprogramar una cita?',
+      },
+    ])(
+      'falls back to NON_SCHEDULING on EXTRACTION_TIMEOUT and EXTRACTION_SCHEMA_VALIDATION_FAILED for $label',
+      async ({ prompt }) => {
+        for (const errorCode of [
+          'EXTRACTION_TIMEOUT',
+          'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+        ] as const) {
+          const service = new SchedulingRoutingClassifierService({
+            extract: async () => {
+              throw new SchedulingExtractionException(errorCode, 'Simulated failure');
+            },
+          });
+
+          const res = await service.classifyTurn({
+            currentMessage: prompt,
+            hasActiveWorkflow: false,
+          });
+
+          expect(res.category).toBe('NON_SCHEDULING');
+          expect(res.source).toBe('EXTRACTOR_FALLBACK');
+          expect(res.errorCode).toBeUndefined();
+        }
+      },
+    );
+
+    it.each([
+      'Quiero cancelar mi cita de mañana',
+      'Cancela mi próxima sesión',
+      'Necesito cambiar mi cita al viernes',
+      'Quiero agendar una evaluación para mañana',
+      '¿Puedo cambiar mi cita?',
+      'Tengo un problema con mi reserva',
+    ])(
+      'does NOT convert mutation or ambiguous request "%s" to NON_SCHEDULING when extraction fails',
+      async (prompt) => {
+        const service = new SchedulingRoutingClassifierService({
+          extract: async () => {
+            throw new SchedulingExtractionException('EXTRACTION_TIMEOUT', 'Timed out');
+          },
+        });
+
+        const res = await service.classifyTurn({
+          currentMessage: prompt,
+          hasActiveWorkflow: false,
+        });
+
+        expect(res.category).toBe('UNKNOWN');
+        expect(res.source).toBe('EXTRACTOR_FALLBACK');
+        expect(res.errorCode).toBe('EXTRACTION_TIMEOUT');
+      },
+    );
+
+    it('preserves active-workflow protection on extraction failure and does not bypass active scheduling', async () => {
+      const service = new SchedulingRoutingClassifierService({
+        extract: async () => {
+          throw new SchedulingExtractionException('EXTRACTION_TIMEOUT', 'Timed out');
+        },
+      });
+
+      const policyLikeFollowUp = await service.classifyTurn({
+        currentMessage:
+          '¿Con cuánta anticipación debo cancelar una cita para que no me descuenten la sesión?',
+        hasActiveWorkflow: true,
+        activePhase: 'AWAITING_CONFIRMATION',
+      });
+      expect(policyLikeFollowUp.category).toBe('NON_SCHEDULING');
+      expect(policyLikeFollowUp.source).toBe('EXTRACTOR_FALLBACK');
+
+      const mutationFollowUp = await service.classifyTurn({
+        currentMessage: 'El martes a las 10:00',
+        hasActiveWorkflow: true,
+        activePhase: 'NEEDS_CLARIFICATION',
+      });
+      expect(mutationFollowUp.category).toBe('SCHEDULING');
+      expect(mutationFollowUp.source).toBe('ACTIVE_WORKFLOW');
+    });
+
+    it('preserves valid scheduling classification when extractor succeeds', async () => {
+      const extractor = makeExtractor(() => ({
+        intent: 'CANCEL_APPOINTMENT',
+        isClear: true,
+        status: 'COMPLETE',
+      }));
+      const service = new SchedulingRoutingClassifierService(extractor);
+
+      const res = await service.classifyTurn({
+        currentMessage: 'Quiero cancelar mi cita de mañana',
+        hasActiveWorkflow: false,
+      });
+
+      expect(res.category).toBe('SCHEDULING');
+      expect(res.intent).toBe('CANCEL_APPOINTMENT');
+      expect(res.source).toBe('INTENT_EXTRACTOR');
+    });
+  });
+
+  describe('DEMO-04.2.1-R5.1 — Informational vs Scheduling Classification Precedence', () => {
+    it.each([
+      {
+        label: 'cancellation-policy question',
+        prompt:
+          '¿Con cuánta anticipación debo cancelar una cita para que no me descuenten la sesión?',
+      },
+      {
+        label: 'how-to-cancel question',
+        prompt: '¿Cómo puedo cancelar una cita?',
+      },
+      {
+        label: 'cancellation-deadline question',
+        prompt: '¿Cuál es el plazo para cancelar una cita?',
+      },
+    ])(
+      'routes $label to NON_SCHEDULING even when extractor succeeds with CANCEL_APPOINTMENT',
+      async ({ prompt }) => {
+        const extractor = makeExtractor(() => ({
+          intent: 'CANCEL_APPOINTMENT',
+          isClear: true,
+          status: 'COMPLETE',
+        }));
+        const service = new SchedulingRoutingClassifierService(extractor);
+
+        const res = await service.classifyTurn({
+          currentMessage: prompt,
+          hasActiveWorkflow: false,
+        });
+
+        expect(res.category).toBe('NON_SCHEDULING');
+        expect(res.source).toBe('EXTRACTOR_FALLBACK');
+        expect(res.errorCode).toBeUndefined();
+      },
+    );
+
+    it('preserves SCHEDULING for explicit cancellation request', async () => {
+      const extractor = makeExtractor(() => ({
+        intent: 'CANCEL_APPOINTMENT',
+        isClear: true,
+        status: 'COMPLETE',
+      }));
+      const service = new SchedulingRoutingClassifierService(extractor);
+
+      const res = await service.classifyTurn({
+        currentMessage: 'Quiero cancelar mi cita.',
+        hasActiveWorkflow: false,
+      });
+
+      expect(res.category).toBe('SCHEDULING');
+      expect(res.intent).toBe('CANCEL_APPOINTMENT');
+      expect(res.source).toBe('INTENT_EXTRACTOR');
+    });
+
+    it('does NOT route explicit cancellation to RAG when extractor returns UNKNOWN/UNSUPPORTED', async () => {
+      const extractor = makeExtractor(() => ({
+        intent: 'UNKNOWN',
+        isClear: true,
+        status: 'UNSUPPORTED',
+      }));
+      const service = new SchedulingRoutingClassifierService(extractor);
+
+      const res = await service.classifyTurn({
+        currentMessage: 'Quiero cancelar mi cita.',
+        hasActiveWorkflow: false,
+      });
+
+      expect(res.category).toBe('AMBIGUOUS');
+      expect(res.needsClarification).toBe(true);
+    });
+
+    it('preserves explicit confirmation and rejection when workflow is AWAITING_CONFIRMATION', async () => {
+      const service = new SchedulingRoutingClassifierService({
+        extract: async () => {
+          throw new Error('Should not be called for deterministic confirmation/rejection');
+        },
+      });
+
+      const confirmRes = await service.classifyTurn({
+        currentMessage: 'Sí, confirmo la cancelación',
+        hasActiveWorkflow: true,
+        activePhase: 'AWAITING_CONFIRMATION',
+      });
+      expect(confirmRes.category).toBe('SCHEDULING');
+      expect(confirmRes.source).toBe('ACTIVE_WORKFLOW');
+
+      const rejectRes = await service.classifyTurn({
+        currentMessage: 'No, cancelar operación',
+        hasActiveWorkflow: true,
+        activePhase: 'AWAITING_CONFIRMATION',
+      });
+      expect(rejectRes.category).toBe('SCHEDULING');
+      expect(['ACTIVE_WORKFLOW', 'INTENT_EXTRACTOR']).toContain(rejectRes.source);
+    });
+
+    it('preserves ambiguous behavior for "¿Puedo cambiar mi cita?"', async () => {
+      const extractor = makeExtractor(() => ({
+        intent: 'RESCHEDULE_APPOINTMENT',
+        isClear: false,
+        status: 'AMBIGUOUS',
+      }));
+      const service = new SchedulingRoutingClassifierService(extractor);
+
+      const res = await service.classifyTurn({
+        currentMessage: '¿Puedo cambiar mi cita?',
+        hasActiveWorkflow: false,
+      });
+
+      expect(res.category).toBe('AMBIGUOUS');
+      expect(res.needsClarification).toBe(true);
+    });
+
+    it('preserves extraction failure fallback for deadline question and fail-closed for mutation/ambiguous', async () => {
+      const service = new SchedulingRoutingClassifierService({
+        extract: async () => {
+          throw new SchedulingExtractionException('EXTRACTION_SCHEMA_VALIDATION_FAILED', 'Invalid');
+        },
+      });
+
+      const deadlineRes = await service.classifyTurn({
+        currentMessage: '¿Cuál es el plazo para cancelar una cita?',
+        hasActiveWorkflow: false,
+      });
+      expect(deadlineRes.category).toBe('NON_SCHEDULING');
+      expect(deadlineRes.source).toBe('EXTRACTOR_FALLBACK');
+      expect(deadlineRes.errorCode).toBeUndefined();
+
+      const mutationRes = await service.classifyTurn({
+        currentMessage: 'Quiero cancelar mi cita.',
+        hasActiveWorkflow: false,
+      });
+      expect(mutationRes.category).toBe('UNKNOWN');
+      expect(mutationRes.errorCode).toBe('EXTRACTION_SCHEMA_VALIDATION_FAILED');
+    });
+  });
+
+  describe('DEMO-04.2.1-R5.3.1 — Active-Workflow Informational Interruption', () => {
+    it.each(['UNKNOWN', 'CANCEL_APPOINTMENT', 'CREATE_APPOINTMENT'] as const)(
+      'routes gym vs kinesiology informational question to NON_SCHEDULING during NEEDS_CLARIFICATION even when extractor returns %s with incidental serviceType',
+      async (mockIntent) => {
+        const extractor: ISchedulingIntentExtractorPort = {
+          extract: async () => {
+            const base = createEmptySchedulingExtractionResult(mockIntent);
+            return {
+              extraction: {
+                ...base,
+                intentClassification: {
+                  intent: mockIntent,
+                  isClear: mockIntent !== 'UNKNOWN',
+                  ambiguityReason: null,
+                },
+                entities: {
+                  ...base.entities,
+                  serviceType: {
+                    rawMention: 'kinesiología',
+                    normalizedType: null,
+                    status: 'PRESENT',
+                    ambiguityNote: null,
+                  },
+                },
+              },
+              modelIdentifier: 'qwen3:4b',
+              promptVersion: '1',
+              attempts: 1,
+              durationMs: 1,
+            };
+          },
+        };
+        const service = new SchedulingRoutingClassifierService(extractor);
+
+        const res = await service.classifyTurn({
+          currentMessage:
+            '¿Cuál es la diferencia entre los servicios del gimnasio y los de kinesiología en el centro?',
+          hasActiveWorkflow: true,
+          activePhase: 'NEEDS_CLARIFICATION',
+        });
+
+        expect(res.category).toBe('NON_SCHEDULING');
+        expect(res.source).toBe('EXTRACTOR_FALLBACK');
+      },
+    );
+
+    it.each([
+      'NEEDS_CLARIFICATION',
+      'AWAITING_SLOT_SELECTION',
+      'AWAITING_CANDIDATE_SELECTION',
+      'INTERRUPTED',
+    ] as const)(
+      'routes informational policy/prep questions to NON_SCHEDULING during %s (both on extraction timeout and success)',
+      async (activePhase) => {
+        const timeoutService = new SchedulingRoutingClassifierService({
+          extract: async () => {
+            throw new SchedulingExtractionException('EXTRACTION_TIMEOUT', 'Timed out');
+          },
+        });
+
+        const timeoutRes = await timeoutService.classifyTurn({
+          currentMessage:
+            '¿Cuál es la diferencia entre los servicios del gimnasio y los de kinesiología en el centro?',
+          hasActiveWorkflow: true,
+          activePhase,
+        });
+        expect(timeoutRes.category).toBe('NON_SCHEDULING');
+        expect(timeoutRes.errorCode).toBeUndefined();
+
+        const policySuccessService = new SchedulingRoutingClassifierService(
+          makeExtractor(() => ({
+            intent: 'CANCEL_APPOINTMENT',
+            isClear: true,
+            status: 'COMPLETE',
+          })),
+        );
+        const policyRes = await policySuccessService.classifyTurn({
+          currentMessage:
+            '¿Con cuánta anticipación debo cancelar una cita para que no me descuenten la sesión?',
+          hasActiveWorkflow: true,
+          activePhase,
+        });
+        expect(policyRes.category).toBe('NON_SCHEDULING');
+      },
+    );
+
+    it('handles AWAITING_CONFIRMATION matrix safely (confirm, reject, policy RAG, ambiguous, continuation)', async () => {
+      const service = new SchedulingRoutingClassifierService(
+        makeExtractor((msg) => {
+          if (/politica|anticipacion/i.test(msg)) {
+            return { intent: 'CANCEL_APPOINTMENT', isClear: true, status: 'COMPLETE' };
+          }
+          if (/puedo cambiar/i.test(msg)) {
+            return { intent: 'RESCHEDULE_APPOINTMENT', isClear: false, status: 'AMBIGUOUS' };
+          }
+          return { intent: 'RESCHEDULE_APPOINTMENT', isClear: true, status: 'COMPLETE' };
+        }),
+      );
+
+      const confirmRes = await service.classifyTurn({
+        currentMessage: 'Sí, confirmo la reserva.',
+        hasActiveWorkflow: true,
+        activePhase: 'AWAITING_CONFIRMATION',
+      });
+      expect(confirmRes.category).toBe('SCHEDULING');
+      expect(confirmRes.source).toBe('ACTIVE_WORKFLOW');
+
+      const rejectRes = await service.classifyTurn({
+        currentMessage: 'No, no quiero reservar.',
+        hasActiveWorkflow: true,
+        activePhase: 'AWAITING_CONFIRMATION',
+      });
+      expect(rejectRes.category).toBe('SCHEDULING');
+      expect(['ACTIVE_WORKFLOW', 'INTENT_EXTRACTOR']).toContain(rejectRes.source);
+
+      const policy1 = await service.classifyTurn({
+        currentMessage: '¿Con cuánta anticipación debo cancelar una cita?',
+        hasActiveWorkflow: true,
+        activePhase: 'AWAITING_CONFIRMATION',
+      });
+      expect(policy1.category).toBe('NON_SCHEDULING');
+
+      const policy2 = await service.classifyTurn({
+        currentMessage: '¿Cuál es la política de cancelación?',
+        hasActiveWorkflow: true,
+        activePhase: 'AWAITING_CONFIRMATION',
+      });
+      expect(policy2.category).toBe('NON_SCHEDULING');
+
+      const ambiguousRes = await service.classifyTurn({
+        currentMessage: '¿Puedo cambiar mi cita?',
+        hasActiveWorkflow: true,
+        activePhase: 'AWAITING_CONFIRMATION',
+      });
+      expect(ambiguousRes.category).toBe('AMBIGUOUS');
+      expect(ambiguousRes.needsClarification).toBe(true);
+
+      const continueRes = await service.classifyTurn({
+        currentMessage: 'Quiero cambiar el horario.',
+        hasActiveWorkflow: true,
+        activePhase: 'AWAITING_CONFIRMATION',
+      });
+      expect(continueRes.category).toBe('SCHEDULING');
+    });
+
+    it('propagates extractionFailure on EXTRACTION_TIMEOUT and EXTRACTION_SCHEMA_VALIDATION_FAILED during active NEEDS_CLARIFICATION (R5.6.2-R2)', async () => {
+      const timeoutExtractor: ISchedulingIntentExtractorPort = {
+        extract: jest
+          .fn()
+          .mockRejectedValueOnce(
+            new SchedulingExtractionException(
+              'EXTRACTION_TIMEOUT',
+              'Scheduling extraction timed out waiting for the LLM provider.',
+            ),
+          )
+          .mockRejectedValueOnce(
+            new SchedulingExtractionException(
+              'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+              'Extraction output failed schema validation.',
+            ),
+          ),
+      };
+      const service = new SchedulingRoutingClassifierService(timeoutExtractor);
+
+      const timeoutRes = await service.classifyTurn({
+        currentMessage: 'Para Joan Peterson con Therapist Demo el 2026-12-29',
+        hasActiveWorkflow: true,
+        activePhase: 'NEEDS_CLARIFICATION',
+      });
+      expect(timeoutRes.category).toBe('SCHEDULING');
+      expect(timeoutRes.source).toBe('ACTIVE_WORKFLOW');
+      expect(timeoutRes.extractionOutcome).toBeUndefined();
+      expect(timeoutRes.extractionFailure).toEqual({
+        code: 'EXTRACTION_TIMEOUT',
+        message: 'Scheduling extraction timed out waiting for the LLM provider.',
+      });
+
+      const schemaRes = await service.classifyTurn({
+        currentMessage: 'Con Therapist Demo',
+        hasActiveWorkflow: true,
+        activePhase: 'NEEDS_CLARIFICATION',
+      });
+      expect(schemaRes.category).toBe('SCHEDULING');
+      expect(schemaRes.source).toBe('ACTIVE_WORKFLOW');
+      expect(schemaRes.extractionOutcome).toBeUndefined();
+      expect(schemaRes.extractionFailure).toEqual({
+        code: 'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+        message: 'Extraction output failed schema validation.',
+      });
+    });
+  });
 });

@@ -373,4 +373,159 @@ describe('SchedulingEntityNormalizerService (AI-13.3.3)', () => {
     expect(unknownRes.overallStatus).toBe('UNSUPPORTED');
     expect(unknownRes.issues.some((i) => i.reasonCode === 'UNSUPPORTED_INTENT')).toBe(true);
   });
+
+  it('rejects sentence-like or interrogative name mentions while preserving valid multi-word names (DEMO-04.2.1-R5.2)', () => {
+    const base = createEmptySchedulingExtractionResult('CHECK_AVAILABILITY');
+    const pollutedExtraction = {
+      ...base,
+      entities: {
+        ...base.entities,
+        beneficiary: {
+          rawMention:
+            '¿Qué horarios hay disponibles para evaluación con Therapist Demo el 2026-12-28?',
+          normalizedName: null,
+          status: 'PRESENT' as const,
+          ambiguityNote: null,
+        },
+        assignedProfessional: {
+          rawMention: 'Therapist Demo',
+          normalizedName: 'Therapist Demo',
+          status: 'PRESENT' as const,
+          ambiguityNote: null,
+        },
+        requestedDate: {
+          rawMention: '2026-12-28',
+          normalizedIsoDate: '2026-12-28',
+          status: 'PRESENT' as const,
+          ambiguityNote: null,
+        },
+      },
+    };
+
+    const res = normalizer.normalizeAndValidate({
+      extraction: pollutedExtraction,
+      referenceInstant: dayTimeInstant,
+      facilityTimeZone: 'America/La_Paz',
+    });
+
+    expect(res.beneficiaryName.status).toBe('ABSENT');
+    expect(res.beneficiaryName.normalizedValue).toBeNull();
+    expect(res.professionalName.status).toBe('VALID');
+    expect(res.professionalName.normalizedValue).toBe('Therapist Demo');
+    expect(res.overallStatus).toBe('VALID');
+
+    const validMultiWord = createEmptySchedulingExtractionResult('CREATE_APPOINTMENT');
+    const multiWordRes = normalizer.normalizeAndValidate({
+      extraction: {
+        ...validMultiWord,
+        entities: {
+          ...validMultiWord.entities,
+          beneficiary: {
+            rawMention: 'María José González Pérez',
+            normalizedName: 'María José González Pérez',
+            status: 'PRESENT' as const,
+            ambiguityNote: null,
+          },
+          assignedProfessional: {
+            rawMention: 'Dr. Juan Carlos Soto',
+            normalizedName: 'Dr. Juan Carlos Soto',
+            status: 'PRESENT' as const,
+            ambiguityNote: null,
+          },
+        },
+      },
+      referenceInstant: dayTimeInstant,
+      facilityTimeZone: 'America/La_Paz',
+    });
+    expect(multiWordRes.beneficiaryName.status).toBe('VALID');
+    expect(multiWordRes.beneficiaryName.normalizedValue).toBe('María José González Pérez');
+    expect(multiWordRes.professionalName.status).toBe('VALID');
+    expect(multiWordRes.professionalName.normalizedValue).toBe('Dr. Juan Carlos Soto');
+  });
+
+  it.each([
+    'para mañana',
+    'para hoy',
+    'el próximo lunes',
+    'por la tarde',
+    'con Therapist Demo',
+    'mañana a las diez',
+    'disponibilidad',
+    'cancelar cita',
+    '   ',
+    'María de los Ángeles del Carmen',
+    'Nombre Extremadamente Largo Que Supera Los Sesenta Caracteres Permitidos',
+  ])(
+    'rejects invalid short/fragment or over-limit name mention "%s" for both beneficiary and professional (DEMO-04.2.1-R5.2.2)',
+    (badValue) => {
+      const base = createEmptySchedulingExtractionResult('CREATE_APPOINTMENT');
+      const res = normalizer.normalizeAndValidate({
+        extraction: {
+          ...base,
+          entities: {
+            ...base.entities,
+            beneficiary: {
+              rawMention: badValue,
+              normalizedName: null,
+              status: 'PRESENT' as const,
+              ambiguityNote: null,
+            },
+            assignedProfessional: {
+              rawMention: badValue,
+              normalizedName: null,
+              status: 'PRESENT' as const,
+              ambiguityNote: null,
+            },
+          },
+        },
+        referenceInstant: dayTimeInstant,
+        facilityTimeZone: 'America/La_Paz',
+      });
+
+      expect(res.beneficiaryName.status).toBe('ABSENT');
+      expect(res.beneficiaryName.normalizedValue).toBeNull();
+      expect(res.professionalName.status).toBe('ABSENT');
+      expect(res.professionalName.normalizedValue).toBeNull();
+    },
+  );
+
+  it.each([
+    'María José González Pérez',
+    'María de la Cruz',
+    'Ana María de los Ángeles',
+    'Dr. Juan Carlos Soto',
+    'Jean-Luc Picard',
+    'Therapist Demo',
+    "Lic. Ana María O'Connor",
+    'Joan Peterson',
+  ])('preserves valid name "%s" (DEMO-04.2.1-R5.2.2)', (validName) => {
+    const base = createEmptySchedulingExtractionResult('CREATE_APPOINTMENT');
+    const res = normalizer.normalizeAndValidate({
+      extraction: {
+        ...base,
+        entities: {
+          ...base.entities,
+          beneficiary: {
+            rawMention: validName,
+            normalizedName: validName,
+            status: 'PRESENT' as const,
+            ambiguityNote: null,
+          },
+          assignedProfessional: {
+            rawMention: validName,
+            normalizedName: validName,
+            status: 'PRESENT' as const,
+            ambiguityNote: null,
+          },
+        },
+      },
+      referenceInstant: dayTimeInstant,
+      facilityTimeZone: 'America/La_Paz',
+    });
+
+    expect(res.beneficiaryName.status).toBe('VALID');
+    expect(res.beneficiaryName.normalizedValue).toBe(validName);
+    expect(res.professionalName.status).toBe('VALID');
+    expect(res.professionalName.normalizedValue).toBe(validName);
+  });
 });

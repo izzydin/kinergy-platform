@@ -7,7 +7,7 @@ import type {
   ProfessionalLookupSummary,
 } from '../ports/scheduling-identity-lookup.port';
 
-const PROFESSIONAL_ROLES = ['THERAPIST', 'TRAINER'] as const;
+const PROFESSIONAL_ROLES = ['Therapist', 'Trainer', 'THERAPIST', 'TRAINER'] as const;
 
 function stripDiacritics(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');

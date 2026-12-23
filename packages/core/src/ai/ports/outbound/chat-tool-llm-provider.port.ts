@@ -29,6 +29,8 @@ export interface ChatToolGenerationOptions {
   readonly temperature?: number;
   readonly maxTokens?: number;
   readonly stopSequences?: readonly string[];
+  readonly preferJsonSchemaFormat?: boolean;
+  readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
 }
 
@@ -36,7 +38,8 @@ export interface ChatToolResponseMetadata {
   readonly modelIdentifier: string;
   readonly promptTokens: number;
   readonly completionTokens: number;
-  readonly finishReason: 'stop' | 'tool_calls' | 'length' | 'cancelled';
+  readonly finishReason: 'stop' | 'tool_calls' | 'length' | 'cancelled' | 'unknown';
+  readonly doneReason?: string;
   readonly totalDurationMs?: number;
 }
 

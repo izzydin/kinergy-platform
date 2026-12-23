@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PrismaModule } from '../persistence/prisma/prisma.module';
 import { UNIT_OF_WORK } from '../persistence/unit-of-work.interface';
 import { IDENTITY_CONTEXT } from './identity-context.interface';
 import { PlaceholderIdentityContextService } from './placeholder-identity-context.service';
@@ -60,6 +61,7 @@ import {
 } from './use-cases';
 
 @Module({
+  imports: [PrismaModule],
   controllers: [AuthController, UsersController],
   providers: [
     PlaceholderIdentityContextService,

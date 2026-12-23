@@ -114,6 +114,16 @@ export class SchedulingConversationContinuityService {
     return this.executionPort.isEnabled();
   }
 
+  public isWorkflowEnabledForContext(context: {
+    readonly tenantId?: string | null;
+    readonly actorId?: string | null;
+  }): boolean {
+    if (typeof this.executionPort.isEnabledForContext === 'function') {
+      return this.executionPort.isEnabledForContext(context);
+    }
+    return this.executionPort.isEnabled();
+  }
+
   /**
    * Read-only inspection of whether an active, continuable scheduling workflow
    * exists for the authorized conversation (R2.3).
@@ -382,6 +392,12 @@ export class SchedulingConversationContinuityService {
     } catch (error: unknown) {
       const errorCode =
         error instanceof LangGraphRuntimeException ? error.code : 'CONTINUITY_ERROR';
+      this.metricsService?.recordSchedulingGraphExecution({
+        graphId: request.graphId,
+        disposition: 'FAILED',
+        status: 'FAILED',
+        durationMs: Date.now() - continuityStartedAt,
+      });
       this.logger.warn(
         `Continuity failed (${errorCode}): conversation=${trustedContext.conversationId} thread=${threadId} execution=${trustedContext.executionId} correlationId=${trustedContext.correlationId ?? 'none'}`,
       );

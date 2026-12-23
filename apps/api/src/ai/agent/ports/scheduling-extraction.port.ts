@@ -14,6 +14,7 @@ export interface SchedulingExtractionRequest {
   readonly referenceDateIso?: string;
   readonly correlationId?: string;
   readonly executionId?: string;
+  readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
 }
 

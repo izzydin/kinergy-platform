@@ -17,6 +17,7 @@ jest.mock('../api/conversation.api', () => {
       ...actual.conversationApi,
       reserveTurn: jest.fn(),
       submitSchedulingActionTurn: jest.fn(),
+      getConversation: jest.fn(),
       getMessageHistory: jest.fn(),
     },
   };
@@ -102,6 +103,28 @@ describe('AI-13.10.7 — End-to-End Frontend Evaluation and Acceptance', () => {
       grounded: true,
       sources: [],
       metadata: { model: 'qwen3', retrievalCount: 0, latencyMs: 10 },
+    });
+    mockedConvApi.getConversation.mockResolvedValue({
+      id: 'conv-e2e-1',
+      title: 'E2E',
+      turnCounter: 10,
+      messageCounter: 20,
+      lastActivityAt: '2026-12-18T10:01:00.000Z',
+      createdAt: '2026-12-18T10:00:00.000Z',
+      updatedAt: '2026-12-18T10:01:00.000Z',
+      isArchived: false,
+      turns: ['turn-1', 'turn-2', 'turn-3', 'turn-10'].map((id, idx) => ({
+        id,
+        turnIndex: idx + 1,
+        status: 'COMPLETED',
+        clientTurnId: `client-${id}`,
+        activeAttemptId: null,
+        activeAttemptNumber: 1,
+        errorCode: null,
+        errorMessage: null,
+        createdAt: '2026-12-18T10:01:00.000Z',
+        completedAt: '2026-12-18T10:01:01.000Z',
+      })),
     });
   });
 

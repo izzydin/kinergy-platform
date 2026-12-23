@@ -269,6 +269,62 @@ describe('ER.06 — RAG, Retrieval & AI Provider Failure UX', () => {
       expect(screen.getByText('Fundamentado')).toBeInTheDocument();
       expect(screen.queryByTestId('insufficient-knowledge-banner')).not.toBeInTheDocument();
     });
+
+    it('does not render insufficient-knowledge-banner for valid scheduling clarification with grounded: false (DEMO-04.2.3)', () => {
+      const schedulingMessage: ChatMessage = {
+        id: 'msg-scheduling-clarification',
+        turnId: 'turn-sched-1',
+        role: 'assistant',
+        content:
+          'To continue with this request, please provide the assigned professional and appointment time.',
+        status: 'success',
+        grounded: false,
+        sources: [],
+        schedulingInteraction: {
+          kind: 'SCHEDULING_CLARIFICATION',
+          schemaVersion: 1,
+          field: 'assignedProfessional',
+          prompt:
+            'To continue with this request, please provide the assigned professional and appointment time.',
+          candidateOptions: [],
+        },
+        metadata: {
+          model: 'langgraph-scheduling',
+          retrievalCount: 0,
+          latencyMs: 73,
+        },
+        createdAt: new Date().toISOString(),
+      };
+
+      render(<AssistantMessage message={schedulingMessage} onRetry={jest.fn()} />);
+
+      expect(screen.getByTestId('scheduling-clarification-card')).toBeInTheDocument();
+      expect(screen.queryByTestId('insufficient-knowledge-banner')).not.toBeInTheDocument();
+    });
+
+    it('does not render insufficient-knowledge-banner for invalid scheduling interaction with grounded: false (DEMO-04.2.3)', () => {
+      const invalidSchedulingMessage: ChatMessage = {
+        id: 'msg-scheduling-invalid',
+        turnId: 'turn-sched-2',
+        role: 'assistant',
+        content: '',
+        status: 'success',
+        grounded: false,
+        sources: [],
+        schedulingInteractionInvalid: true,
+        metadata: {
+          model: 'langgraph-scheduling',
+          retrievalCount: 0,
+          latencyMs: 50,
+        },
+        createdAt: new Date().toISOString(),
+      };
+
+      render(<AssistantMessage message={invalidSchedulingMessage} onRetry={jest.fn()} />);
+
+      expect(screen.getByTestId('scheduling-interaction-invalid')).toBeInTheDocument();
+      expect(screen.queryByTestId('insufficient-knowledge-banner')).not.toBeInTheDocument();
+    });
   });
 
   describe('4. Generation & Synthesis Failure UX', () => {

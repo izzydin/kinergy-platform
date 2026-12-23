@@ -60,6 +60,10 @@ export interface GraphStateSnapshot<TState = Record<string, unknown>> {
  */
 export interface ILangGraphExecutionPort {
   isEnabled(): boolean;
+  isEnabledForContext?(context: {
+    readonly tenantId?: string | null;
+    readonly actorId?: string | null;
+  }): boolean;
   listRegisteredGraphIds(): readonly string[];
   execute<TInput = Record<string, unknown>, TOutput = Record<string, unknown>>(
     request: GraphExecutionRequest<TInput>,

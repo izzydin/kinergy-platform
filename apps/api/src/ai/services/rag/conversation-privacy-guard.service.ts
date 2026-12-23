@@ -31,7 +31,7 @@ export class ConversationPrivacyGuardService {
   private readonly logger = new Logger(ConversationPrivacyGuardService.name);
 
   private static readonly CI_DNI_MRN_PATTERN =
-    /\b(?:c\.?i\.?|cédula(?:\s+de\s+identidad)?|dni|mrn|historia\s+cl[ií]nica\s*(?:nro\.?|n[°º#:]|id)?|nro\.?\s*de\s*ficha|ssn|pasaporte)\s*[:#-]?\s*[a-z0-9-]{5,20}\b/gi;
+    /\b(?:(?:c\.i\.\s*[:#-]?\s*|c\.?i(?:\s+|[:#-]\s*))|(?:cédula(?:\s+de\s+identidad)?|dni|mrn|historia\s+cl[ií]nica\s*(?:nro\.?|n[°º#:]|id)?|nro\.?\s*de\s*ficha|ssn|pasaporte)\s*[:#-]?\s*)[a-z0-9-]{5,20}\b/gi;
 
   private static readonly DOB_PATTERN =
     /\b(?:fecha\s+de\s+nacimiento|date\s+of\s+birth|dob|f\.?\s*nac\.?)\s*[:#-]?\s*\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\b/gi;

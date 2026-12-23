@@ -152,6 +152,7 @@ export class ReserveConversationTurnUseCase {
           role: ConversationRole.USER,
           sequenceNumber: userSeq,
           content: prompt,
+          metadata: input.metadata ?? null,
           status: GenerationStatus.SUCCESS,
           isCanonical: false,
           attemptNumber: 1,

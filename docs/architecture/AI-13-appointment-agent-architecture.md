@@ -1868,6 +1868,9 @@ The **AI-13 Kinesiology Scheduling Agent** has been audited, implemented across 
 
 ### 36.5 Final Readiness Decision
 
+> [!NOTE]
+> **Historical Baseline Superseded:** This provisional Section 36.5 assessment (`2026-12-18`) is superseded by [AI-13-11-final-acceptance-report.md](./AI-13-11-final-acceptance-report.md) (`2026-12-22`, Final Gate FG.4: **CONDITIONALLY ACCEPTED**, with `GAP-13.11-01`, `GAP-13.11-02`, and `GAP-13.11-03` **RESOLVED**).
+
 **CONDITIONALLY READY**
 
 _(Safe to deploy immediately with `AI_LANGGRAPH_ENABLED=false`, preserving all existing Kynergy scheduling, chat, and RAG capabilities; enabling `AI_LANGGRAPH_ENABLED=true` in production is conditioned on resolving `GAP-13.11-01`, `GAP-13.11-02`, and completing the staging live smoke check `GAP-13.11-03`.)_
@@ -2187,6 +2190,9 @@ The **AI-13 Kinesiology Scheduling Agent** has been audited, implemented across 
    - **Owner:** Platform / AI Ops | **Verification:** Recorded smoke run & `SchedulingOperationalMonitoringService` report in staging.
 
 ### 36.5 Final Readiness Decision
+
+> [!NOTE]
+> **Historical Baseline Superseded:** This provisional Section 36.5 assessment (`2026-12-18`) is superseded by [AI-13-11-final-acceptance-report.md](./AI-13-11-final-acceptance-report.md) (`2026-12-22`, Final Gate FG.4: **CONDITIONALLY ACCEPTED**, with `GAP-13.11-01`, `GAP-13.11-02`, and `GAP-13.11-03` **RESOLVED**).
 
 **CONDITIONALLY READY**
 

@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { PrismaModule } from '../platform/persistence/prisma/prisma.module';
+import { IdentityModule } from '../platform/identity/identity.module';
 import { PrismaService } from '../platform/persistence/prisma/prisma.service';
 import {
   PrismaAppointmentRepository,
@@ -81,6 +83,7 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
 }
 
 @Module({
+  imports: [PrismaModule, IdentityModule],
   controllers: [AppointmentsController, RecurringAppointmentsController, RoomsController],
   providers: [
     {

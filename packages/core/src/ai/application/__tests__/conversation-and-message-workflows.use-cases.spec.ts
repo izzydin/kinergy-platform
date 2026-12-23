@@ -181,6 +181,103 @@ describe('AI-09.3-BE.04.04 — Conversation & Message Workflows Unit Tests', () 
       expect(result.turns?.[1]?.status).toBe(TurnStatus.STREAMING);
       expect(result.activeTurnId).toBe('turn_workflow_active');
     });
+
+    it('DEMO-04.2.1-R2.1: projects PENDING, STREAMING, COMPLETED, and FAILED turns accurately without exposing internal error details', async () => {
+      const conv = createTestConversation();
+      const makeTurn = (status: TurnStatus, turnIndex: number) =>
+        AiConversationTurn.create({
+          id: TurnId.create(`turn_proj_${turnIndex}`),
+          conversationId: ConversationId.create(conversationId),
+          tenantId,
+          turnIndex,
+          clientTurnId: ClientTurnId.create(`client_turn_${turnIndex}`),
+          idempotencyKey: `idemp_key_${turnIndex}`,
+          idempotencyPayloadHash: `hash_${turnIndex}`,
+          status,
+          activeAttemptNumber: 1,
+          createdAt: new Date('2026-11-23T10:00:00Z'),
+          completedAt:
+            status === TurnStatus.COMPLETED || status === TurnStatus.FAILED
+              ? new Date('2026-11-23T10:01:00Z')
+              : null,
+        });
+
+      const pendingTurn = makeTurn(TurnStatus.PENDING, 1);
+      const streamingTurn = makeTurn(TurnStatus.STREAMING, 2);
+      const completedTurn = makeTurn(TurnStatus.COMPLETED, 3);
+      const failedTurn = makeTurn(TurnStatus.FAILED, 4);
+
+      (mockConvRepo.findByIdWithDetails as jest.Mock).mockResolvedValue({
+        conversation: conv,
+        turns: [pendingTurn, streamingTurn, completedTurn, failedTurn],
+        activeTurn: streamingTurn,
+      });
+
+      const result = await useCase.execute({
+        tenantId,
+        userId,
+        conversationId,
+        includeTurns: true,
+      });
+
+      expect(result.turns?.map((t) => ({ index: t.turnIndex, status: t.status }))).toEqual([
+        { index: 1, status: TurnStatus.PENDING },
+        { index: 2, status: TurnStatus.STREAMING },
+        { index: 3, status: TurnStatus.COMPLETED },
+        { index: 4, status: TurnStatus.FAILED },
+      ]);
+      for (const t of result.turns ?? []) {
+        expect(Object.keys(t).sort()).toEqual([
+          'activeAttemptId',
+          'activeAttemptNumber',
+          'clientTurnId',
+          'completedAt',
+          'createdAt',
+          'id',
+          'status',
+          'turnIndex',
+        ]);
+      }
+    });
+
+    it('DEMO-04.2.1-R2.1: returns persisted FAILED terminal status with activeTurnId=null and rejects cross-tenant or unauthorized user access', async () => {
+      const conv = createTestConversation();
+      const failedTurn = createTestTurn(TurnStatus.FAILED);
+
+      (mockConvRepo.findByIdWithDetails as jest.Mock).mockResolvedValue({
+        conversation: conv,
+        turns: [failedTurn],
+        activeTurn: null,
+      });
+
+      const result = await useCase.execute({
+        tenantId,
+        userId,
+        conversationId,
+        includeTurns: true,
+      });
+      expect(result.activeTurnId).toBeNull();
+      expect(result.turns?.[0]?.status).toBe(TurnStatus.FAILED);
+
+      await expect(
+        useCase.execute({
+          tenantId,
+          userId: 'other-user-999',
+          conversationId,
+          includeTurns: true,
+        }),
+      ).rejects.toThrow(ConversationNotFoundError);
+
+      (mockConvRepo.findByIdWithDetails as jest.Mock).mockResolvedValue(null);
+      await expect(
+        useCase.execute({
+          tenantId: 'other-tenant-999',
+          userId,
+          conversationId,
+          includeTurns: true,
+        }),
+      ).rejects.toThrow(ConversationNotFoundError);
+    });
   });
 
   describe('2. ListConversationsUseCase', () => {

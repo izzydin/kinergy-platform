@@ -110,12 +110,16 @@ export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
     tools?: readonly ChatToolDefinition[],
     options?: ChatToolGenerationOptions,
   ): Promise<ChatToolGenerationResult> {
-    if (options?.signal?.aborted) {
-      throw new GenerationCancelledException();
-    }
-
     const model = this.getModelIdentifier();
-    const timeoutMs = this.config.generationTimeoutMs ?? this.config.requestTimeoutMs;
+    const configuredTimeoutMs = this.config.generationTimeoutMs ?? this.config.requestTimeoutMs;
+    const timeoutMs =
+      options?.timeoutMs !== undefined
+        ? Math.min(configuredTimeoutMs, Math.max(1, options.timeoutMs))
+        : configuredTimeoutMs;
+
+    if (options?.signal?.aborted) {
+      this.throwForExternalAbort(options.signal, timeoutMs);
+    }
     const controller = new AbortController();
 
     const onExternalAbort = () => controller.abort(options?.signal?.reason);
@@ -138,7 +142,12 @@ export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
       },
     };
 
-    if (tools && tools.length > 0) {
+    const schemaTargetTool =
+      options?.preferJsonSchemaFormat && tools && tools.length === 1 ? tools[0] : undefined;
+
+    if (schemaTargetTool) {
+      payload['format'] = schemaTargetTool.parameters;
+    } else if (tools && tools.length > 0) {
       payload['tools'] = tools.map((tool) => ({
         type: 'function',
         function: {
@@ -162,9 +171,9 @@ export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
       options?.signal?.removeEventListener('abort', onExternalAbort);
 
       if (options?.signal?.aborted) {
-        throw new GenerationCancelledException();
+        this.throwForExternalAbort(options.signal, timeoutMs);
       }
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
         throw new ProviderTimeoutException(`Ollama /api/chat timed out after ${timeoutMs}ms.`);
       }
       const message = error instanceof Error ? error.message : 'Network error';
@@ -196,12 +205,12 @@ export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
         throw new GenerationFailedException('Ollama /api/chat returned invalid JSON.');
       }
 
-      return this.normalizeResponse(rawJson as OllamaChatResponseRaw, model);
+      return this.normalizeResponse(rawJson as OllamaChatResponseRaw, model, schemaTargetTool);
     } catch (error: unknown) {
       if (options?.signal?.aborted) {
-        throw new GenerationCancelledException();
+        this.throwForExternalAbort(options.signal, timeoutMs);
       }
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
         throw new ProviderTimeoutException(`Ollama /api/chat timed out after ${timeoutMs}ms.`);
       }
       throw error;
@@ -209,6 +218,14 @@ export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
       clearTimeout(timer);
       options?.signal?.removeEventListener('abort', onExternalAbort);
     }
+  }
+
+  private throwForExternalAbort(signal: AbortSignal, timeoutMs: number): never {
+    const reason = signal.reason;
+    if (reason instanceof Error && /deadline|exceeded timeout/i.test(reason.message)) {
+      throw new ProviderTimeoutException(`Ollama /api/chat timed out after ${timeoutMs}ms.`);
+    }
+    throw new GenerationCancelledException();
   }
 
   private serializeMessage(msg: ChatToolMessage): Record<string, unknown> {
@@ -235,7 +252,11 @@ export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
     return serialized;
   }
 
-  private normalizeResponse(raw: OllamaChatResponseRaw, model: string): ChatToolGenerationResult {
+  private normalizeResponse(
+    raw: OllamaChatResponseRaw,
+    model: string,
+    schemaTargetTool?: ChatToolDefinition,
+  ): ChatToolGenerationResult {
     if (!raw || typeof raw !== 'object' || !raw.message || typeof raw.message !== 'object') {
       throw new GenerationFailedException('Ollama /api/chat response is missing message payload.');
     }
@@ -254,8 +275,36 @@ export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
       }
     }
 
-    const finishReason =
-      toolCalls.length > 0 ? 'tool_calls' : raw.done_reason === 'length' ? 'length' : 'stop';
+    if (toolCalls.length === 0 && schemaTargetTool && content.trim().length > 0) {
+      try {
+        const parsed = JSON.parse(content.trim()) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          toolCalls.push({
+            id: `call_${randomUUID()}`,
+            name: schemaTargetTool.name,
+            arguments: parsed as Readonly<Record<string, unknown>>,
+          });
+        }
+      } catch {
+        // Fall back to raw content so caller's JSON/validation handler can inspect or retry
+      }
+    }
+
+    const rawDoneReason =
+      typeof raw.done_reason === 'string' && raw.done_reason.trim().length > 0
+        ? raw.done_reason.trim()
+        : undefined;
+
+    let finishReason: ChatToolGenerationResult['metadata']['finishReason'];
+    if (rawDoneReason === 'length') {
+      finishReason = 'length';
+    } else if ((rawDoneReason !== undefined && rawDoneReason !== 'stop') || raw.done === false) {
+      finishReason = 'unknown';
+    } else if (toolCalls.length > 0) {
+      finishReason = 'tool_calls';
+    } else {
+      finishReason = 'stop';
+    }
 
     return {
       content,
@@ -265,6 +314,7 @@ export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
         promptTokens: typeof raw.prompt_eval_count === 'number' ? raw.prompt_eval_count : 0,
         completionTokens: typeof raw.eval_count === 'number' ? raw.eval_count : 0,
         finishReason,
+        ...(rawDoneReason ? { doneReason: rawDoneReason } : {}),
         ...(typeof raw.total_duration === 'number'
           ? { totalDurationMs: Math.round(raw.total_duration / 1_000_000) }
           : {}),
