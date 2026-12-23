@@ -1,0 +1,100 @@
+name: AI Ollama Infrastructure Baseline
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Sunday 06:00 UTC real-Ollama infrastructure validation
+    - cron: '0 6 * * 0'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ollama-infra-baseline:
+    name: R3.2 Real Ollama & Postgres Baseline
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        env:
+          POSTGRES_USER: kinergy_user
+          POSTGRES_PASSWORD: kinergy_secure_pass
+          POSTGRES_DB: kinergy_dev
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U kinergy_user -d kinergy_dev"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      ollama:
+        image: ollama/ollama:0.5.7
+        ports:
+          - 11434:11434
+        options: >-
+          --health-cmd "ollama list >/dev/null 2>&1 || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 6
+
+    env:
+      DATABASE_URL: postgresql://kinergy_user:kinergy_secure_pass@127.0.0.1:5433/kinergy_dev?schema=public
+      JWT_ACCESS_SECRET: test-jwt-access-secret-32-chars-min!
+      JWT_REFRESH_SECRET: test-jwt-refresh-secret-32-chars-min!
+      AI_OLLAMA_BASE_URL: http://127.0.0.1:11434
+      AI_CHAT_MODEL: qwen3:4b
+      RUN_OLLAMA_LIVE_TESTS: 'true'
+      NODE_ENV: test
+      NODE_OPTIONS: '--max-old-space-size=4096'
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.17.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Deploy Prisma Migrations
+        run: pnpm prisma:migrate:deploy
+
+      - name: Wait for Ollama API & Provision qwen3:4b
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "$AI_OLLAMA_BASE_URL/api/tags" >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS "$AI_OLLAMA_BASE_URL/api/tags" >/dev/null
+          curl -fsS -X POST "$AI_OLLAMA_BASE_URL/api/pull" \
+            -H "Content-Type: application/json" \
+            -d "{\"name\":\"$AI_CHAT_MODEL\",\"stream\":false}"
+          echo "Installed models:"
+          curl -fsS "$AI_OLLAMA_BASE_URL/api/tags"
+
+      - name: Run R3.2 Real Infrastructure Integration Suite
+        run: pnpm nx test api --testPathPattern="r3-2-real-infra-baseline.integration.spec.ts" --skip-nx-cache
+
+      - name: Collect Ollama Diagnostics on Failure
+        if: failure()
+        run: |
+          echo "AI_OLLAMA_BASE_URL=$AI_OLLAMA_BASE_URL"
+          echo "AI_CHAT_MODEL=$AI_CHAT_MODEL"
+          curl -sS "$AI_OLLAMA_BASE_URL/api/tags" || echo "Ollama /api/tags unreachable"
