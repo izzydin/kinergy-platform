@@ -10,5 +10,8 @@ export interface ISchedulingAppointmentLookupPort {
    *
    * @param appointmentId The unique scalar identifier of the appointment.
    */
-  getAppointmentReference(appointmentId: string): Promise<AppointmentReferenceDTO | null>;
+  getAppointmentReference(
+    appointmentId: string,
+    trustedTenantId?: string,
+  ): Promise<AppointmentReferenceDTO | null>;
 }

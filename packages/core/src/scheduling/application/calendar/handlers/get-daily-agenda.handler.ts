@@ -1,5 +1,6 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import { requireTrustedTenantId } from '../../shared/tenant-appointment-lookup';
 import { CalendarReadRepository } from '../repositories/calendar-read.repository';
 import { DailyAgendaDTO } from '../dtos/daily-agenda.dto';
 import { GetDailyAgendaQuery } from '../queries/get-daily-agenda.query';
@@ -43,12 +44,18 @@ export class GetDailyAgendaHandler implements QueryHandler<
         return ApplicationResult.ok(agenda);
       }
 
+      const tenantId = requireTrustedTenantId(query.trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required.');
+      }
+
       // Fall back to projection service using domain repositories
       const agenda = await this.projectionService.fetchAndProjectDailyAgenda(
         targetDate,
         input.therapistId,
         input.roomId,
         input.timezone,
+        tenantId,
       );
 
       return ApplicationResult.ok(agenda);

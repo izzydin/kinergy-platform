@@ -1,5 +1,6 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import { toOpaqueSchedulingConflict } from '../../shared/tenant-appointment-lookup';
 import { CheckConflictQuery } from '../queries/check-conflict.query';
 import { ConflictCheckResponseDTO } from '../dtos/slot-response.dto';
 import { ConflictDetectionService } from '../../../domain/services/conflict-detection.service';
@@ -36,11 +37,7 @@ export class CheckConflictHandler implements QueryHandler<
 
       const response: ConflictCheckResponseDTO = {
         hasConflict: conflicts.length > 0,
-        conflicts: conflicts.map((c) => ({
-          category: c.category,
-          conflictingEntityId: c.conflictingEntityId,
-          reason: c.reason,
-        })),
+        conflicts: conflicts.map((c) => toOpaqueSchedulingConflict(c)),
       };
 
       return ApplicationResult.ok(response);

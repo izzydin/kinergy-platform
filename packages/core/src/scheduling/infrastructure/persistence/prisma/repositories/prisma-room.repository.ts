@@ -6,6 +6,7 @@ import { TimeRange } from '../../../../domain/value-objects/time-range.vo';
 import { RoomRepository } from '../../../../domain/repositories/room.repository';
 import { PrismaRoomMapper } from '../mappers/prisma-room.mapper';
 import { OptimisticLockException } from '../../../../domain/exceptions/optimistic-lock.exception';
+import { PrismaSchedulingUnitOfWork } from '../services/prisma-scheduling-unit-of-work';
 
 interface PrismaClientProvider {
   getClient?: () => PrismaClient;
@@ -16,6 +17,10 @@ export class PrismaRoomRepository implements RoomRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
   private get db(): PrismaClient {
+    const activeTx = PrismaSchedulingUnitOfWork.getCurrentTransactionClient();
+    if (activeTx) {
+      return activeTx as PrismaClient;
+    }
     const provider = this.prisma as unknown as PrismaClientProvider;
     if (typeof provider.getClient === 'function') {
       return provider.getClient() as PrismaClient;

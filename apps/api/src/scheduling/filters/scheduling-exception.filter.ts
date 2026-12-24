@@ -37,20 +37,30 @@ export class SchedulingExceptionFilter implements ExceptionFilter {
       exception instanceof ClientUnavailableException
     ) {
       const conflictEx = exception as SchedulingDomainException;
+      const opaqueReasons: Record<string, string> = {
+        ROOM: 'Requested room is unavailable for the selected time range.',
+        CLIENT: 'Client is unavailable for the selected time range.',
+        THERAPIST: 'Requested professional is unavailable for the selected time range.',
+        WORKING_HOURS: 'Requested time falls outside clinic operating hours.',
+        VACATION: 'Requested professional is unavailable for the selected time range.',
+        HOLIDAY: 'Clinic is closed on the requested date.',
+        BUFFER: 'Requested time conflicts with required turnaround buffer.',
+      };
       const conflicts =
         exception instanceof AppointmentConflictException
           ? exception.conflicts.map((c) => ({
               conflictType: c.conflictType,
               category: c.conflictType,
-              conflictingEntityId: c.conflictingEntityId,
-              reason: c.reason,
+              reason:
+                opaqueReasons[c.conflictType] ??
+                'Requested time slot is unavailable due to a scheduling conflict.',
             }))
           : undefined;
       response.status(HttpStatus.CONFLICT).json({
         statusCode: HttpStatus.CONFLICT,
         error: 'Conflict',
         code: conflictEx.code,
-        message: conflictEx.message,
+        message: 'Scheduling conflict detected for the requested time slot.',
         ...(conflicts ? { conflicts } : {}),
       });
       return;

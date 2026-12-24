@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { RecurringAppointmentsController } from '../controllers/recurring-appointments.controller';
 import {
   CreateRecurrenceSeriesHandler,
@@ -6,10 +6,7 @@ import {
   EditSingleOccurrenceHandler,
   EditFutureOccurrencesHandler,
   CancelRecurrenceSeriesHandler,
-  ApplicationResult,
   RecurrenceFrequency,
-  CreateRecurrenceSeriesResultDTO,
-  AppointmentDTO,
 } from '@kinergy-platform/core';
 
 describe('RecurringAppointmentsController Unit & Flow Tests', () => {
@@ -50,181 +47,52 @@ describe('RecurringAppointmentsController Unit & Flow Tests', () => {
     );
   });
 
-  describe('createSeries endpoint (POST /api/v1/scheduling/recurring-appointments)', () => {
-    it('executes create command and returns structured result', async () => {
-      const mockResult: CreateRecurrenceSeriesResultDTO = {
-        series: {
-          id: 'series_ctrl_1',
-          clientId: 'c1',
-          therapistId: 't1',
-          roomId: 'r1',
-          serviceType: 'TREATMENT',
-          pattern: {
-            frequency: 'WEEKLY',
-            startDate: '2026-09-01T09:00:00.000Z',
-            localStartTime: { hour: 9, minute: 0 },
-            durationMinutes: 60,
-          },
-          exceptions: [],
-          status: 'ACTIVE',
-          version: 1,
-          createdAt: '2026-08-13T19:00:00.000Z',
-          updatedAt: '2026-08-13T19:00:00.000Z',
-        },
-        initialGeneration: {
-          seriesId: 'series_ctrl_1',
-          requestedWindow: {
-            start: '2026-09-01T00:00:00.000Z',
-            end: '2026-11-01T00:00:00.000Z',
-          },
-          generatedCount: 4,
-          skippedCount: 0,
-          existingCount: 0,
-          conflictCount: 0,
-          isSeriesCompleted: false,
-          generatedAppointments: [],
-          conflictingOccurrences: [],
-        },
-      };
-
-      mockCreateHandler.execute.mockResolvedValueOnce(ApplicationResult.ok(mockResult));
-
-      const result = await controller.createSeries({
+  it('fails closed with ForbiddenException on createSeries until RecurrenceSeries has tenant ownership', async () => {
+    await expect(
+      controller.createSeries({
         clientId: 'c1',
         therapistId: 't1',
         roomId: 'r1',
         serviceType: 'TREATMENT',
         frequency: RecurrenceFrequency.WEEKLY,
-        startDate: '2026-09-01T09:00:00.000Z',
-        localStartTime: { hour: 9, minute: 0 },
+        startDate: '2026-08-01T10:00:00.000Z',
+        localStartTime: { hour: 10, minute: 0 },
         durationMinutes: 60,
-      });
-
-      expect(result.series.id).toBe('series_ctrl_1');
-      expect(result.initialGeneration.generatedCount).toBe(4);
-      expect(mockCreateHandler.execute).toHaveBeenCalledTimes(1);
-    });
-
-    it('throws BadRequestException when handler fails', async () => {
-      mockCreateHandler.execute.mockResolvedValueOnce(
-        ApplicationResult.fail('Invalid duration specified.'),
-      );
-
-      await expect(
-        controller.createSeries({
-          clientId: 'c1',
-          therapistId: 't1',
-          roomId: 'r1',
-          serviceType: 'TREATMENT',
-          frequency: RecurrenceFrequency.WEEKLY,
-          startDate: '2026-09-01T09:00:00.000Z',
-          localStartTime: { hour: 9, minute: 0 },
-          durationMinutes: 60,
-        }),
-      ).rejects.toThrow(BadRequestException);
-    });
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockCreateHandler.execute).not.toHaveBeenCalled();
   });
 
-  describe('skipOccurrence endpoint (POST /:seriesId/skip)', () => {
-    it('executes skip command and returns confirmation', async () => {
-      mockSkipHandler.execute.mockResolvedValueOnce(
-        ApplicationResult.ok({
-          seriesId: 'series_ctrl_1',
-          occurrenceIndex: 2,
-          date: '2026-09-15T09:00:00.000Z',
-          isNewlySkipped: true,
-          cancelledAppointmentId: 'appt_cancelled_1',
-        }),
-      );
-
-      const result = await controller.skipOccurrence('series_ctrl_1', {
-        occurrenceIndex: 2,
-        reason: 'Client away',
-      });
-
-      expect(result.seriesId).toBe('series_ctrl_1');
-      expect(result.occurrenceIndex).toBe(2);
-    });
-
-    it('throws NotFoundException when series is not found', async () => {
-      mockSkipHandler.execute.mockResolvedValueOnce(
-        ApplicationResult.fail('Recurrence series not found for ID: missing_id'),
-      );
-
-      await expect(controller.skipOccurrence('missing_id', { occurrenceIndex: 0 })).rejects.toThrow(
-        NotFoundException,
-      );
-    });
+  it('fails closed with ForbiddenException on skipOccurrence until RecurrenceSeries has tenant ownership', async () => {
+    await expect(
+      controller.skipOccurrence('series_1', { occurrenceIndex: 2, reason: 'Vacation' }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockSkipHandler.execute).not.toHaveBeenCalled();
   });
 
-  describe('editSingleOccurrence endpoint (PATCH /occurrences/:appointmentId)', () => {
-    it('executes detach and edit command', async () => {
-      const mockApptDto: AppointmentDTO = {
-        id: 'appt_detached_1',
-        clientId: 'c1',
-        therapistId: 't1',
-        roomId: 'r1',
-        type: 'TREATMENT',
-        status: 'SCHEDULED',
-        startTime: '2026-09-15T14:00:00.000Z',
-        endTime: '2026-09-15T15:30:00.000Z',
-        durationMinutes: 90,
-        notes: [],
-        version: 2,
-        createdAt: '2026-08-13T19:00:00.000Z',
-        updatedAt: '2026-08-13T19:00:00.000Z',
-        isDetachedFromSeries: true,
-        seriesId: 'series_ctrl_1',
-        occurrenceIndex: 2,
-      };
-
-      mockEditSingleHandler.execute.mockResolvedValueOnce(ApplicationResult.ok(mockApptDto));
-
-      const result = await controller.editSingleOccurrence('appt_detached_1', {
-        newDurationMinutes: 90,
-      });
-
-      expect(result.id).toBe('appt_detached_1');
-      expect(result.isDetachedFromSeries).toBe(true);
-    });
+  it('fails closed with ForbiddenException on editSingleOccurrence until RecurrenceSeries has tenant ownership', async () => {
+    await expect(
+      controller.editSingleOccurrence('appt_999', {
+        newStartTime: '2026-08-08T15:00:00.000Z',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockEditSingleHandler.execute).not.toHaveBeenCalled();
   });
 
-  describe('editFutureOccurrences endpoint (POST /:seriesId/edit-future)', () => {
-    it('executes cutoff-and-fork command', async () => {
-      mockEditFutureHandler.execute.mockResolvedValueOnce(
-        ApplicationResult.ok({
-          oldSeriesId: 'series_s1',
-          newSeriesId: 'series_s2',
-          cutoffDate: '2026-10-01T00:00:00.000Z',
-          cancelledAppointmentsCount: 3,
-          newSeriesGeneratedCount: 5,
-        }),
-      );
-
-      const result = await controller.editFutureOccurrences('series_s1', {
-        cutoffDate: '2026-10-01T00:00:00.000Z',
-        newFrequency: RecurrenceFrequency.BIWEEKLY,
-      });
-
-      expect(result).toBeDefined();
-    });
+  it('fails closed with ForbiddenException on editFutureOccurrences until RecurrenceSeries has tenant ownership', async () => {
+    await expect(
+      controller.editFutureOccurrences('series_1', {
+        cutoffDate: '2026-09-01T00:00:00.000Z',
+        newLocalStartTime: { hour: 14, minute: 0 },
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockEditFutureHandler.execute).not.toHaveBeenCalled();
   });
 
-  describe('cancelSeries endpoint (POST /:seriesId/cancel)', () => {
-    it('executes cancel command and returns summary', async () => {
-      mockCancelHandler.execute.mockResolvedValueOnce(
-        ApplicationResult.ok({
-          seriesId: 'series_cancel_1',
-          reason: 'Client relocated',
-          cancelledAppointmentsCount: 4,
-        }),
-      );
-
-      const result = await controller.cancelSeries('series_cancel_1', {
-        reason: 'Client relocated',
-      });
-
-      expect(result.seriesId).toBe('series_cancel_1');
-    });
+  it('fails closed with ForbiddenException on cancelSeries until RecurrenceSeries has tenant ownership', async () => {
+    await expect(
+      controller.cancelSeries('series_1', { reason: 'Client requested stop' }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockCancelHandler.execute).not.toHaveBeenCalled();
   });
 });

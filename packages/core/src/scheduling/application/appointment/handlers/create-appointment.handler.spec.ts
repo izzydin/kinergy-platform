@@ -53,14 +53,19 @@ describe('CreateAppointmentHandler', () => {
   });
 
   it('should successfully execute appointment creation and persist aggregate', async () => {
-    const command = new CreateAppointmentCommand({
-      clientId: 'client_100',
-      therapistId: 'therapist_200',
-      roomId: 'room_300',
-      type: 'TREATMENT',
-      startTime: '2026-08-03T14:00:00.000Z',
-      endTime: '2026-08-03T15:00:00.000Z',
-    });
+    const command = new CreateAppointmentCommand(
+      {
+        clientId: 'client_100',
+        therapistId: 'therapist_200',
+        roomId: 'room_300',
+        type: 'TREATMENT',
+        startTime: '2026-08-03T14:00:00.000Z',
+        endTime: '2026-08-03T15:00:00.000Z',
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const result = await handler.execute(command);
 
@@ -74,13 +79,18 @@ describe('CreateAppointmentHandler', () => {
   });
 
   it('should default duration to 60 minutes if endTime is omitted', async () => {
-    const command = new CreateAppointmentCommand({
-      clientId: 'client_100',
-      therapistId: 'therapist_200',
-      roomId: 'room_300',
-      type: 'TREATMENT',
-      startTime: '2026-08-03T14:00:00.000Z',
-    });
+    const command = new CreateAppointmentCommand(
+      {
+        clientId: 'client_100',
+        therapistId: 'therapist_200',
+        roomId: 'room_300',
+        type: 'TREATMENT',
+        startTime: '2026-08-03T14:00:00.000Z',
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const result = await handler.execute(command);
 
@@ -90,14 +100,19 @@ describe('CreateAppointmentHandler', () => {
   });
 
   it('should fail if idempotency check detects duplicate requestToken', async () => {
-    const command = new CreateAppointmentCommand({
-      clientId: 'client_100',
-      therapistId: 'therapist_200',
-      roomId: 'room_300',
-      type: 'TREATMENT',
-      startTime: '2026-08-03T14:00:00.000Z',
-      requestToken: 'token_abc123',
-    });
+    const command = new CreateAppointmentCommand(
+      {
+        clientId: 'client_100',
+        therapistId: 'therapist_200',
+        roomId: 'room_300',
+        type: 'TREATMENT',
+        startTime: '2026-08-03T14:00:00.000Z',
+        requestToken: 'token_abc123',
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     await handler.execute(command);
     const secondResult = await handler.execute(command);
@@ -120,15 +135,56 @@ describe('CreateAppointmentHandler', () => {
       }),
     ]);
 
-    const command = new CreateAppointmentCommand({
+    const command = new CreateAppointmentCommand(
+      {
+        clientId: 'client_100',
+        therapistId: 'therapist_200',
+        roomId: 'room_300',
+        type: 'TREATMENT',
+        startTime: '2026-08-03T14:00:00.000Z',
+        endTime: '2026-08-03T15:00:00.000Z',
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
+
+    await expect(handler.execute(command)).rejects.toThrow(AppointmentConflictException);
+  });
+
+  it('requires trusted tenant context and ignores untrusted tenantId on input (PRO-05B.2)', async () => {
+    const missingCtxCmd = new CreateAppointmentCommand({
       clientId: 'client_100',
       therapistId: 'therapist_200',
       roomId: 'room_300',
       type: 'TREATMENT',
       startTime: '2026-08-03T14:00:00.000Z',
-      endTime: '2026-08-03T15:00:00.000Z',
     });
 
-    await expect(handler.execute(command)).rejects.toThrow(AppointmentConflictException);
+    const missingResult = await handler.execute(missingCtxCmd);
+    expect(missingResult.isFailure).toBe(true);
+    expect(missingResult.getError()).toContain('Trusted tenant context is required');
+    expect(mockApptRepo.save).not.toHaveBeenCalled();
+
+    const forgedInput = {
+      clientId: 'client_100',
+      therapistId: 'therapist_200',
+      roomId: 'room_300',
+      type: 'TREATMENT',
+      startTime: '2026-08-03T14:00:00.000Z',
+      tenantId: 'tenant-forged-attacker',
+      ownershipStatus: 'RECONCILED',
+    } as unknown as CreateAppointmentCommand['input'];
+
+    const cmd = new CreateAppointmentCommand(forgedInput, undefined, undefined, {
+      tenantId: 'tenant-trusted-1',
+    });
+    const okResult = await handler.execute(cmd);
+
+    expect(okResult.isSuccess).toBe(true);
+    const saved = mockApptRepo.save.mock.calls[0]?.[0];
+    expect(saved?.tenantId).toBe('tenant-trusted-1');
+    expect(saved?.ownershipStatus).toBe('VERIFIED');
+    expect(saved?.legacyPractitionerLabel).toBeNull();
   });
 });

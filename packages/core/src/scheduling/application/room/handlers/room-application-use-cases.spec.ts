@@ -372,6 +372,7 @@ describe('Room & Resource Management Application Layer Use Cases', () => {
       });
       const activeAppt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_conflict_1'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -424,6 +425,7 @@ describe('Room & Resource Management Application Layer Use Cases', () => {
       // Room A is free, Room B has active appointment
       const activeAppt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_b'),
           clientId: 'client_1',
           therapistId: 'therapist_1',

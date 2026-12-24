@@ -1,4 +1,5 @@
 import { Command } from '../../shared/command.interface';
+import { TrustedAppointmentCommandContext } from '../../shared/tenant-appointment-lookup';
 
 export interface SkipRecurrenceOccurrenceInput {
   readonly seriesId: string;
@@ -16,6 +17,7 @@ export class SkipRecurrenceOccurrenceCommand implements Command {
     input: SkipRecurrenceOccurrenceInput,
     commandId?: string,
     timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedAppointmentCommandContext,
   ) {
     if (!input.seriesId || input.seriesId.trim().length === 0) {
       throw new Error('seriesId is required for SkipRecurrenceOccurrenceCommand.');

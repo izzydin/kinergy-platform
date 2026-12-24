@@ -129,13 +129,25 @@ export class TherapistTreatmentCheckoutService {
    * Resolves the authoritative commercial billing information and payment status
    * for a treatment session prior to completion.
    */
-  public async getSessionBillingInfo(sessionId: string): Promise<SessionBillingInfoDto> {
+  public async getSessionBillingInfo(
+    sessionId: string,
+    currentUser?: AuthenticatedUserContext,
+  ): Promise<SessionBillingInfoDto> {
     if (!sessionId || sessionId.trim().length === 0) {
       throw new BadRequestException('Session ID cannot be empty.');
     }
 
+    const tenantId = currentUser?.tenantId?.trim();
+    if (!tenantId) {
+      throw new BadRequestException(
+        'Authenticated user must have a valid tenant context to inspect treatment session billing.',
+      );
+    }
+
     const sessionRes = await this.getSessionByIdHandler.execute(
-      new GetTreatmentSessionByIdQuery({ sessionId: sessionId.trim() }),
+      new GetTreatmentSessionByIdQuery({ sessionId: sessionId.trim() }, undefined, undefined, {
+        tenantId,
+      }),
     );
 
     if (sessionRes.isFailure) {
@@ -150,6 +162,7 @@ export class TherapistTreatmentCheckoutService {
       try {
         const apptRef = await this.appointmentLookupPort.getAppointmentReference(
           session.appointmentId,
+          tenantId,
         );
         if (apptRef?.serviceType) {
           serviceType = apptRef.serviceType;
@@ -300,9 +313,18 @@ export class TherapistTreatmentCheckoutService {
       );
     }
 
+    const tenantId = currentUser?.tenantId?.trim();
+    if (!tenantId) {
+      throw new BadRequestException(
+        'Authenticated user must have a valid tenant context to checkout a treatment session.',
+      );
+    }
+
     // Step 1: Load Session & Verify Lifecycle State
     const sessionRes = await this.getSessionByIdHandler.execute(
-      new GetTreatmentSessionByIdQuery({ sessionId: sessionId.trim() }),
+      new GetTreatmentSessionByIdQuery({ sessionId: sessionId.trim() }, undefined, undefined, {
+        tenantId,
+      }),
     );
 
     if (sessionRes.isFailure) {
@@ -315,7 +337,7 @@ export class TherapistTreatmentCheckoutService {
       throw new UnprocessableEntityException('Cannot checkout a cancelled treatment session.');
     }
 
-    const billingInfo = await this.getSessionBillingInfo(session.id);
+    const billingInfo = await this.getSessionBillingInfo(session.id, currentUser);
 
     // =========================================================================
     // OPTION B: COMPLETE TREATMENT (ALREADY PAID)
@@ -330,7 +352,9 @@ export class TherapistTreatmentCheckoutService {
       // Complete session if not yet completed
       if (session.status !== 'COMPLETED') {
         const completeRes = await this.completeSessionHandler.execute(
-          new CompleteTreatmentSessionCommand({ sessionId: session.id }),
+          new CompleteTreatmentSessionCommand({ sessionId: session.id }, undefined, undefined, {
+            tenantId,
+          }),
         );
         if (completeRes.isFailure) {
           throw new UnprocessableEntityException(completeRes.getError());
@@ -391,13 +415,6 @@ export class TherapistTreatmentCheckoutService {
       throw new BadRequestException("paymentMethod must be 'CASH' or 'QR'.");
     }
 
-    const tenantId = currentUser?.tenantId?.trim();
-    if (!tenantId) {
-      throw new BadRequestException(
-        'Authenticated user must have a valid tenant context to checkout a treatment session.',
-      );
-    }
-
     // 1. Complete Session if not yet completed (ensures clinical SOAP notes are sealed)
     if (session.status === 'SCHEDULED') {
       throw new UnprocessableEntityException(
@@ -407,7 +424,9 @@ export class TherapistTreatmentCheckoutService {
 
     if (session.status !== 'COMPLETED') {
       const compRes = await this.completeSessionHandler.execute(
-        new CompleteTreatmentSessionCommand({ sessionId: session.id }),
+        new CompleteTreatmentSessionCommand({ sessionId: session.id }, undefined, undefined, {
+          tenantId,
+        }),
       );
       if (compRes.isFailure) {
         throw new UnprocessableEntityException(compRes.getError());

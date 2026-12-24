@@ -118,6 +118,10 @@ describe('AppointmentsController — Client Name Enrichment & Privacy', () => {
     );
   });
 
+  const mockReq = {
+    user: { tenantId: 'tenant-1', id: 'user-1', roles: ['ADMIN'] },
+  } as never;
+
   it('enriches listed appointments with batched client summary and full name', async () => {
     mockPrisma.client.findMany.mockResolvedValueOnce([
       {
@@ -128,6 +132,7 @@ describe('AppointmentsController — Client Name Enrichment & Privacy', () => {
     ]);
 
     const result = await controller.listAppointments(
+      mockReq,
       '2026-10-24T00:00:00.000Z',
       '2026-10-24T23:59:59.999Z',
     );
@@ -161,7 +166,7 @@ describe('AppointmentsController — Client Name Enrichment & Privacy', () => {
       },
     ]);
 
-    const appt = await controller.getAppointment('appt_101');
+    const appt = await controller.getAppointment('appt_101', mockReq);
     expect(appt.clientName).toBe('Carlos Rivera');
     expect(appt.client?.fullName).toBe('Carlos Rivera');
   });
@@ -170,6 +175,7 @@ describe('AppointmentsController — Client Name Enrichment & Privacy', () => {
     mockPrisma.client.findMany.mockResolvedValueOnce([]);
 
     const result = await controller.listAppointments(
+      mockReq,
       '2026-10-24T00:00:00.000Z',
       '2026-10-24T23:59:59.999Z',
     );
@@ -188,6 +194,7 @@ describe('AppointmentsController — Client Name Enrichment & Privacy', () => {
     ]);
 
     const result = await controller.listAppointments(
+      mockReq,
       '2026-10-24T00:00:00.000Z',
       '2026-10-24T23:59:59.999Z',
     );
@@ -206,6 +213,7 @@ describe('AppointmentsController — Client Name Enrichment & Privacy', () => {
     ]);
 
     const result = await controller.listAppointments(
+      mockReq,
       '2026-10-24T00:00:00.000Z',
       '2026-10-24T23:59:59.999Z',
     );
@@ -226,7 +234,7 @@ describe('AppointmentsController — Client Name Enrichment & Privacy', () => {
       },
     ]);
 
-    const agenda = (await controller.getCalendarAgenda('day', '2026-10-24')) as {
+    const agenda = (await controller.getCalendarAgenda(mockReq, 'day', '2026-10-24')) as {
       slots: { clientName?: string }[];
     };
     expect(agenda.slots[0]?.clientName).toBe('Carlos Rivera');
@@ -249,6 +257,7 @@ describe('AppointmentsController — Client Name Enrichment & Privacy', () => {
     ]);
 
     const result = await controller.listAppointments(
+      mockReq,
       '2026-10-24T00:00:00.000Z',
       '2026-10-24T23:59:59.999Z',
     );

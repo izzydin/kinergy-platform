@@ -232,14 +232,19 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
 
   describe('Appointment Creation with Resource Assignment', () => {
     it('should successfully create and persist an appointment assigned to an available room', async () => {
-      const command = new CreateAppointmentCommand({
-        clientId,
-        therapistId,
-        roomId: room1Id,
-        type: 'TREATMENT',
-        startTime: `${mondayDate}T10:00:00.000Z`,
-        endTime: `${mondayDate}T11:00:00.000Z`,
-      });
+      const command = new CreateAppointmentCommand(
+        {
+          clientId,
+          therapistId,
+          roomId: room1Id,
+          type: 'TREATMENT',
+          startTime: `${mondayDate}T10:00:00.000Z`,
+          endTime: `${mondayDate}T11:00:00.000Z`,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await createHandler.execute(command);
 
@@ -254,14 +259,19 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
     });
 
     it('should reject appointment creation when room ID does not exist in repository', async () => {
-      const command = new CreateAppointmentCommand({
-        clientId,
-        therapistId,
-        roomId: 'non_existent_room',
-        type: 'TREATMENT',
-        startTime: `${mondayDate}T10:00:00.000Z`,
-        endTime: `${mondayDate}T11:00:00.000Z`,
-      });
+      const command = new CreateAppointmentCommand(
+        {
+          clientId,
+          therapistId,
+          roomId: 'non_existent_room',
+          type: 'TREATMENT',
+          startTime: `${mondayDate}T10:00:00.000Z`,
+          endTime: `${mondayDate}T11:00:00.000Z`,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       await expect(createHandler.execute(command)).rejects.toThrow(AppointmentConflictException);
     });
@@ -269,14 +279,19 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
     it('should prevent room double-booking during overlapping intervals', async () => {
       // 1. First appointment booked 10:00 - 11:00 in room_1
       await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId,
-          therapistId,
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId,
+            therapistId,
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
       // Setup a second therapist
@@ -285,14 +300,19 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
       await scheduleRepo.save(therapist2);
 
       // 2. Second appointment overlapping 10:30 - 11:30 attempting to use room_1
-      const conflictingCommand = new CreateAppointmentCommand({
-        clientId: 'client_2',
-        therapistId: 'therapist_2',
-        roomId: room1Id,
-        type: 'TREATMENT',
-        startTime: `${mondayDate}T10:30:00.000Z`,
-        endTime: `${mondayDate}T11:30:00.000Z`,
-      });
+      const conflictingCommand = new CreateAppointmentCommand(
+        {
+          clientId: 'client_2',
+          therapistId: 'therapist_2',
+          roomId: room1Id,
+          type: 'TREATMENT',
+          startTime: `${mondayDate}T10:30:00.000Z`,
+          endTime: `${mondayDate}T11:30:00.000Z`,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       await expect(createHandler.execute(conflictingCommand)).rejects.toThrow(
         AppointmentConflictException,
@@ -310,14 +330,19 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
       });
       await roomRepo.save(room);
 
-      const command = new CreateAppointmentCommand({
-        clientId,
-        therapistId,
-        roomId: room1Id,
-        type: 'TREATMENT',
-        startTime: `${mondayDate}T14:30:00.000Z`,
-        endTime: `${mondayDate}T15:30:00.000Z`,
-      });
+      const command = new CreateAppointmentCommand(
+        {
+          clientId,
+          therapistId,
+          roomId: room1Id,
+          type: 'TREATMENT',
+          startTime: `${mondayDate}T14:30:00.000Z`,
+          endTime: `${mondayDate}T15:30:00.000Z`,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       await expect(createHandler.execute(command)).rejects.toThrow(AppointmentConflictException);
     });
@@ -327,14 +352,19 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
       room.deactivate('Building electrical upgrade');
       await roomRepo.save(room);
 
-      const command = new CreateAppointmentCommand({
-        clientId,
-        therapistId,
-        roomId: room1Id,
-        type: 'TREATMENT',
-        startTime: `${mondayDate}T10:00:00.000Z`,
-        endTime: `${mondayDate}T11:00:00.000Z`,
-      });
+      const command = new CreateAppointmentCommand(
+        {
+          clientId,
+          therapistId,
+          roomId: room1Id,
+          type: 'TREATMENT',
+          startTime: `${mondayDate}T10:00:00.000Z`,
+          endTime: `${mondayDate}T11:00:00.000Z`,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       await expect(createHandler.execute(command)).rejects.toThrow(AppointmentConflictException);
     });
@@ -344,14 +374,19 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
       room.markMaintenance('Plumbing water leak');
       await roomRepo.save(room);
 
-      const command = new CreateAppointmentCommand({
-        clientId,
-        therapistId,
-        roomId: room1Id,
-        type: 'TREATMENT',
-        startTime: `${mondayDate}T10:00:00.000Z`,
-        endTime: `${mondayDate}T11:00:00.000Z`,
-      });
+      const command = new CreateAppointmentCommand(
+        {
+          clientId,
+          therapistId,
+          roomId: room1Id,
+          type: 'TREATMENT',
+          startTime: `${mondayDate}T10:00:00.000Z`,
+          endTime: `${mondayDate}T11:00:00.000Z`,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       await expect(createHandler.execute(command)).rejects.toThrow(AppointmentConflictException);
     });
@@ -360,24 +395,34 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
   describe('Appointment Rescheduling & Resource Re-Validation', () => {
     it('should reschedule appointment to a new time range and validate room availability', async () => {
       const createRes = await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId,
-          therapistId,
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId,
+            therapistId,
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptId = createRes.getValue().id;
 
       const rescheduleRes = await rescheduleHandler.execute(
-        new RescheduleAppointmentCommand({
-          appointmentId: apptId,
-          expectedVersion: 1,
-          newStartTime: `${mondayDate}T13:00:00.000Z`,
-          newEndTime: `${mondayDate}T14:00:00.000Z`,
-        }),
+        new RescheduleAppointmentCommand(
+          {
+            appointmentId: apptId,
+            expectedVersion: 1,
+            newStartTime: `${mondayDate}T13:00:00.000Z`,
+            newEndTime: `${mondayDate}T14:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
       expect(rescheduleRes.isSuccess).toBe(true);
@@ -387,25 +432,35 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
 
     it('should allow rescheduling appointment to BOTH a new time and a different room', async () => {
       const createRes = await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId,
-          therapistId,
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId,
+            therapistId,
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptId = createRes.getValue().id;
 
       const rescheduleRes = await rescheduleHandler.execute(
-        new RescheduleAppointmentCommand({
-          appointmentId: apptId,
-          expectedVersion: 1,
-          newStartTime: `${mondayDate}T15:00:00.000Z`,
-          newEndTime: `${mondayDate}T16:00:00.000Z`,
-          newRoomId: room2Id,
-        }),
+        new RescheduleAppointmentCommand(
+          {
+            appointmentId: apptId,
+            expectedVersion: 1,
+            newStartTime: `${mondayDate}T15:00:00.000Z`,
+            newEndTime: `${mondayDate}T16:00:00.000Z`,
+            newRoomId: room2Id,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
       expect(rescheduleRes.isSuccess).toBe(true);
@@ -416,14 +471,19 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
     it('should reject rescheduling when new time range conflicts with another room reservation', async () => {
       // 1. Appointment A in room_1 at 10:00 - 11:00
       const createResA = await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId,
-          therapistId,
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId,
+            therapistId,
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptIdA = createResA.getValue().id;
 
@@ -434,25 +494,35 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
 
       // 2. Appointment B in room_1 at 14:00 - 15:00
       await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: 'client_2',
-          therapistId: 'therapist_2',
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T14:00:00.000Z`,
-          endTime: `${mondayDate}T15:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: 'client_2',
+            therapistId: 'therapist_2',
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T14:00:00.000Z`,
+            endTime: `${mondayDate}T15:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
       // 3. Rescheduling Appointment A into 14:30 - 15:30 in room_1 fails due to conflict
       await expect(
         rescheduleHandler.execute(
-          new RescheduleAppointmentCommand({
-            appointmentId: apptIdA,
-            expectedVersion: 1,
-            newStartTime: `${mondayDate}T14:30:00.000Z`,
-            newEndTime: `${mondayDate}T15:30:00.000Z`,
-          }),
+          new RescheduleAppointmentCommand(
+            {
+              appointmentId: apptIdA,
+              expectedVersion: 1,
+              newStartTime: `${mondayDate}T14:30:00.000Z`,
+              newEndTime: `${mondayDate}T15:30:00.000Z`,
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -461,23 +531,33 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
   describe('Resource Assignment Changes & Room Reallocation', () => {
     it('should reassign room via AssignRoomHandler and re-verify room availability', async () => {
       const createRes = await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId,
-          therapistId,
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId,
+            therapistId,
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptId = createRes.getValue().id;
 
       const assignRes = await assignRoomHandler.execute(
-        new AssignRoomCommand({
-          appointmentId: apptId,
-          newRoomId: room2Id,
-          expectedVersion: 1,
-        }),
+        new AssignRoomCommand(
+          {
+            appointmentId: apptId,
+            newRoomId: room2Id,
+            expectedVersion: 1,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
       expect(assignRes.isSuccess).toBe(true);
@@ -490,14 +570,19 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
     it('should reject room reassignment when target room is already booked at that time', async () => {
       // 1. Appointment A in room_1 at 10:00 - 11:00
       const createResA = await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId,
-          therapistId,
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId,
+            therapistId,
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptIdA = createResA.getValue().id;
 
@@ -508,24 +593,34 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
 
       // 2. Appointment B in room_2 at 10:00 - 11:00
       await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: 'client_2',
-          therapistId: 'therapist_2',
-          roomId: room2Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: 'client_2',
+            therapistId: 'therapist_2',
+            roomId: room2Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
       // 3. Reassigning Appointment A to room_2 fails with conflict
       await expect(
         assignRoomHandler.execute(
-          new AssignRoomCommand({
-            appointmentId: apptIdA,
-            newRoomId: room2Id,
-            expectedVersion: 1,
-          }),
+          new AssignRoomCommand(
+            {
+              appointmentId: apptIdA,
+              newRoomId: room2Id,
+              expectedVersion: 1,
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -535,38 +630,53 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
     it('should naturally release room upon appointment cancellation without separate reservation counters', async () => {
       // 1. Book appointment in room_1 from 10:00 to 11:00
       const createRes = await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId,
-          therapistId,
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId,
+            therapistId,
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptId = createRes.getValue().id;
 
       // 2. Cancel appointment
       const cancelRes = await cancelHandler.execute(
-        new CancelAppointmentCommand({
-          appointmentId: apptId,
-          reason: 'Client rescheduled work meeting',
-          expectedVersion: 1,
-        }),
+        new CancelAppointmentCommand(
+          {
+            appointmentId: apptId,
+            reason: 'Client rescheduled work meeting',
+            expectedVersion: 1,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(cancelRes.isSuccess).toBe(true);
       expect(cancelRes.getValue().status).toBe('CANCELLED');
 
       // 3. Immediately book another appointment in room_1 for the EXACT same time interval
       const newBookingRes = await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: 'client_200',
-          therapistId,
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: 'client_200',
+            therapistId,
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
       expect(newBookingRes.isSuccess).toBe(true);
@@ -576,33 +686,48 @@ describe('Appointment & Schedulable Resource Scheduling Integration Pipeline', (
 
     it('should reject repeated cancellation attempts on already CANCELLED appointments', async () => {
       const createRes = await createHandler.execute(
-        new CreateAppointmentCommand({
-          clientId,
-          therapistId,
-          roomId: room1Id,
-          type: 'TREATMENT',
-          startTime: `${mondayDate}T10:00:00.000Z`,
-          endTime: `${mondayDate}T11:00:00.000Z`,
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId,
+            therapistId,
+            roomId: room1Id,
+            type: 'TREATMENT',
+            startTime: `${mondayDate}T10:00:00.000Z`,
+            endTime: `${mondayDate}T11:00:00.000Z`,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptId = createRes.getValue().id;
 
       // First cancel succeeds
       await cancelHandler.execute(
-        new CancelAppointmentCommand({
-          appointmentId: apptId,
-          reason: 'First cancellation',
-          expectedVersion: 1,
-        }),
+        new CancelAppointmentCommand(
+          {
+            appointmentId: apptId,
+            reason: 'First cancellation',
+            expectedVersion: 1,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
       // Repeated cancel fails
       const repeatedCancel = await cancelHandler.execute(
-        new CancelAppointmentCommand({
-          appointmentId: apptId,
-          reason: 'Repeated cancellation attempt',
-          expectedVersion: 2,
-        }),
+        new CancelAppointmentCommand(
+          {
+            appointmentId: apptId,
+            reason: 'Repeated cancellation attempt',
+            expectedVersion: 2,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
       expect(repeatedCancel.isFailure).toBe(true);

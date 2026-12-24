@@ -1,4 +1,5 @@
 import { Command } from '../../shared/command.interface';
+import { TrustedAppointmentCommandContext } from '../../shared/tenant-appointment-lookup';
 
 export interface CancelRecurrenceSeriesInput {
   readonly seriesId: string;
@@ -15,6 +16,7 @@ export class CancelRecurrenceSeriesCommand implements Command {
     input: CancelRecurrenceSeriesInput,
     commandId?: string,
     timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedAppointmentCommandContext,
   ) {
     if (!input.seriesId || input.seriesId.trim().length === 0) {
       throw new Error('seriesId is required for CancelRecurrenceSeriesCommand.');

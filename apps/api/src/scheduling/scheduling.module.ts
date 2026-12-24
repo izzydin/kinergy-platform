@@ -6,6 +6,7 @@ import {
   PrismaAppointmentRepository,
   PrismaRecurrenceSeriesRepository,
   PrismaRoomRepository,
+  PrismaSchedulingUnitOfWork,
 } from '@kinergy-platform/core/server';
 import {
   ConflictDetectionService,
@@ -40,6 +41,8 @@ import {
   WorkingHours,
   Clock,
   SystemClock,
+  SCHEDULING_UNIT_OF_WORK,
+  SchedulingUnitOfWork,
   CreateRoomHandler,
   EditRoomHandler,
   ActivateRoomHandler,
@@ -269,16 +272,31 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
       inject: [PrismaAppointmentRepository, SCHEDULING_CLOCK_TOKEN],
     },
     {
+      provide: SCHEDULING_UNIT_OF_WORK,
+      useFactory: (prisma: PrismaService) =>
+        new PrismaSchedulingUnitOfWork(prisma as unknown as never),
+      inject: [PrismaService],
+    },
+    {
+      provide: PrismaSchedulingUnitOfWork,
+      useExisting: SCHEDULING_UNIT_OF_WORK,
+    },
+    {
       provide: GenerateRecurringOccurrencesHandler,
       useFactory: (
         seriesRepo: PrismaRecurrenceSeriesRepository,
         apptRepo: PrismaAppointmentRepository,
         conflictService: ConflictDetectionService,
-      ) => new GenerateRecurringOccurrencesHandler(seriesRepo, apptRepo, conflictService),
+        clock: Clock,
+        uow: SchedulingUnitOfWork,
+      ) =>
+        new GenerateRecurringOccurrencesHandler(seriesRepo, apptRepo, conflictService, clock, uow),
       inject: [
         PrismaRecurrenceSeriesRepository,
         PrismaAppointmentRepository,
         ConflictDetectionService,
+        SCHEDULING_CLOCK_TOKEN,
+        SCHEDULING_UNIT_OF_WORK,
       ],
     },
     {
@@ -286,16 +304,30 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
       useFactory: (
         seriesRepo: PrismaRecurrenceSeriesRepository,
         genHandler: GenerateRecurringOccurrencesHandler,
-      ) => new CreateRecurrenceSeriesHandler(seriesRepo, genHandler),
-      inject: [PrismaRecurrenceSeriesRepository, GenerateRecurringOccurrencesHandler],
+        clock: Clock,
+        uow: SchedulingUnitOfWork,
+      ) => new CreateRecurrenceSeriesHandler(seriesRepo, genHandler, clock, uow),
+      inject: [
+        PrismaRecurrenceSeriesRepository,
+        GenerateRecurringOccurrencesHandler,
+        SCHEDULING_CLOCK_TOKEN,
+        SCHEDULING_UNIT_OF_WORK,
+      ],
     },
     {
       provide: SkipRecurrenceOccurrenceHandler,
       useFactory: (
         seriesRepo: PrismaRecurrenceSeriesRepository,
         apptRepo: PrismaAppointmentRepository,
-      ) => new SkipRecurrenceOccurrenceHandler(seriesRepo, apptRepo),
-      inject: [PrismaRecurrenceSeriesRepository, PrismaAppointmentRepository],
+        clock: Clock,
+        uow: SchedulingUnitOfWork,
+      ) => new SkipRecurrenceOccurrenceHandler(seriesRepo, apptRepo, clock, uow),
+      inject: [
+        PrismaRecurrenceSeriesRepository,
+        PrismaAppointmentRepository,
+        SCHEDULING_CLOCK_TOKEN,
+        SCHEDULING_UNIT_OF_WORK,
+      ],
     },
     {
       provide: EditSingleOccurrenceHandler,
@@ -303,11 +335,15 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
         apptRepo: PrismaAppointmentRepository,
         seriesRepo: PrismaRecurrenceSeriesRepository,
         conflictService: ConflictDetectionService,
-      ) => new EditSingleOccurrenceHandler(apptRepo, seriesRepo, conflictService),
+        clock: Clock,
+        uow: SchedulingUnitOfWork,
+      ) => new EditSingleOccurrenceHandler(apptRepo, seriesRepo, conflictService, clock, uow),
       inject: [
         PrismaAppointmentRepository,
         PrismaRecurrenceSeriesRepository,
         ConflictDetectionService,
+        SCHEDULING_CLOCK_TOKEN,
+        SCHEDULING_UNIT_OF_WORK,
       ],
     },
     {
@@ -316,11 +352,15 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
         seriesRepo: PrismaRecurrenceSeriesRepository,
         apptRepo: PrismaAppointmentRepository,
         genHandler: GenerateRecurringOccurrencesHandler,
-      ) => new EditFutureOccurrencesHandler(seriesRepo, apptRepo, genHandler),
+        clock: Clock,
+        uow: SchedulingUnitOfWork,
+      ) => new EditFutureOccurrencesHandler(seriesRepo, apptRepo, genHandler, clock, uow),
       inject: [
         PrismaRecurrenceSeriesRepository,
         PrismaAppointmentRepository,
         GenerateRecurringOccurrencesHandler,
+        SCHEDULING_CLOCK_TOKEN,
+        SCHEDULING_UNIT_OF_WORK,
       ],
     },
     {
@@ -328,8 +368,15 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
       useFactory: (
         seriesRepo: PrismaRecurrenceSeriesRepository,
         apptRepo: PrismaAppointmentRepository,
-      ) => new CancelRecurrenceSeriesHandler(seriesRepo, apptRepo),
-      inject: [PrismaRecurrenceSeriesRepository, PrismaAppointmentRepository],
+        clock: Clock,
+        uow: SchedulingUnitOfWork,
+      ) => new CancelRecurrenceSeriesHandler(seriesRepo, apptRepo, clock, uow),
+      inject: [
+        PrismaRecurrenceSeriesRepository,
+        PrismaAppointmentRepository,
+        SCHEDULING_CLOCK_TOKEN,
+        SCHEDULING_UNIT_OF_WORK,
+      ],
     },
     {
       provide: CreateRoomHandler,

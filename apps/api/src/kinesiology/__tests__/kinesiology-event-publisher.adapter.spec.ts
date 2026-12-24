@@ -24,6 +24,9 @@ describe('KinesiologyEventPublisherAdapter Unit Tests', () => {
     status: AppointmentStatus = AppointmentStatus.CONFIRMED,
   ): Appointment => {
     return Appointment.reconstitute({
+      tenantId: 'tenant-1',
+      ownershipStatus: 'VERIFIED' as any,
+      legacyPractitionerLabel: null,
       id: AppointmentId.create('appt-test-100'),
       clientId: 'client-100',
       therapistId: 'therapist-100',

@@ -71,6 +71,7 @@ describe('Conflict Detection Engine Integration Tests', () => {
       // Existing appointment 09:00 - 10:00
       const existingAppt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_99',
           therapistId: 'therapist_1',
@@ -117,6 +118,7 @@ describe('Conflict Detection Engine Integration Tests', () => {
       // Existing appointment 09:00 - 10:00
       const existingAppt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_99',
           therapistId: 'therapist_1',

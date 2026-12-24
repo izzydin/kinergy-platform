@@ -7,6 +7,7 @@ import {
   SCHEDULING_AGENT_WORKFLOW_ID,
   SchedulingAgentAnnotation,
   createInitialSchedulingAgentState,
+  resolveEffectiveProfessionalPreference,
   validateSchedulingAgentState,
 } from '../index';
 
@@ -173,5 +174,68 @@ describe('SchedulingAgentState Contract & LangGraph Annotation (AI-13.2.1)', () 
     };
     delete persistedValues['__pregel_tasks'];
     expect(validateSchedulingAgentState(persistedValues).phase).toBe('AWAITING_CONFIRMATION');
+  });
+
+  it('deserializes legacy checkpoints without professionalPreference and supports all preference modes (AI-OPTIONAL-PRO-02)', () => {
+    const legacyState = createInitialSchedulingAgentState({ conversationId: 'conv-legacy-1' });
+    expect('professionalPreference' in legacyState.untrustedExtraction).toBe(false);
+    expect('professionalPreference' in legacyState.validatedState).toBe(false);
+    expect(validateSchedulingAgentState(legacyState)).toEqual(legacyState);
+    expect(resolveEffectiveProfessionalPreference(legacyState)).toEqual({
+      mode: 'UNSPECIFIED',
+      requestedRole: null,
+    });
+
+    const legacyNamed = {
+      ...legacyState,
+      untrustedExtraction: {
+        ...legacyState.untrustedExtraction,
+        rawProfessionalQuery: 'Gio',
+      },
+    };
+    expect(
+      resolveEffectiveProfessionalPreference(validateSchedulingAgentState(legacyNamed)),
+    ).toEqual({
+      mode: 'SPECIFIC_PROFESSIONAL',
+      requestedRole: null,
+    });
+
+    const roleState = validateSchedulingAgentState({
+      ...legacyState,
+      untrustedExtraction: {
+        ...legacyState.untrustedExtraction,
+        professionalPreference: {
+          mode: 'ROLE_PREFERENCE',
+          requestedRole: 'THERAPIST',
+          rawMention: 'a therapist',
+        },
+      },
+      validatedState: {
+        ...legacyState.validatedState,
+        professionalPreference: {
+          mode: 'ROLE_PREFERENCE',
+          requestedRole: 'THERAPIST',
+        },
+      },
+    });
+    expect(resolveEffectiveProfessionalPreference(roleState)).toEqual({
+      mode: 'ROLE_PREFERENCE',
+      requestedRole: 'THERAPIST',
+    });
+
+    const noPrefState = validateSchedulingAgentState({
+      ...legacyState,
+      validatedState: {
+        ...legacyState.validatedState,
+        professionalPreference: {
+          mode: 'NO_PREFERENCE',
+          requestedRole: null,
+        },
+      },
+    });
+    expect(resolveEffectiveProfessionalPreference(noPrefState)).toEqual({
+      mode: 'NO_PREFERENCE',
+      requestedRole: null,
+    });
   });
 });

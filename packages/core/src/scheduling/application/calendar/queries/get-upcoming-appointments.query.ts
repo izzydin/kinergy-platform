@@ -1,4 +1,5 @@
 import { Query } from '../../shared/query.interface';
+import { TrustedAppointmentCommandContext } from '../../shared/tenant-appointment-lookup';
 
 export interface GetUpcomingAppointmentsQueryInput {
   readonly limit?: number;
@@ -19,6 +20,7 @@ export class GetUpcomingAppointmentsQuery implements Query {
     input: GetUpcomingAppointmentsQueryInput = {},
     queryId?: string,
     timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedAppointmentCommandContext,
   ) {
     this.queryId =
       queryId ?? `qry_upcoming_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;

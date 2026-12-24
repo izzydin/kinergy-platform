@@ -2,6 +2,8 @@ import { AppointmentTypeEnum, ChatToolDefinition, ChatToolMessage } from '@kiner
 import {
   EXTRACTION_FIELD_STATUSES,
   EXTRACTION_OVERALL_STATUSES,
+  PROFESSIONAL_PREFERENCE_MODES,
+  PROFESSIONAL_PREFERENCE_ROLES,
   SCHEDULING_EXTRACTION_SCHEMA_VERSION,
   SCHEDULING_MISSING_INFO_CODES,
 } from '../contracts/scheduling-extraction.contract';
@@ -73,6 +75,20 @@ export const SCHEDULING_EXTRACTION_TOOL_DEFINITION: ChatToolDefinition = {
               rawMention: nullableStringSchema,
               normalizedName: nullableStringSchema,
               status: fieldStatusSchema,
+              ambiguityNote: nullableStringSchema,
+            },
+          },
+          professionalPreference: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['mode', 'requestedRole', 'rawMention', 'ambiguityNote'],
+            properties: {
+              mode: { type: 'string', enum: [...PROFESSIONAL_PREFERENCE_MODES] },
+              requestedRole: {
+                type: ['string', 'null'],
+                enum: [...PROFESSIONAL_PREFERENCE_ROLES, null],
+              },
+              rawMention: nullableStringSchema,
               ambiguityNote: nullableStringSchema,
             },
           },
@@ -229,6 +245,8 @@ export function buildSchedulingExtractionMessages(
     '',
     'Identity & Trust Rules:',
     '- Distinguish the client/beneficiary (receiving care) from the assigned professional (delivering care) and the authenticated staff operator.',
+    '- Classify professionalPreference explicitly: SPECIFIC_PROFESSIONAL (a person\'s name like "Gio"), ROLE_PREFERENCE (a role like "therapist" or "trainer", setting requestedRole to THERAPIST or TRAINER and leaving assignedProfessional ABSENT), NO_PREFERENCE (e.g. "anyone available" / "no preference", leaving assignedProfessional ABSENT), or UNSPECIFIED (no professional info mentioned, leaving rawMention null).',
+    '- NEVER treat a professional role ("therapist", "trainer") or "anyone available" as a person\'s name in assignedProfessional.',
     '- For CHECK_AVAILABILITY, leave beneficiary as null with status "ABSENT" unless the user explicitly names a specific client/beneficiary.',
     '- NEVER copy a full question, sentence, date, or service request into beneficiary or assignedProfessional.',
     '- NEVER invent, guess, or fabricate missing values. Use null with status "ABSENT" (never empty strings "").',

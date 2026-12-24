@@ -14,6 +14,12 @@ export interface CreateAppointmentCommandInput {
   readonly requiredFeatures?: string[];
 }
 
+/** Trusted backend context for appointment creation (never sourced from untrusted DTOs) */
+export interface TrustedAppointmentCommandContext {
+  readonly tenantId: string;
+  readonly actorId?: string;
+}
+
 /**
  * CQRS Command payload to book a new appointment.
  */
@@ -21,15 +27,18 @@ export class CreateAppointmentCommand implements Command {
   public readonly commandId: string;
   public readonly timestamp: Date;
   public readonly input: CreateAppointmentCommandInput;
+  public readonly trustedContext?: TrustedAppointmentCommandContext;
 
   constructor(
     input: CreateAppointmentCommandInput,
     commandId?: string,
     timestamp: Date = new Date(),
+    trustedContext?: TrustedAppointmentCommandContext,
   ) {
     this.commandId = commandId ?? `cmd_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     this.timestamp = timestamp;
     this.input = input;
+    this.trustedContext = trustedContext ? Object.freeze({ ...trustedContext }) : undefined;
     Object.freeze(this);
   }
 }

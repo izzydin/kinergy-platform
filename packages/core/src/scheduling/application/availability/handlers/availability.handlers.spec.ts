@@ -71,7 +71,11 @@ describe('Availability Application Query Handlers', () => {
 
       expect(result.isSuccess).toBe(true);
       expect(result.getValue().hasConflict).toBe(true);
-      expect(result.getValue().conflicts[0]?.reason).toContain('vacation');
+      expect(result.getValue().conflicts[0]?.conflictType).toBe('THERAPIST');
+      expect(result.getValue().conflicts[0]?.conflictingEntityId).toBeUndefined();
+      expect(result.getValue().conflicts[0]?.reason).toBe(
+        'Requested professional is unavailable for the selected time range.',
+      );
     });
   });
 

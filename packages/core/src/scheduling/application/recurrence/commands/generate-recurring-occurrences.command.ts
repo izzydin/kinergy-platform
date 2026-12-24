@@ -1,4 +1,5 @@
 import { Command } from '../../shared/command.interface';
+import type { TrustedAppointmentCommandContext } from '../../appointment/commands/create-appointment.command';
 
 export interface GenerateRecurringOccurrencesInput {
   readonly seriesId: string;
@@ -11,11 +12,13 @@ export class GenerateRecurringOccurrencesCommand implements Command {
   public readonly commandId: string;
   public readonly timestamp: Date;
   public readonly input: GenerateRecurringOccurrencesInput;
+  public readonly trustedContext?: TrustedAppointmentCommandContext;
 
   constructor(
     input: GenerateRecurringOccurrencesInput,
     commandId?: string,
     timestamp: Date = new Date(),
+    trustedContext?: TrustedAppointmentCommandContext,
   ) {
     if (!input.seriesId || input.seriesId.trim().length === 0) {
       throw new Error('seriesId is required for GenerateRecurringOccurrencesCommand.');
@@ -23,6 +26,7 @@ export class GenerateRecurringOccurrencesCommand implements Command {
     this.commandId = commandId ?? `cmd_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     this.timestamp = timestamp;
     this.input = input;
+    this.trustedContext = trustedContext ? Object.freeze({ ...trustedContext }) : undefined;
     Object.freeze(this);
   }
 }

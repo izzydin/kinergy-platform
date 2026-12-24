@@ -559,6 +559,7 @@ describe('R1.5 — Remediation 1 End-to-End Acceptance Matrix & Security', () =>
 
     const { apptRepo, continuityService, turnRouter, auth } = await buildHarness(extractorMock);
     const seed = Appointment.create({
+      tenantId: 'tenant-r15',
       id: AppointmentId.create('appt-r15-1'),
       clientId: 'c-carlos',
       therapistId: 'p-maria-1',

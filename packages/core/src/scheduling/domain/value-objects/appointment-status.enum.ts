@@ -11,3 +11,19 @@ export enum AppointmentStatus {
   RESCHEDULED = 'RESCHEDULED',
   NO_SHOW = 'NO_SHOW',
 }
+
+/**
+ * Terminal appointment statuses that no longer reserve therapist, room, or client capacity.
+ */
+export const TERMINAL_APPOINTMENT_STATUSES: ReadonlySet<AppointmentStatus> = new Set([
+  AppointmentStatus.COMPLETED,
+  AppointmentStatus.CANCELLED,
+  AppointmentStatus.NO_SHOW,
+]);
+
+/**
+ * Domain predicate indicating whether an AppointmentStatus is terminal (non-blocking).
+ */
+export function isTerminalAppointmentStatus(status: AppointmentStatus): boolean {
+  return TERMINAL_APPOINTMENT_STATUSES.has(status);
+}

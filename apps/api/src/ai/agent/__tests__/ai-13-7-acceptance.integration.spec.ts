@@ -160,6 +160,7 @@ describe('AI-13.7.6 Modification Evaluation, Security, Concurrency & Acceptance 
     const end = new Date(start.getTime() + 60 * 60 * 1000);
     const appt = Appointment.create(
       {
+        tenantId: 'tenant-acc-1376',
         id: AppointmentId.create(id),
         clientId: 'client-acc-1376',
         therapistId: 'therapist-acc-1376',
@@ -488,12 +489,12 @@ describe('AI-13.7.6 Modification Evaluation, Security, Concurrency & Acceptance 
     });
     expect(directCancel.ok).toBe(false);
 
-    // 2. Cross-tenant discovery blocked
+    // 2. Cross-tenant discovery blocked opaquely (returns NO_MATCH without disclosing existence)
     const crossTenantDiscovery = await discoveryService.discoverAppointments({
       query: { appointmentId: apptId },
       trustedContext: crossTenantCtx,
     });
-    expect(crossTenantDiscovery.outcome).toBe('UNAUTHORIZED');
+    expect(crossTenantDiscovery.outcome).toBe('NO_MATCH');
 
     // 3. Guest cannot execute reschedule or cancel
     const rsProposal = lifecycle.createRescheduleProposal({

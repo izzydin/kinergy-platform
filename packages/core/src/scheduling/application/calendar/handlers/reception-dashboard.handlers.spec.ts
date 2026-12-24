@@ -74,7 +74,9 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
       mockReadRepo.getReceptionDashboard.mockResolvedValueOnce(mockDTO);
 
       const handler = new GetReceptionDashboardHandler(mockReadRepo);
-      const query = new GetReceptionDashboardQuery({ date: '2026-08-15' });
+      const query = new GetReceptionDashboardQuery({ date: '2026-08-15' }, undefined, undefined, {
+        tenantId: 'tenant-1',
+      });
 
       const result = await handler.execute(query);
 
@@ -86,6 +88,7 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
       // Clock is 10:00 UTC
       // Appt 1: 10:10 - 11:00 (Starts in 10 mins -> Pending Check-In Alert)
       const apptPending = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_10',
         therapistId: 'therapist_1',
         roomId: 'room_101',
@@ -112,7 +115,9 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
         testClock,
       );
 
-      const query = new GetReceptionDashboardQuery({ date: '2026-08-15' });
+      const query = new GetReceptionDashboardQuery({ date: '2026-08-15' }, undefined, undefined, {
+        tenantId: 'tenant-1',
+      });
       const result = await handler.execute(query);
 
       expect(result.isSuccess).toBe(true);
@@ -130,6 +135,7 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
     it('retrieves next N upcoming appointments starting from Clock.now()', async () => {
       // Clock is 10:00 UTC
       const appt1 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_1',
         therapistId: 'therapist_1',
         roomId: 'room_1',
@@ -141,6 +147,7 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
       });
 
       const appt2 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_2',
         therapistId: 'therapist_2',
         roomId: 'room_2',
@@ -154,7 +161,9 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
       mockApptRepo.findAppointmentsByRange.mockResolvedValueOnce([appt1, appt2]);
 
       const handler = new GetUpcomingAppointmentsHandler(mockApptRepo, testClock);
-      const query = new GetUpcomingAppointmentsQuery({ limit: 1 });
+      const query = new GetUpcomingAppointmentsQuery({ limit: 1 }, undefined, undefined, {
+        tenantId: 'tenant-1',
+      });
 
       const result = await handler.execute(query);
 
@@ -182,7 +191,9 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
       mockReadRepo.getClientHistory.mockResolvedValueOnce(mockHistory);
 
       const handler = new GetClientHistoryHandler(mockReadRepo);
-      const query = new GetClientHistoryQuery({ clientId: 'client_99' });
+      const query = new GetClientHistoryQuery({ clientId: 'client_99' }, undefined, undefined, {
+        tenantId: 'tenant-1',
+      });
 
       const result = await handler.execute(query);
 
@@ -192,6 +203,9 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
 
     it('calculates total bookings and attendance compliance rate from appointment history', async () => {
       const apptCompleted = Appointment.reconstitute({
+        tenantId: 'tenant-1',
+        ownershipStatus: 'VERIFIED' as any,
+        legacyPractitionerLabel: null,
         id: AppointmentId.create('appt_comp'),
         version: 1,
         status: AppointmentStatus.COMPLETED,
@@ -208,6 +222,7 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
       });
 
       const apptNoShow = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_99',
         therapistId: 'therapist_1',
         roomId: 'room_1',
@@ -219,10 +234,12 @@ describe('Reception Dashboard & Live Feed Handlers', () => {
       });
       apptNoShow.markNoShow('Client absent', testClock);
 
-      mockApptRepo.findAppointmentsForClient.mockResolvedValueOnce([apptCompleted, apptNoShow]);
+      mockApptRepo.findAppointmentsByRange.mockResolvedValueOnce([apptCompleted, apptNoShow]);
 
       const handler = new GetClientHistoryHandler(undefined, mockApptRepo, testClock);
-      const query = new GetClientHistoryQuery({ clientId: 'client_99' });
+      const query = new GetClientHistoryQuery({ clientId: 'client_99' }, undefined, undefined, {
+        tenantId: 'tenant-1',
+      });
 
       const result = await handler.execute(query);
 

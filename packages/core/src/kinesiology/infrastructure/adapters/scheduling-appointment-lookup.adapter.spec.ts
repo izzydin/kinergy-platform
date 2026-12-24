@@ -50,6 +50,7 @@ describe('SchedulingAppointmentLookupAdapter', () => {
   const createAppointment = (type: AppointmentTypeEnum = AppointmentTypeEnum.TREATMENT) => {
     return Appointment.create(
       {
+        tenantId: 'tenant-1',
         clientId: 'client_100',
         therapistId: 'therapist_200',
         roomId: 'room_300',
@@ -74,7 +75,7 @@ describe('SchedulingAppointmentLookupAdapter', () => {
     const appt = createAppointment(AppointmentTypeEnum.TREATMENT);
     await repository.save(appt);
 
-    const ref = await adapter.getAppointmentReference(appt.id.getValue());
+    const ref = await adapter.getAppointmentReference(appt.id.getValue(), 'tenant-1');
 
     expect(ref).not.toBeNull();
     expect(ref?.appointmentId).toBe(appt.id.getValue());
@@ -89,7 +90,7 @@ describe('SchedulingAppointmentLookupAdapter', () => {
     appt.checkIn(clock);
     await repository.save(appt);
 
-    const ref = await adapter.getAppointmentReference(appt.id.getValue());
+    const ref = await adapter.getAppointmentReference(appt.id.getValue(), 'tenant-1');
 
     expect(ref).not.toBeNull();
     expect(ref?.isEligibleForSession).toBe(true);
@@ -99,7 +100,7 @@ describe('SchedulingAppointmentLookupAdapter', () => {
     const appt = createAppointment(AppointmentTypeEnum.RENTAL);
     await repository.save(appt);
 
-    const ref = await adapter.getAppointmentReference(appt.id.getValue());
+    const ref = await adapter.getAppointmentReference(appt.id.getValue(), 'tenant-1');
 
     expect(ref).not.toBeNull();
     expect(ref?.isEligibleForSession).toBe(false);
@@ -113,7 +114,7 @@ describe('SchedulingAppointmentLookupAdapter', () => {
     appt.cancel('Patient unwell', clock);
     await repository.save(appt);
 
-    const ref = await adapter.getAppointmentReference(appt.id.getValue());
+    const ref = await adapter.getAppointmentReference(appt.id.getValue(), 'tenant-1');
 
     expect(ref).not.toBeNull();
     expect(ref?.isEligibleForSession).toBe(false);
@@ -129,7 +130,7 @@ describe('SchedulingAppointmentLookupAdapter', () => {
     appt.reschedule(TimeRange.create(newStart, newEnd), clock);
     await repository.save(appt);
 
-    const ref = await adapter.getAppointmentReference(appt.id.getValue());
+    const ref = await adapter.getAppointmentReference(appt.id.getValue(), 'tenant-1');
 
     expect(ref).not.toBeNull();
     expect(ref?.isEligibleForSession).toBe(true);
@@ -147,7 +148,7 @@ describe('SchedulingAppointmentLookupAdapter', () => {
     appt.reschedule(TimeRange.create(newStart, newEnd), clock);
     await repository.save(appt);
 
-    const ref = await adapter.getAppointmentReference(appt.id.getValue());
+    const ref = await adapter.getAppointmentReference(appt.id.getValue(), 'tenant-1');
 
     expect(ref).not.toBeNull();
     expect(ref?.isEligibleForSession).toBe(true);
@@ -164,7 +165,7 @@ describe('SchedulingAppointmentLookupAdapter', () => {
     appt.cancel('Client requested final cancellation', clock);
     await repository.save(appt);
 
-    const ref = await adapter.getAppointmentReference(appt.id.getValue());
+    const ref = await adapter.getAppointmentReference(appt.id.getValue(), 'tenant-1');
 
     expect(ref).not.toBeNull();
     expect(ref?.isEligibleForSession).toBe(false);
@@ -172,7 +173,7 @@ describe('SchedulingAppointmentLookupAdapter', () => {
   });
 
   it('should return null when appointment ID is not found', async () => {
-    const ref = await adapter.getAppointmentReference('appt_nonexistent');
+    const ref = await adapter.getAppointmentReference('appt_nonexistent', 'tenant-1');
     expect(ref).toBeNull();
   });
 });

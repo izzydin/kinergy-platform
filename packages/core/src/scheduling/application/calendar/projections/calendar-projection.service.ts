@@ -6,6 +6,7 @@ import { TherapistScheduleRepository } from '../../../domain/repositories/therap
 import { Clock, SystemClock } from '../../../domain/shared/clock';
 import { TherapistSchedule } from '../../../domain/therapist-schedule/therapist-schedule.aggregate';
 import { TimeRange } from '../../../domain/value-objects/time-range.vo';
+import { findAppointmentsByRangeForTrustedTenant } from '../../shared/tenant-appointment-lookup';
 import { CalendarSlotDTO } from '../dtos/calendar-slot.dto';
 import { DailyAgendaDTO } from '../dtos/daily-agenda.dto';
 import { WeeklyAgendaDTO } from '../dtos/weekly-agenda.dto';
@@ -219,6 +220,7 @@ export class CalendarProjectionService {
     therapistId?: string,
     roomId?: string,
     timezone?: string,
+    trustedTenantId?: string,
   ): Promise<DailyAgendaDTO> {
     if (!this.appointmentRepo) {
       throw new Error(
@@ -234,10 +236,20 @@ export class CalendarProjectionService {
     );
     const range = TimeRange.create(dayStart, dayEnd);
 
-    const appointments = await this.appointmentRepo.findAppointmentsByRange(range, {
-      therapistId,
-      roomId,
-    });
+    const appointments = trustedTenantId
+      ? await findAppointmentsByRangeForTrustedTenant(
+          this.appointmentRepo,
+          range,
+          trustedTenantId,
+          {
+            therapistId,
+            roomId,
+          },
+        )
+      : await this.appointmentRepo.findAppointmentsByRange(range, {
+          therapistId,
+          roomId,
+        });
 
     let schedules: TherapistSchedule[] = [];
     if (this.scheduleRepo && therapistId) {
@@ -272,6 +284,7 @@ export class CalendarProjectionService {
     therapistId?: string,
     roomId?: string,
     timezone?: string,
+    trustedTenantId?: string,
   ): Promise<WeeklyAgendaDTO> {
     if (!this.appointmentRepo) {
       throw new Error(
@@ -303,10 +316,20 @@ export class CalendarProjectionService {
     );
     const range = TimeRange.create(weekStart, weekEnd);
 
-    const appointments = await this.appointmentRepo.findAppointmentsByRange(range, {
-      therapistId,
-      roomId,
-    });
+    const appointments = trustedTenantId
+      ? await findAppointmentsByRangeForTrustedTenant(
+          this.appointmentRepo,
+          range,
+          trustedTenantId,
+          {
+            therapistId,
+            roomId,
+          },
+        )
+      : await this.appointmentRepo.findAppointmentsByRange(range, {
+          therapistId,
+          roomId,
+        });
 
     let schedules: TherapistSchedule[] = [];
     if (this.scheduleRepo && therapistId) {

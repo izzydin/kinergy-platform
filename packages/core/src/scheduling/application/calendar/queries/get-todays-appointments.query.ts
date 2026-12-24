@@ -1,4 +1,5 @@
 import { Query } from '../../shared/query.interface';
+import { TrustedAppointmentCommandContext } from '../../shared/tenant-appointment-lookup';
 
 export interface GetTodaysAppointmentsQueryInput {
   readonly therapistId?: string;
@@ -18,6 +19,7 @@ export class GetTodaysAppointmentsQuery implements Query {
     input: GetTodaysAppointmentsQueryInput = {},
     queryId?: string,
     timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedAppointmentCommandContext,
   ) {
     this.queryId =
       queryId ?? `qry_today_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;

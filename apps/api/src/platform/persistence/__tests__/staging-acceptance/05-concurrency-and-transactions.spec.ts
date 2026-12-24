@@ -189,6 +189,7 @@ describe('Milestone 10.7 — Phase 5: PostgreSQL Concurrency & Transaction Stres
             await tx.appointment.create({
               data: {
                 id: apptId,
+                tenantId: `${testNamespace}_tenant`,
                 clientId,
                 therapistId,
                 roomId,

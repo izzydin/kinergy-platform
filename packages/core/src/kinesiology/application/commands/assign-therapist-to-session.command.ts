@@ -1,4 +1,5 @@
 import { Command } from '../shared/command.interface';
+import { TrustedKinesiologyCommandContext } from '../shared/tenant-session-lookup';
 
 /**
  * Command payload to assign or reassign a therapist to an existing TreatmentSession.
@@ -21,6 +22,7 @@ export class AssignTherapistToSessionCommand implements Command {
     public readonly input: AssignTherapistToSessionInput,
     commandId?: string,
     timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedKinesiologyCommandContext,
   ) {
     this.commandId = commandId ?? `cmd_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     this.timestamp = timestamp;

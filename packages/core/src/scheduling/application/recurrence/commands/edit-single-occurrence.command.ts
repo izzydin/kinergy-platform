@@ -1,4 +1,5 @@
 import { Command } from '../../shared/command.interface';
+import { TrustedAppointmentCommandContext } from '../../shared/tenant-appointment-lookup';
 
 export interface EditSingleOccurrenceInput {
   readonly appointmentId: string;
@@ -15,7 +16,12 @@ export class EditSingleOccurrenceCommand implements Command {
   public readonly timestamp: Date;
   public readonly input: EditSingleOccurrenceInput;
 
-  constructor(input: EditSingleOccurrenceInput, commandId?: string, timestamp: Date = new Date()) {
+  constructor(
+    input: EditSingleOccurrenceInput,
+    commandId?: string,
+    timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedAppointmentCommandContext,
+  ) {
     if (!input.appointmentId || input.appointmentId.trim().length === 0) {
       throw new Error('appointmentId is required for EditSingleOccurrenceCommand.');
     }

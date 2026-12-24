@@ -54,6 +54,7 @@ describe('RescheduleAppointmentHandler', () => {
   it('should successfully reschedule appointment and persist aggregate', async () => {
     const existingAppt = Appointment.create(
       {
+        tenantId: 'tenant-1',
         id: AppointmentId.create('appt_123'),
         clientId: 'client_100',
         therapistId: 'therapist_200',
@@ -66,12 +67,17 @@ describe('RescheduleAppointmentHandler', () => {
 
     mockApptRepo.findById.mockResolvedValueOnce(existingAppt);
 
-    const command = new RescheduleAppointmentCommand({
-      appointmentId: 'appt_123',
-      expectedVersion: 1,
-      newStartTime: '2026-08-05T14:00:00.000Z',
-      newEndTime: '2026-08-05T15:00:00.000Z',
-    });
+    const command = new RescheduleAppointmentCommand(
+      {
+        appointmentId: 'appt_123',
+        expectedVersion: 1,
+        newStartTime: '2026-08-05T14:00:00.000Z',
+        newEndTime: '2026-08-05T15:00:00.000Z',
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const result = await handler.execute(command);
 
@@ -85,12 +91,17 @@ describe('RescheduleAppointmentHandler', () => {
   it('should return failure if appointment is not found', async () => {
     mockApptRepo.findById.mockResolvedValueOnce(null);
 
-    const command = new RescheduleAppointmentCommand({
-      appointmentId: 'non_existent',
-      expectedVersion: 1,
-      newStartTime: '2026-08-05T14:00:00.000Z',
-      newEndTime: '2026-08-05T15:00:00.000Z',
-    });
+    const command = new RescheduleAppointmentCommand(
+      {
+        appointmentId: 'non_existent',
+        expectedVersion: 1,
+        newStartTime: '2026-08-05T14:00:00.000Z',
+        newEndTime: '2026-08-05T15:00:00.000Z',
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const result = await handler.execute(command);
 
@@ -100,6 +111,9 @@ describe('RescheduleAppointmentHandler', () => {
 
   it('should return failure when attempting to reschedule a CANCELLED appointment', async () => {
     const appt = Appointment.reconstitute({
+      tenantId: 'tenant-1',
+      ownershipStatus: 'VERIFIED' as any,
+      legacyPractitionerLabel: null,
       id: AppointmentId.create('appt_123'),
       version: 2,
       status: AppointmentStatus.CANCELLED,
@@ -115,12 +129,17 @@ describe('RescheduleAppointmentHandler', () => {
 
     mockApptRepo.findById.mockResolvedValueOnce(appt);
 
-    const command = new RescheduleAppointmentCommand({
-      appointmentId: 'appt_123',
-      expectedVersion: 2,
-      newStartTime: '2026-08-05T14:00:00.000Z',
-      newEndTime: '2026-08-05T15:00:00.000Z',
-    });
+    const command = new RescheduleAppointmentCommand(
+      {
+        appointmentId: 'appt_123',
+        expectedVersion: 2,
+        newStartTime: '2026-08-05T14:00:00.000Z',
+        newEndTime: '2026-08-05T15:00:00.000Z',
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const result = await handler.execute(command);
 

@@ -1,4 +1,5 @@
 import { Query } from '../shared/query.interface';
+import { TrustedKinesiologyCommandContext } from '../shared/tenant-session-lookup';
 import { SessionStatus } from '../../domain/treatment-session/session-status.enum';
 
 export interface GetClientTreatmentHistoryInput {
@@ -22,6 +23,7 @@ export class GetClientTreatmentHistoryQuery implements Query {
     public readonly input: GetClientTreatmentHistoryInput,
     queryId?: string,
     timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedKinesiologyCommandContext,
   ) {
     this.queryId = queryId ?? `qry_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     this.timestamp = timestamp;

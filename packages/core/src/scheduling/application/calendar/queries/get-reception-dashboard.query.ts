@@ -1,4 +1,5 @@
 import { Query } from '../../shared/query.interface';
+import { TrustedAppointmentCommandContext } from '../../shared/tenant-appointment-lookup';
 
 export interface GetReceptionDashboardQueryInput {
   readonly date?: string | Date;
@@ -16,6 +17,7 @@ export class GetReceptionDashboardQuery implements Query {
     input: GetReceptionDashboardQueryInput = {},
     queryId?: string,
     timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedAppointmentCommandContext,
   ) {
     this.queryId =
       queryId ?? `qry_reception_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;

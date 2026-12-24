@@ -158,7 +158,7 @@ describe('TherapistTreatmentCheckoutService Unit Tests', () => {
 
   describe('getSessionBillingInfo', () => {
     it('resolves billing info with authoritative pricing ($85.00 for TREATMENT) and client full name', async () => {
-      const billing = await service.getSessionBillingInfo('sess_123');
+      const billing = await service.getSessionBillingInfo('sess_123', mockUser);
 
       expect(billing.sessionId).toBe('sess_123');
       expect(billing.clientFullName).toBe('Carlos Rivera');
@@ -179,7 +179,7 @@ describe('TherapistTreatmentCheckoutService Unit Tests', () => {
         receipts: [{ id: 'rcpt_existing', receiptNumber: 'RCP-OLD-1' }],
       });
 
-      const billing = await service.getSessionBillingInfo('sess_123');
+      const billing = await service.getSessionBillingInfo('sess_123', mockUser);
 
       expect(billing.isAlreadyPaid).toBe(true);
       expect(billing.paymentStatus).toBe('PAID');
@@ -193,7 +193,9 @@ describe('TherapistTreatmentCheckoutService Unit Tests', () => {
         ApplicationResult.fail('Session not found.'),
       );
 
-      await expect(service.getSessionBillingInfo('nonexistent')).rejects.toThrow(NotFoundException);
+      await expect(service.getSessionBillingInfo('nonexistent', mockUser)).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 

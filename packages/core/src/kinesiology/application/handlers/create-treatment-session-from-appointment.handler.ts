@@ -1,5 +1,9 @@
 import { CommandHandler } from '../shared/command-handler.interface';
 import { ApplicationResult } from '../shared/application-result';
+import {
+  findSessionByAppointmentForTrustedTenant,
+  requireTrustedKinesiologyTenantId,
+} from '../shared/tenant-session-lookup';
 import { CreateTreatmentSessionFromAppointmentCommand } from '../commands/create-treatment-session-from-appointment.command';
 import { TreatmentSessionDTO } from '../dtos/treatment-session.dto';
 import { TreatmentSessionMapper } from '../mappers/treatment-session.mapper';
@@ -32,15 +36,25 @@ export class CreateTreatmentSessionFromAppointmentHandler implements CommandHand
     command: CreateTreatmentSessionFromAppointmentCommand,
   ): Promise<ApplicationResult<TreatmentSessionDTO>> {
     try {
-      const { input } = command;
+      const { input, trustedContext } = command;
 
       if (!input.appointmentId || input.appointmentId.trim().length === 0) {
         return ApplicationResult.fail('Appointment ID cannot be empty.');
       }
 
+      const trustedTenantId = requireTrustedKinesiologyTenantId(trustedContext);
+      const requiresTenantScope =
+        typeof this.sessionRepository.findByAppointmentIdForTenant === 'function' ||
+        trustedContext !== undefined;
+
+      if (requiresTenantScope && !trustedTenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required.');
+      }
+
       // 1. Cross-Context Lookup via Anti-Corruption Layer Port
       const appointmentRef = await this.appointmentLookupPort.getAppointmentReference(
         input.appointmentId,
+        trustedTenantId ?? undefined,
       );
 
       if (!appointmentRef) {
@@ -58,7 +72,13 @@ export class CreateTreatmentSessionFromAppointmentHandler implements CommandHand
       }
 
       // 3. Duplicate Prevention Check
-      const existingSession = await this.sessionRepository.findByAppointmentId(input.appointmentId);
+      const existingSession = trustedTenantId
+        ? await findSessionByAppointmentForTrustedTenant(
+            this.sessionRepository,
+            input.appointmentId,
+            trustedTenantId,
+          )
+        : await this.sessionRepository.findByAppointmentId(input.appointmentId);
       if (existingSession) {
         return ApplicationResult.fail(
           `A TreatmentSession already exists for appointment '${input.appointmentId}'.`,

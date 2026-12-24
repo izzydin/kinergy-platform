@@ -544,4 +544,138 @@ describe('SchedulingClarificationGraph (AI-13.3.4)', () => {
 
     await moduleRef.close();
   });
+
+  it('handles ROLE_PREFERENCE and NO_PREFERENCE without invoking name lookup or assigning an arbitrary professional (AI-OPTIONAL-PRO-02)', async () => {
+    const extractMock = jest.fn<Promise<SchedulingExtractionOutcome>, []>();
+    const base = makeExtraction();
+
+    extractMock
+      .mockResolvedValueOnce({
+        extraction: {
+          ...base,
+          entities: {
+            ...base.entities,
+            beneficiary: {
+              rawMention: 'Carlos Ruiz',
+              normalizedName: 'Carlos Ruiz',
+              status: 'PRESENT',
+              ambiguityNote: null,
+            },
+            professionalPreference: {
+              mode: 'ROLE_PREFERENCE',
+              requestedRole: 'THERAPIST',
+              rawMention: 'a therapist',
+              ambiguityNote: null,
+            },
+            requestedDate: {
+              rawMention: '2026-12-22',
+              normalizedIsoDate: '2026-12-22',
+              status: 'PRESENT',
+              ambiguityNote: null,
+            },
+            requestedTime: {
+              rawMention: '10:00',
+              normalizedTime24h: '10:00',
+              status: 'PRESENT',
+              ambiguityNote: null,
+            },
+          },
+        },
+        modelIdentifier: 'mock',
+        promptVersion: '1',
+        attempts: 1,
+        durationMs: 5,
+      })
+      .mockResolvedValueOnce({
+        extraction: {
+          ...base,
+          entities: {
+            ...base.entities,
+            beneficiary: {
+              rawMention: 'Carlos Ruiz',
+              normalizedName: 'Carlos Ruiz',
+              status: 'PRESENT',
+              ambiguityNote: null,
+            },
+            professionalPreference: {
+              mode: 'NO_PREFERENCE',
+              requestedRole: null,
+              rawMention: 'anyone available',
+              ambiguityNote: null,
+            },
+            requestedDate: {
+              rawMention: '2026-12-22',
+              normalizedIsoDate: '2026-12-22',
+              status: 'PRESENT',
+              ambiguityNote: null,
+            },
+            requestedTime: {
+              rawMention: '10:00',
+              normalizedTime24h: '10:00',
+              status: 'PRESENT',
+              ambiguityNote: null,
+            },
+          },
+        },
+        modelIdentifier: 'mock',
+        promptVersion: '1',
+        attempts: 1,
+        durationMs: 5,
+      });
+
+    const { moduleRef, continuity } = await setup(extractMock);
+    const fixedNow = '2026-12-20T12:00:00.000Z';
+
+    const roleRes = await continuity.continueOrStartWorkflow({
+      trustedAuth: receptionistAuth,
+      graphId: SCHEDULING_CLARIFICATION_GRAPH_ID,
+      conversationId: 'conv-role-pref',
+      turnId: 't1',
+      userMessageId: 'm1',
+      executionId: 'e-role-1',
+      requiredPermissions: ['appointments.create'],
+      turnInput: {
+        currentMessage: 'Book Carlos Ruiz with a therapist on 2026-12-22 at 10:00',
+        facilityTimeZone: 'America/La_Paz',
+        referenceInstantIso: fixedNow,
+      },
+    });
+
+    expect(roleRes.executionResult.output?.phase).toBe('NEEDS_CLARIFICATION');
+    expect(roleRes.executionResult.output?.validatedState.professionalRef).toBeNull();
+    expect(roleRes.executionResult.output?.validatedState.professionalPreference).toEqual({
+      mode: 'ROLE_PREFERENCE',
+      requestedRole: 'THERAPIST',
+    });
+    expect(roleRes.executionResult.output?.validatedState.clarification?.prompt).toContain(
+      'therapist',
+    );
+
+    const noPrefRes = await continuity.continueOrStartWorkflow({
+      trustedAuth: receptionistAuth,
+      graphId: SCHEDULING_CLARIFICATION_GRAPH_ID,
+      conversationId: 'conv-no-pref',
+      turnId: 't1',
+      userMessageId: 'm1',
+      executionId: 'e-nopref-1',
+      requiredPermissions: ['appointments.create'],
+      turnInput: {
+        currentMessage: 'Book Carlos Ruiz with anyone available on 2026-12-22 at 10:00',
+        facilityTimeZone: 'America/La_Paz',
+        referenceInstantIso: fixedNow,
+      },
+    });
+
+    expect(noPrefRes.executionResult.output?.phase).toBe('NEEDS_CLARIFICATION');
+    expect(noPrefRes.executionResult.output?.validatedState.professionalRef).toBeNull();
+    expect(noPrefRes.executionResult.output?.validatedState.professionalPreference).toEqual({
+      mode: 'NO_PREFERENCE',
+      requestedRole: null,
+    });
+    expect(noPrefRes.executionResult.output?.validatedState.clarification?.prompt).toContain(
+      'no professional preference',
+    );
+
+    await moduleRef.close();
+  });
 });

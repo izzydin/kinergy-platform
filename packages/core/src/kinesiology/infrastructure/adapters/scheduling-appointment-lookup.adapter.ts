@@ -31,9 +31,15 @@ export class SchedulingAppointmentLookupAdapter implements ISchedulingAppointmen
    */
   public async getAppointmentReference(
     appointmentId: string,
+    trustedTenantId?: string,
   ): Promise<AppointmentReferenceDTO | null> {
     try {
-      const query = new GetAppointmentByIdQuery({ appointmentId });
+      const query = new GetAppointmentByIdQuery(
+        { appointmentId },
+        undefined,
+        undefined,
+        trustedTenantId ? { tenantId: trustedTenantId } : undefined,
+      );
       const queryResult = await this.getAppointmentByIdHandler.execute(query);
 
       if (!queryResult.isSuccess) {

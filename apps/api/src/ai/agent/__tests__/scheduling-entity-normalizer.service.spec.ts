@@ -528,4 +528,191 @@ describe('SchedulingEntityNormalizerService (AI-13.3.3)', () => {
     expect(res.professionalName.status).toBe('VALID');
     expect(res.professionalName.normalizedValue).toBe(validName);
   });
+
+  describe('professional preference classification (AI-OPTIONAL-PRO-02)', () => {
+    const fixedNow = new Date('2026-12-20T12:00:00.000Z');
+    const makeCreateBase = () => {
+      const base = createEmptySchedulingExtractionResult('CREATE_APPOINTMENT');
+      return {
+        ...base,
+        intentClassification: {
+          intent: 'CREATE_APPOINTMENT' as const,
+          isClear: true,
+          ambiguityReason: null,
+        },
+        entities: {
+          ...base.entities,
+          beneficiary: {
+            rawMention: 'Carlos Ruiz',
+            normalizedName: 'Carlos Ruiz',
+            status: 'PRESENT' as const,
+            ambiguityNote: null,
+          },
+          requestedDate: {
+            rawMention: '2026-12-22',
+            normalizedIsoDate: '2026-12-22',
+            status: 'PRESENT' as const,
+            ambiguityNote: null,
+          },
+          requestedTime: {
+            rawMention: '10:00',
+            normalizedTime24h: '10:00',
+            status: 'PRESENT' as const,
+            ambiguityNote: null,
+          },
+        },
+      };
+    };
+
+    it('classifies a specific professional name as SPECIFIC_PROFESSIONAL', () => {
+      const base = makeCreateBase();
+      const res = normalizer.normalizeAndValidate({
+        extraction: {
+          ...base,
+          entities: {
+            ...base.entities,
+            assignedProfessional: {
+              rawMention: 'Gio',
+              normalizedName: 'Gio',
+              status: 'PRESENT',
+              ambiguityNote: null,
+            },
+          },
+        },
+        referenceInstant: fixedNow,
+        facilityTimeZone: 'America/La_Paz',
+      });
+
+      expect(res.professionalPreference).toEqual({
+        mode: 'SPECIFIC_PROFESSIONAL',
+        requestedRole: null,
+        rawMention: 'Gio',
+        specificProfessionalName: 'Gio',
+      });
+      expect(res.professionalName.status).toBe('VALID');
+      expect(res.professionalName.normalizedValue).toBe('Gio');
+      expect(res.overallStatus).toBe('VALID');
+    });
+
+    it('classifies therapist and trainer role mentions as ROLE_PREFERENCE and clears professionalName', () => {
+      const base = makeCreateBase();
+      const therapistRes = normalizer.normalizeAndValidate({
+        extraction: {
+          ...base,
+          entities: {
+            ...base.entities,
+            assignedProfessional: {
+              rawMention: 'a therapist',
+              normalizedName: null,
+              status: 'PRESENT',
+              ambiguityNote: null,
+            },
+          },
+        },
+        referenceInstant: fixedNow,
+        facilityTimeZone: 'America/La_Paz',
+      });
+      expect(therapistRes.professionalPreference).toEqual({
+        mode: 'ROLE_PREFERENCE',
+        requestedRole: 'THERAPIST',
+        rawMention: 'a therapist',
+        specificProfessionalName: null,
+      });
+      expect(therapistRes.professionalName.status).toBe('ABSENT');
+
+      const trainerRes = normalizer.normalizeAndValidate({
+        extraction: {
+          ...base,
+          entities: {
+            ...base.entities,
+            professionalPreference: {
+              mode: 'ROLE_PREFERENCE',
+              requestedRole: 'TRAINER',
+              rawMention: 'un entrenador',
+              ambiguityNote: null,
+            },
+          },
+        },
+        referenceInstant: fixedNow,
+        facilityTimeZone: 'America/La_Paz',
+      });
+      expect(trainerRes.professionalPreference).toEqual({
+        mode: 'ROLE_PREFERENCE',
+        requestedRole: 'TRAINER',
+        rawMention: 'un entrenador',
+        specificProfessionalName: null,
+      });
+      expect(trainerRes.professionalName.status).toBe('ABSENT');
+    });
+
+    it('classifies explicit no-preference mentions as NO_PREFERENCE without treating them as a name', () => {
+      const base = makeCreateBase();
+      const res = normalizer.normalizeAndValidate({
+        extraction: {
+          ...base,
+          entities: {
+            ...base.entities,
+            assignedProfessional: {
+              rawMention: 'anyone available',
+              normalizedName: null,
+              status: 'PRESENT',
+              ambiguityNote: null,
+            },
+          },
+        },
+        referenceInstant: fixedNow,
+        facilityTimeZone: 'America/La_Paz',
+      });
+
+      expect(res.professionalPreference).toEqual({
+        mode: 'NO_PREFERENCE',
+        requestedRole: null,
+        rawMention: 'anyone available',
+        specificProfessionalName: null,
+      });
+      expect(res.professionalName.status).toBe('ABSENT');
+    });
+
+    it('keeps absent professional info as UNSPECIFIED and missing required field', () => {
+      const base = makeCreateBase();
+      const res = normalizer.normalizeAndValidate({
+        extraction: base,
+        referenceInstant: fixedNow,
+        facilityTimeZone: 'America/La_Paz',
+      });
+
+      expect(res.professionalPreference).toEqual({
+        mode: 'UNSPECIFIED',
+        requestedRole: null,
+        rawMention: null,
+        specificProfessionalName: null,
+      });
+      expect(res.overallStatus).toBe('INCOMPLETE');
+      expect(res.issues.some((i) => i.field === 'assignedProfessional')).toBe(true);
+    });
+
+    it('preserves AMBIGUOUS status for ambiguous professional expressions', () => {
+      const base = makeCreateBase();
+      const res = normalizer.normalizeAndValidate({
+        extraction: {
+          ...base,
+          entities: {
+            ...base.entities,
+            assignedProfessional: {
+              rawMention: 'Dr. M',
+              normalizedName: null,
+              status: 'AMBIGUOUS',
+              ambiguityNote: 'Unclear which professional.',
+            },
+          },
+        },
+        referenceInstant: fixedNow,
+        facilityTimeZone: 'America/La_Paz',
+      });
+
+      expect(res.overallStatus).toBe('AMBIGUOUS');
+      expect(res.professionalName.status).toBe('AMBIGUOUS');
+      expect(res.professionalPreference.mode).toBe('SPECIFIC_PROFESSIONAL');
+    });
+  });
 });

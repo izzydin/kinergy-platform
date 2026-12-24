@@ -1,4 +1,5 @@
 import { Query } from '../../shared/query.interface';
+import { TrustedAppointmentCommandContext } from '../../shared/tenant-appointment-lookup';
 
 export interface GetClientHistoryQueryInput {
   readonly clientId: string;
@@ -12,7 +13,12 @@ export class GetClientHistoryQuery implements Query {
   public readonly timestamp: Date;
   public readonly input: GetClientHistoryQueryInput;
 
-  constructor(input: GetClientHistoryQueryInput, queryId?: string, timestamp: Date = new Date()) {
+  constructor(
+    input: GetClientHistoryQueryInput,
+    queryId?: string,
+    timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedAppointmentCommandContext,
+  ) {
     if (!input || !input.clientId) {
       throw new Error('clientId is required for GetClientHistoryQuery.');
     }

@@ -1,5 +1,9 @@
 import { CommandHandler } from '../shared/command-handler.interface';
 import { ApplicationResult } from '../shared/application-result';
+import {
+  findSessionForTrustedTenant,
+  requireTrustedKinesiologyTenantId,
+} from '../shared/tenant-session-lookup';
 import { AssignTherapistToSessionCommand } from '../commands/assign-therapist-to-session.command';
 import { TreatmentSessionDTO } from '../dtos/treatment-session.dto';
 import { ITreatmentSessionRepository } from '../../domain/repositories/treatment-session.repository';
@@ -37,7 +41,22 @@ export class AssignTherapistToSessionHandler implements CommandHandler<
       }
 
       const sessionIdentifier = SessionId.create(sessionId.trim());
-      const session = await this.sessionRepository.findById(sessionIdentifier);
+      const trustedTenantId = requireTrustedKinesiologyTenantId(command.trustedContext);
+      const requiresTenantScope =
+        typeof this.sessionRepository.findByIdForTenant === 'function' ||
+        command.trustedContext !== undefined;
+
+      if (requiresTenantScope && !trustedTenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required.');
+      }
+
+      const session = trustedTenantId
+        ? await findSessionForTrustedTenant(
+            this.sessionRepository,
+            sessionIdentifier,
+            trustedTenantId,
+          )
+        : await this.sessionRepository.findById(sessionIdentifier);
 
       if (!session) {
         return ApplicationResult.fail(`TreatmentSession with ID '${sessionId}' not found.`);

@@ -87,11 +87,16 @@ describe('Resource Calendar Handlers (Therapist & Room)', () => {
       mockReadRepo.getTherapistCalendar.mockResolvedValueOnce(mockDTO);
 
       const handler = new GetTherapistCalendarHandler(mockReadRepo);
-      const query = new GetTherapistCalendarQuery({
-        therapistId: 'therapist_100',
-        startTime: START_ISO,
-        endTime: END_ISO,
-      });
+      const query = new GetTherapistCalendarQuery(
+        {
+          therapistId: 'therapist_100',
+          startTime: START_ISO,
+          endTime: END_ISO,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
 
@@ -106,6 +111,7 @@ describe('Resource Calendar Handlers (Therapist & Room)', () => {
 
     it('merges working shifts, breaks, vacations, and assigned bookings via domain repositories', async () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_1',
         therapistId: 'therapist_100',
         roomId: 'room_1',
@@ -139,7 +145,7 @@ describe('Resource Calendar Handlers (Therapist & Room)', () => {
         ],
       });
 
-      mockApptRepo.findAppointmentsForTherapist.mockResolvedValueOnce([appt]);
+      mockApptRepo.findAppointmentsByRange.mockResolvedValueOnce([appt]);
       mockScheduleRepo.findByTherapistId.mockResolvedValueOnce(schedule);
 
       const handler = new GetTherapistCalendarHandler(
@@ -149,11 +155,16 @@ describe('Resource Calendar Handlers (Therapist & Room)', () => {
         testClock,
       );
 
-      const query = new GetTherapistCalendarQuery({
-        therapistId: 'therapist_100',
-        startTime: START_ISO,
-        endTime: END_ISO,
-      });
+      const query = new GetTherapistCalendarQuery(
+        {
+          therapistId: 'therapist_100',
+          startTime: START_ISO,
+          endTime: END_ISO,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
 
@@ -183,11 +194,16 @@ describe('Resource Calendar Handlers (Therapist & Room)', () => {
       mockReadRepo.getRoomCalendar.mockResolvedValueOnce(mockDTO);
 
       const handler = new GetRoomCalendarHandler(mockReadRepo);
-      const query = new GetRoomCalendarQuery({
-        roomId: 'room_5',
-        startTime: START_ISO,
-        endTime: END_ISO,
-      });
+      const query = new GetRoomCalendarQuery(
+        {
+          roomId: 'room_5',
+          startTime: START_ISO,
+          endTime: END_ISO,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
 
@@ -202,6 +218,7 @@ describe('Resource Calendar Handlers (Therapist & Room)', () => {
 
     it('fetches room operational status, capacity, features, and occupancy via domain repositories', async () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_2',
         therapistId: 'therapist_1',
         roomId: 'room_5',
@@ -219,16 +236,21 @@ describe('Resource Calendar Handlers (Therapist & Room)', () => {
         features: ['cryo-chamber', 'oxygen-bar'],
       });
 
-      mockApptRepo.findAppointmentsForRoom.mockResolvedValueOnce([appt]);
+      mockApptRepo.findAppointmentsByRange.mockResolvedValueOnce([appt]);
       mockRoomRepo.findById.mockResolvedValueOnce(room);
 
       const handler = new GetRoomCalendarHandler(undefined, mockApptRepo, mockRoomRepo, testClock);
 
-      const query = new GetRoomCalendarQuery({
-        roomId: 'room_5',
-        startTime: START_ISO,
-        endTime: END_ISO,
-      });
+      const query = new GetRoomCalendarQuery(
+        {
+          roomId: 'room_5',
+          startTime: START_ISO,
+          endTime: END_ISO,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
 

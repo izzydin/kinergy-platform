@@ -15,6 +15,9 @@ export interface AppointmentClientSummaryDTO {
  */
 export interface AppointmentDTO {
   readonly id: string;
+  readonly tenantId?: string | null;
+  readonly ownershipStatus?: string;
+  readonly legacyPractitionerLabel?: string | null;
   readonly status: string;
   readonly type: string;
   readonly clientId: string;

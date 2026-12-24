@@ -61,7 +61,9 @@ import {
   type UntrustedSchedulingExtraction,
   type ValidatedAppointmentReference,
   type ValidatedEntityReference,
+  type ValidatedProfessionalPreference,
   createEmptyValidatedWorkingState,
+  resolveEffectiveProfessionalPreference,
   toUntrustedSchedulingExtraction,
 } from '../state/scheduling-agent-state.types';
 
@@ -834,8 +836,26 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
     const nextPhase =
       normalization.overallStatus === 'VALID' ? 'READY_FOR_ACTION' : 'NEEDS_CLARIFICATION';
 
+    const pref: ValidatedProfessionalPreference = {
+      mode: normalization.professionalPreference.mode,
+      requestedRole: normalization.professionalPreference.requestedRole,
+    };
+    const shouldPersistPref =
+      pref.mode !== 'UNSPECIFIED' || state.validatedState.professionalPreference !== undefined;
+
     return {
       phase: nextPhase,
+      ...(shouldPersistPref
+        ? {
+            validatedState: {
+              ...state.validatedState,
+              professionalPreference: pref,
+              ...(pref.mode === 'ROLE_PREFERENCE' || pref.mode === 'NO_PREFERENCE'
+                ? { professionalRef: null }
+                : {}),
+            },
+          }
+        : {}),
       error: null,
     };
   }
@@ -977,6 +997,14 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       if (this.identityResolver && this.getTrustedContext(config)) {
         return 'resolve';
       }
+      const artifacts = this.transientByExecution.get(this.getExecutionKey(config));
+      const prefMode = artifacts?.normalization?.professionalPreference.mode;
+      if (
+        (state.intent === 'CHECK_AVAILABILITY' || state.intent === 'CREATE_APPOINTMENT') &&
+        (prefMode === 'ROLE_PREFERENCE' || prefMode === 'NO_PREFERENCE')
+      ) {
+        return 'clarify';
+      }
       if (
         state.intent === 'CHECK_AVAILABILITY' &&
         this.hasAvailabilityToolConfigured() &&
@@ -1009,23 +1037,34 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
     }
 
     const norm = artifacts.normalization;
+    const pref: ValidatedProfessionalPreference = norm
+      ? {
+          mode: norm.professionalPreference.mode,
+          requestedRole: norm.professionalPreference.requestedRole,
+        }
+      : resolveEffectiveProfessionalPreference(state);
+    const isNonSpecificPreference =
+      pref.mode === 'ROLE_PREFERENCE' || pref.mode === 'NO_PREFERENCE';
+
     const rawClient = norm
       ? norm.beneficiaryName.status === 'VALID'
         ? norm.beneficiaryName.normalizedValue
         : null
       : state.untrustedExtraction.rawClientQuery;
-    const rawProf = norm
-      ? norm.professionalName.status === 'VALID'
-        ? norm.professionalName.normalizedValue
-        : null
-      : state.untrustedExtraction.rawProfessionalQuery;
+    const rawProf = isNonSpecificPreference
+      ? null
+      : norm
+        ? norm.professionalName.status === 'VALID'
+          ? norm.professionalName.normalizedValue
+          : null
+        : state.untrustedExtraction.rawProfessionalQuery;
 
     const clientQuery =
       rawClient && this.normalizer.isPlausibleNameMention(rawClient)
         ? rawClient.trim().replace(/\s+/g, ' ')
         : null;
     const profQuery =
-      rawProf && this.normalizer.isPlausibleNameMention(rawProf)
+      !isNonSpecificPreference && rawProf && this.normalizer.isPlausibleNameMention(rawProf)
         ? rawProf.trim().replace(/\s+/g, ' ')
         : null;
 
@@ -1034,10 +1073,12 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       state.validatedState.clientRef,
       clientQuery,
     );
-    let professionalRef = this.identityResolver.invalidateIfNameChanged(
-      state.validatedState.professionalRef,
-      profQuery,
-    );
+    let professionalRef = isNonSpecificPreference
+      ? null
+      : this.identityResolver.invalidateIfNameChanged(
+          state.validatedState.professionalRef,
+          profQuery,
+        );
 
     if (clientQuery && !clientRef) {
       const outcome = await this.identityResolver.resolveClient({
@@ -1077,6 +1118,33 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       professionalRef = outcome.resolvedRef;
     }
 
+    if (
+      isNonSpecificPreference &&
+      (state.intent === 'CHECK_AVAILABILITY' || state.intent === 'CREATE_APPOINTMENT')
+    ) {
+      const prefClarification = this.buildPreferenceClarification(pref);
+      if (prefClarification) {
+        this.transientByExecution.set(execKey, {
+          ...artifacts,
+          resolvedClientRef: clientRef,
+          resolvedProfessionalRef: null,
+          resolutionClarification: prefClarification,
+        });
+        return {
+          phase: 'NEEDS_CLARIFICATION',
+          validatedState: {
+            ...state.validatedState,
+            clientRef,
+            professionalRef: null,
+            professionalPreference: pref,
+            clarification: null,
+            pendingOperation: null,
+          },
+          error: null,
+        };
+      }
+    }
+
     this.transientByExecution.set(execKey, {
       ...artifacts,
       resolvedClientRef: clientRef,
@@ -1089,6 +1157,9 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
         ...state.validatedState,
         clientRef,
         professionalRef,
+        ...(pref.mode !== 'UNSPECIFIED' || state.validatedState.professionalPreference !== undefined
+          ? { professionalPreference: pref }
+          : {}),
         clarification: null,
       },
       error: null,
@@ -1249,14 +1320,22 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
     }
 
     if (!professionalRef?.id) {
+      const pref = norm
+        ? {
+            mode: norm.professionalPreference.mode,
+            requestedRole: norm.professionalPreference.requestedRole,
+          }
+        : resolveEffectiveProfessionalPreference(state);
+      const prefClarification = this.buildPreferenceClarification(pref);
       return {
         phase: 'NEEDS_CLARIFICATION',
         validatedState: {
           ...state.validatedState,
           clientRef,
           professionalRef: null,
+          ...(pref.mode !== 'UNSPECIFIED' ? { professionalPreference: pref } : {}),
           bookingOperation: null,
-          clarification: {
+          clarification: prefClarification ?? {
             field: 'assignedProfessional',
             prompt: '¿Con qué profesional quieres agendar la cita?',
             candidateOptions: [],
@@ -3066,13 +3145,21 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
     const norm = artifacts.normalization;
 
     if (!professionalRef?.id) {
+      const pref = norm
+        ? {
+            mode: norm.professionalPreference.mode,
+            requestedRole: norm.professionalPreference.requestedRole,
+          }
+        : resolveEffectiveProfessionalPreference(state);
+      const prefClarification = this.buildPreferenceClarification(pref);
       return {
         phase: 'NEEDS_CLARIFICATION',
         validatedState: {
           ...state.validatedState,
           clientRef,
           professionalRef: null,
-          clarification: {
+          ...(pref.mode !== 'UNSPECIFIED' ? { professionalPreference: pref } : {}),
+          clarification: prefClarification ?? {
             field: 'assignedProfessional',
             prompt: 'Which kinesiology professional should I check availability for?',
             candidateOptions: [],
@@ -3607,8 +3694,20 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       };
     }
 
+    const prefFromNorm = artifacts?.normalization?.professionalPreference;
+    const prefClarification =
+      prefFromNorm &&
+      (prefFromNorm.mode === 'ROLE_PREFERENCE' || prefFromNorm.mode === 'NO_PREFERENCE') &&
+      artifacts?.normalization?.overallStatus === 'VALID'
+        ? this.buildPreferenceClarification({
+            mode: prefFromNorm.mode,
+            requestedRole: prefFromNorm.requestedRole,
+          })
+        : null;
+
     const clarification =
       artifacts?.resolutionClarification ??
+      prefClarification ??
       (artifacts?.normalization
         ? this.clarificationBuilder.build(artifacts.normalization)
         : {
@@ -3721,7 +3820,10 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
               }
             : latest.entities.beneficiary,
         assignedProfessional:
-          latest.entities.assignedProfessional.status === 'ABSENT' && priorRaw.rawProfessionalQuery
+          latest.entities.assignedProfessional.status === 'ABSENT' &&
+          priorRaw.rawProfessionalQuery &&
+          (!latest.entities.professionalPreference ||
+            latest.entities.professionalPreference.mode === 'UNSPECIFIED')
             ? {
                 rawMention: priorRaw.rawProfessionalQuery,
                 normalizedName: priorRaw.rawProfessionalQuery,
@@ -3729,6 +3831,21 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
                 ambiguityNote: null,
               }
             : latest.entities.assignedProfessional,
+        ...(latest.entities.professionalPreference &&
+        latest.entities.professionalPreference.mode !== 'UNSPECIFIED'
+          ? { professionalPreference: latest.entities.professionalPreference }
+          : latest.entities.assignedProfessional.status === 'ABSENT' &&
+              priorRaw.professionalPreference &&
+              priorRaw.professionalPreference.mode !== 'UNSPECIFIED'
+            ? {
+                professionalPreference: {
+                  mode: priorRaw.professionalPreference.mode,
+                  requestedRole: priorRaw.professionalPreference.requestedRole,
+                  rawMention: priorRaw.professionalPreference.rawMention,
+                  ambiguityNote: null,
+                },
+              }
+            : {}),
         requestedDate:
           latest.entities.requestedDate.status === 'ABSENT' && priorRaw.rawDateText
             ? {
@@ -3796,6 +3913,16 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
               ambiguityNote: null,
             }
           : base.entities.assignedProfessional,
+        ...(raw.professionalPreference
+          ? {
+              professionalPreference: {
+                mode: raw.professionalPreference.mode,
+                requestedRole: raw.professionalPreference.requestedRole,
+                rawMention: raw.professionalPreference.rawMention,
+                ambiguityNote: null,
+              },
+            }
+          : {}),
         requestedDate: raw.rawDateText
           ? {
               rawMention: raw.rawDateText,
@@ -3862,6 +3989,28 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
     }
     if (/treat|tratamiento|sesi[oó]n|kine/i.test(raw)) {
       return AppointmentTypeEnum.TREATMENT;
+    }
+    return null;
+  }
+
+  private buildPreferenceClarification(
+    pref: ValidatedProfessionalPreference,
+  ): SchedulingClarificationPrompt | null {
+    if (pref.mode === 'ROLE_PREFERENCE') {
+      const roleLabel = pref.requestedRole === 'TRAINER' ? 'trainer' : 'therapist';
+      return {
+        field: 'assignedProfessional',
+        prompt: `I noted your preference for a ${roleLabel}, but automatic selection by role is not yet enabled. Please provide the name of a specific professional.`,
+        candidateOptions: [],
+      };
+    }
+    if (pref.mode === 'NO_PREFERENCE') {
+      return {
+        field: 'assignedProfessional',
+        prompt:
+          'I noted that you have no professional preference, but automatic selection across available professionals is not yet enabled. Please provide the name of a specific professional.',
+        candidateOptions: [],
+      };
     }
     return null;
   }

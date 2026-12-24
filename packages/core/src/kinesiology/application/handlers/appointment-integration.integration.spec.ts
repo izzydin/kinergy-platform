@@ -104,6 +104,7 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
   ): Promise<Appointment> => {
     const appt = Appointment.create(
       {
+        tenantId: 'tenant-1',
         clientId: 'client_uuid_100',
         therapistId: 'therapist_uuid_200',
         roomId: 'room_uuid_300',
@@ -135,7 +136,7 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
   describe('Integration Contract & Field Minimization', () => {
     it('should strictly contain only authorized contract fields and never leak room or recurrence internals', async () => {
       const appt = await createSchedulingAppointment(AppointmentTypeEnum.TREATMENT);
-      const ref = await aclAdapter.getAppointmentReference(appt.id.getValue());
+      const ref = await aclAdapter.getAppointmentReference(appt.id.getValue(), 'tenant-1');
 
       expect(ref).not.toBeNull();
       const keys = Object.keys(ref ?? {}).sort();
@@ -164,11 +165,16 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
       appt.checkIn(clock);
       await appointmentRepository.save(appt);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-        initialNotes: 'Patient ready in treatment room 1.',
-        autoStart: true,
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+          initialNotes: 'Patient ready in treatment room 1.',
+          autoStart: true,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await createSessionHandler.execute(command);
 
@@ -191,9 +197,14 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
       appt.cancel('Client called to cancel', clock);
       await appointmentRepository.save(appt);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await createSessionHandler.execute(command);
 
@@ -209,9 +220,14 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
       appt.markNoShow('Client absent', clock);
       await appointmentRepository.save(appt);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await createSessionHandler.execute(command);
 
@@ -227,9 +243,14 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
       appt.complete(clock);
       await appointmentRepository.save(appt);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await createSessionHandler.execute(command);
 
@@ -246,11 +267,16 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
       appt.reschedule(newRange, clock);
       await appointmentRepository.save(appt);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-        initialNotes: 'Rescheduled session proceeding at new scheduled time.',
-        autoStart: true,
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+          initialNotes: 'Rescheduled session proceeding at new scheduled time.',
+          autoStart: true,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await createSessionHandler.execute(command);
 
@@ -279,9 +305,14 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
       appt.cancel('Patient requested cancellation after rescheduling', clock);
       await appointmentRepository.save(appt);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await createSessionHandler.execute(command);
 
@@ -295,9 +326,14 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
     it('should reject session creation for non-clinical appointment types (e.g. RENTAL and GROUP_CLASS)', async () => {
       const appt = await createSchedulingAppointment(AppointmentTypeEnum.RENTAL);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await createSessionHandler.execute(command);
 
@@ -312,9 +348,14 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
     it('should enforce sequential idempotency and reject duplicate submissions', async () => {
       const appt = await createSchedulingAppointment(AppointmentTypeEnum.TREATMENT);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       // First attempt succeeds
       const firstResult = await createSessionHandler.execute(command);
@@ -331,9 +372,14 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
     it('should prevent concurrent race conditions from creating duplicate sessions', async () => {
       const appt = await createSchedulingAppointment(AppointmentTypeEnum.TREATMENT);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       // Execute 5 concurrent creation requests simultaneously
       const results = await Promise.all([
@@ -358,10 +404,15 @@ describe('Appointment to TreatmentSession Integration End-to-End', () => {
       // 1. Create and start TreatmentSession from a SCHEDULED appointment
       const appt = await createSchedulingAppointment(AppointmentTypeEnum.TREATMENT);
 
-      const command = new CreateTreatmentSessionFromAppointmentCommand({
-        appointmentId: appt.id.getValue(),
-        autoStart: true,
-      });
+      const command = new CreateTreatmentSessionFromAppointmentCommand(
+        {
+          appointmentId: appt.id.getValue(),
+          autoStart: true,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
       const result = await createSessionHandler.execute(command);
       expect(result.isSuccess).toBe(true);
 

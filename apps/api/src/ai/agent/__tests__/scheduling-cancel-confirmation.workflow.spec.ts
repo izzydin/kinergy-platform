@@ -193,6 +193,7 @@ describe('Cancellation Preparation & Confirmation Workflow (AI-13.7.4)', () => {
     const seedAppts = opts.appointments ?? [
       Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt-1'),
           clientId: 'client-1',
           therapistId: 'therapist-1',
@@ -343,6 +344,7 @@ describe('Cancellation Preparation & Confirmation Workflow (AI-13.7.4)', () => {
   it('reports already-cancelled appointment and rejects unauthorized actors', async () => {
     const cancelledAppt = Appointment.create(
       {
+        tenantId: 'tenant-1',
         id: AppointmentId.create('appt-cancelled'),
         clientId: 'client-1',
         therapistId: 'therapist-1',

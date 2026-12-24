@@ -416,6 +416,9 @@ describe('AI-13.5.5 Availability Evaluation, Security, Temporal & Acceptance Sui
 
   it('verifies availability correctness against real SlotFinderEngine, duration policy, and non-duplication', async () => {
     const blockedAppt = Appointment.reconstitute({
+      tenantId: 'tenant-1',
+      ownershipStatus: 'VERIFIED' as any,
+      legacyPractitionerLabel: null,
       id: AppointmentId.create('appt-block-1'),
       version: 1,
       therapistId: 'prof-maria-1',

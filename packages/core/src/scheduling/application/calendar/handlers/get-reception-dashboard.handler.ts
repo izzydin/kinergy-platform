@@ -1,5 +1,9 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentsByRangeForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { CalendarReadRepository } from '../repositories/calendar-read.repository';
 import { ReceptionDashboardDTO } from '../dtos/reception-dashboard.dto';
 import { CalendarSlotDTO } from '../dtos/calendar-slot.dto';
@@ -29,7 +33,14 @@ export class GetReceptionDashboardHandler implements QueryHandler<
     query: GetReceptionDashboardQuery,
   ): Promise<ApplicationResult<ReceptionDashboardDTO>> {
     try {
-      const { input } = query;
+      const { input, trustedContext } = query;
+      const tenantId = requireTrustedTenantId(trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail(
+          'Trusted tenant context is required to query reception dashboard.',
+        );
+      }
+
       const targetDate = input.date
         ? typeof input.date === 'string'
           ? new Date(input.date)
@@ -64,7 +75,11 @@ export class GetReceptionDashboardHandler implements QueryHandler<
       const dayRange = TimeRange.create(dayStart, dayEnd);
 
       // Fetch all appointments for the day
-      const appointments = await this.appointmentRepository.findAppointmentsByRange(dayRange);
+      const appointments = await findAppointmentsByRangeForTrustedTenant(
+        this.appointmentRepository,
+        dayRange,
+        tenantId,
+      );
       const rawSlots = CalendarGridMapper.mapGridSlots({
         date: targetDate,
         appointments,

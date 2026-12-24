@@ -1,7 +1,7 @@
 import { EvaluatorResult } from './therapist-availability-evaluator.service';
 import { Appointment } from '../appointment/appointment.aggregate';
 import { TimeRange } from '../value-objects/time-range.vo';
-import { AppointmentStatus } from '../value-objects/appointment-status.enum';
+import { isTerminalAppointmentStatus } from '../value-objects/appointment-status.enum';
 
 /** Parameters required to evaluate client availability */
 export interface EvaluateClientAvailabilityParams {
@@ -26,7 +26,7 @@ export class ClientAvailabilityEvaluator {
       if (excludeAppointmentId && appt.id.toString() === excludeAppointmentId) {
         continue;
       }
-      if (this.isTerminal(appt.status)) {
+      if (isTerminalAppointmentStatus(appt.status)) {
         continue;
       }
 
@@ -39,13 +39,5 @@ export class ClientAvailabilityEvaluator {
     }
 
     return { isAvailable: true };
-  }
-
-  private isTerminal(status: AppointmentStatus): boolean {
-    return (
-      status === AppointmentStatus.COMPLETED ||
-      status === AppointmentStatus.CANCELLED ||
-      status === AppointmentStatus.NO_SHOW
-    );
   }
 }

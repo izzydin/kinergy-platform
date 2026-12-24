@@ -1,4 +1,5 @@
 import { Command } from '../shared/command.interface';
+import { TrustedKinesiologyCommandContext } from '../shared/tenant-session-lookup';
 
 export interface CancelTreatmentSessionInput {
   readonly sessionId: string;
@@ -16,6 +17,7 @@ export class CancelTreatmentSessionCommand implements Command {
     public readonly input: CancelTreatmentSessionInput,
     commandId?: string,
     timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedKinesiologyCommandContext,
   ) {
     this.commandId = commandId ?? `cmd_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     this.timestamp = timestamp;

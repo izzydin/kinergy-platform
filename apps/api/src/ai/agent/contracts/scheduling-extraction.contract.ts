@@ -32,6 +32,19 @@ export const EXTRACTION_OVERALL_STATUSES = [
 
 export type ExtractionOverallStatus = (typeof EXTRACTION_OVERALL_STATUSES)[number];
 
+export const PROFESSIONAL_PREFERENCE_MODES = [
+  'SPECIFIC_PROFESSIONAL',
+  'ROLE_PREFERENCE',
+  'NO_PREFERENCE',
+  'UNSPECIFIED',
+] as const;
+
+export type ProfessionalPreferenceMode = (typeof PROFESSIONAL_PREFERENCE_MODES)[number];
+
+export const PROFESSIONAL_PREFERENCE_ROLES = ['THERAPIST', 'TRAINER'] as const;
+
+export type ProfessionalPreferenceRole = (typeof PROFESSIONAL_PREFERENCE_ROLES)[number];
+
 export const SCHEDULING_MISSING_INFO_CODES = [
   'MISSING_BENEFICIARY',
   'AMBIGUOUS_BENEFICIARY',
@@ -115,6 +128,13 @@ export interface ExtractedReasonField {
   readonly status: ExtractionFieldStatus;
 }
 
+export interface ExtractedProfessionalPreferenceField {
+  readonly mode: ProfessionalPreferenceMode;
+  readonly requestedRole: ProfessionalPreferenceRole | null;
+  readonly rawMention: string | null;
+  readonly ambiguityNote: string | null;
+}
+
 export interface ExtractedIntentClassification {
   readonly intent: SchedulingIntent;
   readonly isClear: boolean;
@@ -124,6 +144,7 @@ export interface ExtractedIntentClassification {
 export interface ExtractedSchedulingEntities {
   readonly beneficiary: MentionedEntityField;
   readonly assignedProfessional: MentionedEntityField;
+  readonly professionalPreference?: ExtractedProfessionalPreferenceField;
   readonly requestedDate: ExtractedDateField;
   readonly requestedTime: ExtractedTimeField;
   readonly appointmentReference: MentionedAppointmentReferenceField;
@@ -222,6 +243,15 @@ export const extractedReasonFieldSchema = z
   })
   .strict();
 
+export const extractedProfessionalPreferenceFieldSchema = z
+  .object({
+    mode: z.enum(PROFESSIONAL_PREFERENCE_MODES),
+    requestedRole: z.enum(PROFESSIONAL_PREFERENCE_ROLES).nullable(),
+    rawMention: nonEmptyNullableString,
+    ambiguityNote: nonEmptyNullableString,
+  })
+  .strict();
+
 export const schedulingExtractionResultSchema = z
   .object({
     intentClassification: z
@@ -235,6 +265,7 @@ export const schedulingExtractionResultSchema = z
       .object({
         beneficiary: mentionedEntityFieldSchema,
         assignedProfessional: mentionedEntityFieldSchema,
+        professionalPreference: extractedProfessionalPreferenceFieldSchema.optional(),
         requestedDate: extractedDateFieldSchema,
         requestedTime: extractedTimeFieldSchema,
         appointmentReference: mentionedAppointmentReferenceFieldSchema,
@@ -489,6 +520,33 @@ export function normalizeSchedulingExtractionCandidate(candidate: unknown): unkn
       }
     }
 
+    if (
+      'professionalPreference' in rawEntities &&
+      isPlainRecord(rawEntities['professionalPreference'])
+    ) {
+      const pref = rawEntities['professionalPreference'];
+      let prefCopy: Record<string, unknown> | null = null;
+      const ensurePrefCopy = (): Record<string, unknown> => {
+        if (!prefCopy) {
+          prefCopy = { ...pref };
+        }
+        return prefCopy;
+      };
+      if (isBlankString(pref['rawMention'])) {
+        ensurePrefCopy()['rawMention'] = null;
+      }
+      if (isBlankString(pref['ambiguityNote'])) {
+        ensurePrefCopy()['ambiguityNote'] = null;
+      }
+      if (isBlankString(pref['requestedRole'])) {
+        ensurePrefCopy()['requestedRole'] = null;
+      }
+      if (prefCopy) {
+        normalizedEntities['professionalPreference'] = prefCopy;
+        entitiesChanged = true;
+      }
+    }
+
     if (entitiesChanged) {
       ensureRootCopy()['entities'] = normalizedEntities;
     }
@@ -608,6 +666,38 @@ export function validateSchedulingExtractionSemantics(result: SchedulingExtracti
     entities.serviceType.ambiguityNote,
   );
   validateEntitySemantics('entities.reason', entities.reason.status, entities.reason.rawMention);
+
+  const pref = entities.professionalPreference;
+  if (pref) {
+    if (pref.mode === 'ROLE_PREFERENCE' && pref.requestedRole === null) {
+      throw new SchedulingExtractionException(
+        'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+        'Semantic validation failed at entities.professionalPreference: ROLE_PREFERENCE requires a non-null requestedRole.',
+      );
+    }
+    if (pref.mode !== 'ROLE_PREFERENCE' && pref.requestedRole !== null) {
+      throw new SchedulingExtractionException(
+        'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+        `Semantic validation failed at entities.professionalPreference: mode ${pref.mode} requires requestedRole to be null.`,
+      );
+    }
+    if (pref.mode === 'UNSPECIFIED' && pref.rawMention !== null) {
+      throw new SemanticExtractionValidationException(
+        'entities.professionalPreference',
+        'ABSENT_WITH_NON_NULL_RAW_VALUE',
+        'Semantic validation failed at entities.professionalPreference: mode UNSPECIFIED requires rawMention to be null.',
+      );
+    }
+    if (
+      pref.mode === 'SPECIFIC_PROFESSIONAL' &&
+      entities.assignedProfessional.status === 'ABSENT'
+    ) {
+      throw new SchedulingExtractionException(
+        'EXTRACTION_SCHEMA_VALIDATION_FAILED',
+        'Semantic validation failed at entities.professionalPreference: SPECIFIC_PROFESSIONAL requires assignedProfessional not to be ABSENT.',
+      );
+    }
+  }
 }
 
 function assertNoProhibitedFields(node: unknown, path = 'root'): void {

@@ -15,6 +15,7 @@ describe('AppointmentMapper', () => {
 
   it('should map Appointment aggregate root to AppointmentDTO correctly', () => {
     const appointment = Appointment.create({
+      tenantId: 'tenant-1',
       clientId: 'client_100',
       therapistId: 'therapist_200',
       roomId: 'room_300',
@@ -40,6 +41,7 @@ describe('AppointmentMapper', () => {
 
   it('should map list of Appointment aggregates to array of AppointmentDTOs', () => {
     const appt1 = Appointment.create({
+      tenantId: 'tenant-1',
       clientId: 'client_1',
       therapistId: 'therapist_1',
       roomId: 'room_1',
@@ -47,6 +49,7 @@ describe('AppointmentMapper', () => {
       timeRange,
     });
     const appt2 = Appointment.create({
+      tenantId: 'tenant-1',
       clientId: 'client_2',
       therapistId: 'therapist_2',
       roomId: 'room_2',

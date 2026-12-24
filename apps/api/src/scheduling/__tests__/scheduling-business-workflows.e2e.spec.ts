@@ -28,6 +28,7 @@ import {
   CreateRecurrenceSeriesCommand,
   GenerateRecurringOccurrencesHandler,
   SkipRecurrenceOccurrenceHandler,
+  NOOP_SCHEDULING_UNIT_OF_WORK,
   SkipRecurrenceOccurrenceCommand,
   EditSingleOccurrenceHandler,
   EditSingleOccurrenceCommand,
@@ -287,15 +288,33 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
       apptRepo,
       conflictDetectionService,
       clock,
+      NOOP_SCHEDULING_UNIT_OF_WORK,
     );
-    createSeriesHandler = new CreateRecurrenceSeriesHandler(seriesRepo, generateOccurrencesHandler);
-    skipOccurrenceHandler = new SkipRecurrenceOccurrenceHandler(seriesRepo, apptRepo);
+    createSeriesHandler = new CreateRecurrenceSeriesHandler(
+      seriesRepo,
+      generateOccurrencesHandler,
+      clock,
+      NOOP_SCHEDULING_UNIT_OF_WORK,
+    );
+    skipOccurrenceHandler = new SkipRecurrenceOccurrenceHandler(
+      seriesRepo,
+      apptRepo,
+      clock,
+      NOOP_SCHEDULING_UNIT_OF_WORK,
+    );
     editSingleHandler = new EditSingleOccurrenceHandler(
       apptRepo,
       seriesRepo,
       conflictDetectionService,
+      clock,
+      NOOP_SCHEDULING_UNIT_OF_WORK,
     );
-    cancelSeriesHandler = new CancelRecurrenceSeriesHandler(seriesRepo, apptRepo);
+    cancelSeriesHandler = new CancelRecurrenceSeriesHandler(
+      seriesRepo,
+      apptRepo,
+      clock,
+      NOOP_SCHEDULING_UNIT_OF_WORK,
+    );
     createRoomHandler = new CreateRoomHandler(roomRepo);
     scheduleMaintenanceHandler = new ScheduleMaintenanceHandler(roomRepo);
     cancelMaintenanceHandler = new CancelMaintenanceHandler(roomRepo);
@@ -340,14 +359,19 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
     it('executes: Create -> Confirm -> CheckIn -> InProgress -> Complete', async () => {
       // 1. Create Appointment
       const createRes = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: client1,
-          therapistId: therapist1,
-          roomId: room1,
-          type: 'TREATMENT',
-          startTime: '2026-09-07T10:00:00.000Z',
-          endTime: '2026-09-07T11:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: client1,
+            therapistId: therapist1,
+            roomId: room1,
+            type: 'TREATMENT',
+            startTime: '2026-09-07T10:00:00.000Z',
+            endTime: '2026-09-07T11:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(createRes.isSuccess).toBe(true);
       const apptId = createRes.getValue().id;
@@ -381,23 +405,33 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
 
     it('executes: Create -> Cancel workflow', async () => {
       const createRes = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: client1,
-          therapistId: therapist1,
-          roomId: room1,
-          type: 'TREATMENT',
-          startTime: '2026-09-07T14:00:00.000Z',
-          endTime: '2026-09-07T15:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: client1,
+            therapistId: therapist1,
+            roomId: room1,
+            type: 'TREATMENT',
+            startTime: '2026-09-07T14:00:00.000Z',
+            endTime: '2026-09-07T15:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptId = createRes.getValue().id;
 
       const cancelRes = await cancelAppointmentHandler.execute(
-        new CancelAppointmentCommand({
-          appointmentId: apptId,
-          reason: 'Client schedule change',
-          expectedVersion: 1,
-        }),
+        new CancelAppointmentCommand(
+          {
+            appointmentId: apptId,
+            reason: 'Client schedule change',
+            expectedVersion: 1,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(cancelRes.isSuccess).toBe(true);
       expect(cancelRes.getValue().status).toBe('CANCELLED');
@@ -405,24 +439,34 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
 
     it('executes: Create -> Reschedule -> Complete workflow', async () => {
       const createRes = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: client1,
-          therapistId: therapist1,
-          roomId: room1,
-          type: 'TREATMENT',
-          startTime: '2026-09-07T09:00:00.000Z',
-          endTime: '2026-09-07T10:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: client1,
+            therapistId: therapist1,
+            roomId: room1,
+            type: 'TREATMENT',
+            startTime: '2026-09-07T09:00:00.000Z',
+            endTime: '2026-09-07T10:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptId = createRes.getValue().id;
 
       const reschedRes = await rescheduleAppointmentHandler.execute(
-        new RescheduleAppointmentCommand({
-          appointmentId: apptId,
-          newStartTime: '2026-09-07T15:00:00.000Z',
-          newEndTime: '2026-09-07T16:00:00.000Z',
-          expectedVersion: 1,
-        }),
+        new RescheduleAppointmentCommand(
+          {
+            appointmentId: apptId,
+            newStartTime: '2026-09-07T15:00:00.000Z',
+            newEndTime: '2026-09-07T16:00:00.000Z',
+            expectedVersion: 1,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(reschedRes.isSuccess).toBe(true);
       expect(reschedRes.getValue().version).toBe(2);
@@ -441,44 +485,73 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
     beforeEach(async () => {
       // Seed 3 sequential appointments on Monday Sept 7, 2026
       await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: client1,
-          therapistId: therapist1,
-          roomId: room1,
-          type: 'FOLLOW_UP',
-          startTime: '2026-09-07T09:00:00.000Z',
-          endTime: '2026-09-07T10:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: client1,
+            therapistId: therapist1,
+            roomId: room1,
+            type: 'FOLLOW_UP',
+            startTime: '2026-09-07T09:00:00.000Z',
+            endTime: '2026-09-07T10:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: client2,
-          therapistId: therapist1,
-          roomId: room1,
-          type: 'FOLLOW_UP',
-          startTime: '2026-09-07T11:00:00.000Z',
-          endTime: '2026-09-07T12:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: client2,
+            therapistId: therapist1,
+            roomId: room1,
+            type: 'FOLLOW_UP',
+            startTime: '2026-09-07T11:00:00.000Z',
+            endTime: '2026-09-07T12:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: client1,
-          therapistId: therapist2,
-          roomId: room2,
-          type: 'FOLLOW_UP',
-          startTime: '2026-09-07T14:00:00.000Z',
-          endTime: '2026-09-07T15:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: client1,
+            therapistId: therapist2,
+            roomId: room2,
+            type: 'FOLLOW_UP',
+            startTime: '2026-09-07T14:00:00.000Z',
+            endTime: '2026-09-07T15:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
     });
 
     it('queries daily agenda for therapist and returns chronological sequence', async () => {
-      const agendaRes = await dailyAgendaHandler.execute(
+      const missingTenantAgenda = await dailyAgendaHandler.execute(
         new GetDailyAgendaQuery({
           therapistId: therapist1,
           date: '2026-09-07',
           timezone: 'UTC',
         }),
+      );
+      expect(missingTenantAgenda.isSuccess).toBe(false);
+
+      const agendaRes = await dailyAgendaHandler.execute(
+        new GetDailyAgendaQuery(
+          {
+            therapistId: therapist1,
+            date: '2026-09-07',
+            timezone: 'UTC',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(agendaRes.isSuccess).toBe(true);
       const agenda = agendaRes.getValue();
@@ -490,11 +563,16 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
 
     it('queries room calendar for room and retrieves allocated slots', async () => {
       const calRes = await roomCalendarHandler.execute(
-        new GetRoomCalendarQuery({
-          roomId: room1,
-          startTime: '2026-09-07T00:00:00.000Z',
-          endTime: '2026-09-07T23:59:59.999Z',
-        }),
+        new GetRoomCalendarQuery(
+          {
+            roomId: room1,
+            startTime: '2026-09-07T00:00:00.000Z',
+            endTime: '2026-09-07T23:59:59.999Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(calRes.isSuccess).toBe(true);
       expect(calRes.getValue().appointments.length).toBe(2);
@@ -505,37 +583,52 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
     it('reserves room -> detects collision -> cancels original -> room becomes available', async () => {
       // 1. Client 1 reserves Room 1 for 10:00 - 11:00
       const appt1Res = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: client1,
-          therapistId: therapist1,
-          roomId: room1,
-          type: 'TREATMENT',
-          startTime: '2026-09-07T10:00:00.000Z',
-          endTime: '2026-09-07T11:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: client1,
+            therapistId: therapist1,
+            roomId: room1,
+            type: 'TREATMENT',
+            startTime: '2026-09-07T10:00:00.000Z',
+            endTime: '2026-09-07T11:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(appt1Res.isSuccess).toBe(true);
 
       // 2. Client 2 attempts to book Room 1 at the same time with Therapist 2
-      const appt2Cmd = new CreateAppointmentCommand({
-        clientId: client2,
-        therapistId: therapist2,
-        roomId: room1,
-        type: 'TREATMENT',
-        startTime: '2026-09-07T10:00:00.000Z',
-        endTime: '2026-09-07T11:00:00.000Z',
-      });
+      const appt2Cmd = new CreateAppointmentCommand(
+        {
+          clientId: client2,
+          therapistId: therapist2,
+          roomId: room1,
+          type: 'TREATMENT',
+          startTime: '2026-09-07T10:00:00.000Z',
+          endTime: '2026-09-07T11:00:00.000Z',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
       await expect(createAppointmentHandler.execute(appt2Cmd)).rejects.toThrow(
         AppointmentConflictException,
       );
 
       // 3. Cancel Appointment 1
       const cancelRes = await cancelAppointmentHandler.execute(
-        new CancelAppointmentCommand({
-          appointmentId: appt1Res.getValue().id,
-          reason: 'Client reschedule requested',
-          expectedVersion: 1,
-        }),
+        new CancelAppointmentCommand(
+          {
+            appointmentId: appt1Res.getValue().id,
+            reason: 'Client reschedule requested',
+            expectedVersion: 1,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(cancelRes.isSuccess).toBe(true);
 
@@ -561,14 +654,19 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
       const maintId = maintRes.getValue().maintenanceWindows[0]!.id;
 
       // 2. Attempt appointment inside maintenance window
-      const apptCmd = new CreateAppointmentCommand({
-        clientId: client1,
-        therapistId: therapist2,
-        roomId: room2,
-        type: 'TREATMENT',
-        startTime: '2026-09-07T14:00:00.000Z',
-        endTime: '2026-09-07T15:00:00.000Z',
-      });
+      const apptCmd = new CreateAppointmentCommand(
+        {
+          clientId: client1,
+          therapistId: therapist2,
+          roomId: room2,
+          type: 'TREATMENT',
+          startTime: '2026-09-07T14:00:00.000Z',
+          endTime: '2026-09-07T15:00:00.000Z',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
       await expect(createAppointmentHandler.execute(apptCmd)).rejects.toThrow(
         AppointmentConflictException,
       );
@@ -588,64 +686,59 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
     });
   });
 
-  describe('Workflow 5: Recurring Appointments Complete End-to-End Pipeline', () => {
-    it('creates series -> generates occurrences -> skips index -> edits single -> cancels series', async () => {
-      // 1. Create Weekly Series (4 weeks in September)
+  describe('Workflow 5: Recurring Appointments Fail-Closed Until Series Ownership', () => {
+    it('fails closed on series creation, skip, edit-single, and cancel until RecurrenceSeries has tenantId', async () => {
       const seriesRes = await createSeriesHandler.execute(
-        new CreateRecurrenceSeriesCommand({
-          clientId: client1,
-          therapistId: therapist1,
-          roomId: room1,
-          serviceType: 'TREATMENT',
-          frequency: 'WEEKLY',
-          startDate: '2026-09-01T10:00:00.000Z',
-          endDate: '2026-09-28T23:59:59.999Z',
-          localStartTime: { hour: 10, minute: 0 },
-          durationMinutes: 60,
-          timezone: 'UTC',
-        }),
+        new CreateRecurrenceSeriesCommand(
+          {
+            clientId: client1,
+            therapistId: therapist1,
+            roomId: room1,
+            serviceType: 'TREATMENT',
+            frequency: 'WEEKLY',
+            startDate: '2026-09-01T10:00:00.000Z',
+            endDate: '2026-09-28T23:59:59.999Z',
+            localStartTime: { hour: 10, minute: 0 },
+            durationMinutes: 60,
+            timezone: 'UTC',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
-      expect(seriesRes.isSuccess).toBe(true);
-      const seriesId = seriesRes.getValue().series.id;
-      // Tuesdays: Sept 1 (idx 0), Sept 8 (idx 1), Sept 15 (idx 2), Sept 22 (idx 3)
-      expect(seriesRes.getValue().initialGeneration.generatedCount).toBe(4);
+      expect(seriesRes.isSuccess).toBe(false);
+      expect(seriesRes.getError()).toContain('temporarily disabled');
 
-      // 2. Skip Occurrence index 1 (Sept 8)
       const skipRes = await skipOccurrenceHandler.execute(
         new SkipRecurrenceOccurrenceCommand({
-          seriesId,
+          seriesId: 'series_disabled',
           occurrenceIndex: 1,
           reason: 'Therapist attending conference',
         }),
       );
-      expect(skipRes.isSuccess).toBe(true);
+      expect(skipRes.isSuccess).toBe(false);
+      expect(skipRes.getError()).toContain('temporarily disabled');
 
-      // 3. Edit Single Occurrence index 2 (Sept 15) -> Change time to 14:00
-      const occurrences = await apptRepo.findBySeriesId(seriesId);
-      const sept15Appt = occurrences.find((a) => a.occurrenceIndex === 2)!;
       const editSingleRes = await editSingleHandler.execute(
         new EditSingleOccurrenceCommand({
-          appointmentId: sept15Appt.id.toString(),
+          appointmentId: 'appt_disabled',
           startTime: '2026-09-15T14:00:00.000Z',
           endTime: '2026-09-15T15:00:00.000Z',
           reason: 'Client requested afternoon slot',
         }),
       );
-      expect(editSingleRes.isSuccess).toBe(true);
-      expect(editSingleRes.getValue().isDetachedFromSeries).toBe(true);
+      expect(editSingleRes.isSuccess).toBe(false);
+      expect(editSingleRes.getError()).toContain('temporarily disabled');
 
-      // 4. Cancel entire series
       const cancelSeriesRes = await cancelSeriesHandler.execute(
         new CancelRecurrenceSeriesCommand({
-          seriesId,
+          seriesId: 'series_disabled',
           reason: 'Client treatment plan completed early',
         }),
       );
-      expect(cancelSeriesRes.isSuccess).toBe(true);
-
-      // 5. Verify detached customized appointment (Sept 15) was preserved
-      const preservedAppt = await apptRepo.findById(sept15Appt.id);
-      expect(preservedAppt?.status).not.toBe(AppointmentStatus.CANCELLED);
+      expect(cancelSeriesRes.isSuccess).toBe(false);
+      expect(cancelSeriesRes.getError()).toContain('temporarily disabled');
     });
   });
 });

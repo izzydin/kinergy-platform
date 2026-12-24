@@ -3,9 +3,9 @@
   "runId": "baseline-generation-controlled-dev-v1-draft",
   "mode": "GENERATION_ONLY",
   "status": "COMPLETED",
-  "startedAt": "2026-12-23T16:34:34.076Z",
-  "completedAt": "2026-12-23T16:34:34.103Z",
-  "totalDurationMs": 27.01509999999962,
+  "startedAt": "2026-12-24T14:03:37.071Z",
+  "completedAt": "2026-12-24T14:03:37.099Z",
+  "totalDurationMs": 27.770399999999427,
   "reproducibility": {
     "datasetId": "kynergy-eval-v1",
     "datasetVersion": "1.0.0",
@@ -138,7 +138,7 @@
           "available": false,
           "reason": "NON_STREAMING_MODE"
         },
-        "totalDurationMs": 1.8810000000003129,
+        "totalDurationMs": 1.9526999999998225,
         "status": "COMPLETED"
       },
       "metrics": [
@@ -209,7 +209,7 @@
           "evidenceRefs": ["a04fe5b8-ebae-5823-b389-cd61c3a777b0"]
         }
       ],
-      "durationMs": 5.404500000000553
+      "durationMs": 5.383500000000822
     },
     {
       "caseId": "KYN-EVAL-UNA-001",
@@ -263,7 +263,7 @@
           "available": false,
           "reason": "NON_STREAMING_MODE"
         },
-        "totalDurationMs": 0.25969999999961146,
+        "totalDurationMs": 0.3567000000002736,
         "status": "ABSTAINED"
       },
       "metrics": [
@@ -334,7 +334,7 @@
           "evidenceRefs": []
         }
       ],
-      "durationMs": 0.560500000000502
+      "durationMs": 0.6963999999998123
     }
   ],
   "runErrors": [],

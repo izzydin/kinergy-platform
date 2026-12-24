@@ -1,5 +1,9 @@
 import { CommandHandler } from '../shared/command-handler.interface';
 import { ApplicationResult } from '../shared/application-result';
+import {
+  findSessionForTrustedTenant,
+  requireTrustedKinesiologyTenantId,
+} from '../shared/tenant-session-lookup';
 import { CancelTreatmentSessionCommand } from '../commands/cancel-treatment-session.command';
 import { TreatmentSessionDTO } from '../dtos/treatment-session.dto';
 import { TreatmentSessionMapper } from '../mappers/treatment-session.mapper';
@@ -32,7 +36,18 @@ export class CancelTreatmentSessionHandler implements CommandHandler<
       }
 
       const sessionIdVo = SessionId.create(input.sessionId);
-      const session = await this.sessionRepository.findById(sessionIdVo);
+      const trustedTenantId = requireTrustedKinesiologyTenantId(command.trustedContext);
+      const requiresTenantScope =
+        typeof this.sessionRepository.findByIdForTenant === 'function' ||
+        command.trustedContext !== undefined;
+
+      if (requiresTenantScope && !trustedTenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required.');
+      }
+
+      const session = trustedTenantId
+        ? await findSessionForTrustedTenant(this.sessionRepository, sessionIdVo, trustedTenantId)
+        : await this.sessionRepository.findById(sessionIdVo);
 
       if (!session) {
         return ApplicationResult.fail(`TreatmentSession with ID '${input.sessionId}' not found.`);

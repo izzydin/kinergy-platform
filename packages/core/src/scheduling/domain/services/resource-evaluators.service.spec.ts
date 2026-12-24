@@ -92,6 +92,7 @@ describe('Multi-Resource Availability Evaluators', () => {
     it('should return unavailable when turnaround buffer causes conflict with existing appointment', () => {
       const existingAppt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_99',
           therapistId: 'therapist_1',
@@ -195,6 +196,7 @@ describe('Multi-Resource Availability Evaluators', () => {
     it('should return unavailable when client has an active overlapping appointment', () => {
       const existingAppt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_1',
           therapistId: 'therapist_99',

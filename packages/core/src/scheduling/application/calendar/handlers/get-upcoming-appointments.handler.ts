@@ -1,5 +1,9 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentsByRangeForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { AppointmentRepository } from '../../../domain/repositories/appointment.repository';
 import { TimeRange } from '../../../domain/value-objects/time-range.vo';
 import { CalendarSlotDTO } from '../dtos/calendar-slot.dto';
@@ -23,7 +27,14 @@ export class GetUpcomingAppointmentsHandler implements QueryHandler<
     query: GetUpcomingAppointmentsQuery,
   ): Promise<ApplicationResult<CalendarSlotDTO[]>> {
     try {
-      const { input } = query;
+      const { input, trustedContext } = query;
+      const tenantId = requireTrustedTenantId(trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail(
+          'Trusted tenant context is required to query upcoming appointments.',
+        );
+      }
+
       const limit = Math.max(input.limit ?? 10, 1);
       const now = this.clock.now();
 
@@ -31,11 +42,16 @@ export class GetUpcomingAppointmentsHandler implements QueryHandler<
       const futureEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
       const range = TimeRange.create(now, futureEnd);
 
-      const appointments = await this.appointmentRepository.findAppointmentsByRange(range, {
-        therapistId: input.therapistId,
-        roomId: input.roomId,
-        clientId: input.clientId,
-      });
+      const appointments = await findAppointmentsByRangeForTrustedTenant(
+        this.appointmentRepository,
+        range,
+        tenantId,
+        {
+          therapistId: input.therapistId,
+          roomId: input.roomId,
+          clientId: input.clientId,
+        },
+      );
 
       // Filter non-cancelled appointments starting at or after now
       const upcoming = appointments

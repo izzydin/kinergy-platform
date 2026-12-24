@@ -491,6 +491,9 @@ describe('CreateAppointmentToolHandler & Booking Execution Integration (AI-13.6.
 
     // Slot conflict
     const existingAppt = Appointment.reconstitute({
+      tenantId: 'tenant-1',
+      ownershipStatus: 'VERIFIED' as any,
+      legacyPractitionerLabel: null,
       id: AppointmentId.create('appt-existing-1'),
       version: 1,
       therapistId: 'prof-maria-1',

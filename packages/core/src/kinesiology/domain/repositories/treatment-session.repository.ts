@@ -24,9 +24,22 @@ export interface ITreatmentSessionRepository {
   findById(id: SessionId): Promise<TreatmentSession | null>;
 
   /**
+   * Finds a TreatmentSession aggregate by its primary SessionId scoped to the parent Appointment's verified tenant.
+   */
+  findByIdForTenant?(id: SessionId, tenantId: string): Promise<TreatmentSession | null>;
+
+  /**
    * Finds a TreatmentSession aggregate by its originating Scheduling appointment identifier.
    */
   findByAppointmentId(appointmentId: string): Promise<TreatmentSession | null>;
+
+  /**
+   * Finds a TreatmentSession aggregate by its originating Scheduling appointment identifier scoped to the parent Appointment's verified tenant.
+   */
+  findByAppointmentIdForTenant?(
+    appointmentId: string,
+    tenantId: string,
+  ): Promise<TreatmentSession | null>;
 
   /**
    * Saves (inserts or updates) a TreatmentSession aggregate within transactional consistency.
@@ -38,6 +51,15 @@ export interface ITreatmentSessionRepository {
    */
   findHistoryByClientId(
     clientId: string,
+    filter: TreatmentHistoryFilter,
+  ): Promise<PaginatedTreatmentHistoryDTO>;
+
+  /**
+   * Queries lightweight paginated treatment history summaries for a client scoped to parent Appointments owned by the verified tenant.
+   */
+  findHistoryByClientIdForTenant?(
+    clientId: string,
+    tenantId: string,
     filter: TreatmentHistoryFilter,
   ): Promise<PaginatedTreatmentHistoryDTO>;
 }

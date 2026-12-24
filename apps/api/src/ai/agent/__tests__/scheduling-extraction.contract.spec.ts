@@ -843,8 +843,20 @@ describe('Intent Taxonomy & Extraction Contracts (AI-13.3.1)', () => {
         return;
       }
 
+      if (zodNode instanceof z.ZodOptional) {
+        assertRecursiveParity(zodNode.unwrap(), jsonNode, path);
+        return;
+      }
+
       if (zodNode instanceof z.ZodNullable) {
         const inner = zodNode.unwrap();
+        if (inner instanceof z.ZodEnum) {
+          expect({ path, type: jsonNode['type'] }).toEqual({ path, type: ['string', 'null'] });
+          const expectedEnum = [...(inner._def.values as readonly string[]), null].sort();
+          const actualEnum = [...((jsonNode['enum'] as Array<string | null>) ?? [])].sort();
+          expect({ path, enum: actualEnum }).toEqual({ path, enum: expectedEnum });
+          return;
+        }
         if (inner instanceof z.ZodString) {
           expect({ path, type: jsonNode['type'] }).toEqual({ path, type: ['string', 'null'] });
           const hasMinOne = inner._def.checks.some(
@@ -1060,6 +1072,13 @@ describe('Intent Taxonomy & Extraction Contracts (AI-13.3.1)', () => {
           return {
             rawMention: 'dolor',
             status: 'PRESENT' as const,
+          };
+        case 'professionalPreference':
+          return {
+            mode: 'SPECIFIC_PROFESSIONAL' as const,
+            requestedRole: null,
+            rawMention: 'Nombre',
+            ambiguityNote: null,
           };
       }
     };
@@ -1279,6 +1298,138 @@ describe('Intent Taxonomy & Extraction Contracts (AI-13.3.1)', () => {
               rawMention: null,
               normalizedName: null,
               status: 'PRESENT',
+              ambiguityNote: null,
+            },
+          },
+        }),
+      ).toThrow(SchedulingExtractionException);
+    });
+  });
+
+  describe('professionalPreference extraction contract (AI-OPTIONAL-PRO-02)', () => {
+    it('accepts valid SPECIFIC_PROFESSIONAL, ROLE_PREFERENCE, NO_PREFERENCE, and UNSPECIFIED modes', () => {
+      const base = createEmptySchedulingExtractionResult('CREATE_APPOINTMENT');
+
+      const rolePref = validateSchedulingExtractionResult({
+        ...base,
+        intentClassification: {
+          intent: 'CREATE_APPOINTMENT',
+          isClear: true,
+          ambiguityReason: null,
+        },
+        entities: {
+          ...base.entities,
+          professionalPreference: {
+            mode: 'ROLE_PREFERENCE',
+            requestedRole: 'THERAPIST',
+            rawMention: 'a therapist',
+            ambiguityNote: null,
+          },
+        },
+      });
+      expect(rolePref.entities.professionalPreference).toEqual({
+        mode: 'ROLE_PREFERENCE',
+        requestedRole: 'THERAPIST',
+        rawMention: 'a therapist',
+        ambiguityNote: null,
+      });
+
+      const noPref = validateSchedulingExtractionResult({
+        ...base,
+        intentClassification: {
+          intent: 'CREATE_APPOINTMENT',
+          isClear: true,
+          ambiguityReason: null,
+        },
+        entities: {
+          ...base.entities,
+          professionalPreference: {
+            mode: 'NO_PREFERENCE',
+            requestedRole: null,
+            rawMention: 'anyone available',
+            ambiguityNote: null,
+          },
+        },
+      });
+      expect(noPref.entities.professionalPreference?.mode).toBe('NO_PREFERENCE');
+
+      const unspecified = validateSchedulingExtractionResult({
+        ...base,
+        intentClassification: {
+          intent: 'CREATE_APPOINTMENT',
+          isClear: true,
+          ambiguityReason: null,
+        },
+        entities: {
+          ...base.entities,
+          professionalPreference: {
+            mode: 'UNSPECIFIED',
+            requestedRole: null,
+            rawMention: null,
+            ambiguityNote: null,
+          },
+        },
+      });
+      expect(unspecified.entities.professionalPreference?.mode).toBe('UNSPECIFIED');
+    });
+
+    it('rejects invalid or semantically inconsistent model-produced preference values', () => {
+      const base = createEmptySchedulingExtractionResult('CREATE_APPOINTMENT');
+
+      expect(() =>
+        validateSchedulingExtractionResult({
+          ...base,
+          entities: {
+            ...base.entities,
+            professionalPreference: {
+              mode: 'AUTO_ASSIGN_ANYBODY',
+              requestedRole: null,
+              rawMention: 'anyone',
+              ambiguityNote: null,
+            },
+          },
+        }),
+      ).toThrow();
+
+      expect(() =>
+        validateSchedulingExtractionResult({
+          ...base,
+          entities: {
+            ...base.entities,
+            professionalPreference: {
+              mode: 'ROLE_PREFERENCE',
+              requestedRole: 'DOCTOR',
+              rawMention: 'a doctor',
+              ambiguityNote: null,
+            },
+          },
+        }),
+      ).toThrow();
+
+      expect(() =>
+        validateSchedulingExtractionResult({
+          ...base,
+          entities: {
+            ...base.entities,
+            professionalPreference: {
+              mode: 'ROLE_PREFERENCE',
+              requestedRole: null,
+              rawMention: 'a therapist',
+              ambiguityNote: null,
+            },
+          },
+        }),
+      ).toThrow(SchedulingExtractionException);
+
+      expect(() =>
+        validateSchedulingExtractionResult({
+          ...base,
+          entities: {
+            ...base.entities,
+            professionalPreference: {
+              mode: 'NO_PREFERENCE',
+              requestedRole: 'THERAPIST',
+              rawMention: 'anyone',
               ambiguityNote: null,
             },
           },

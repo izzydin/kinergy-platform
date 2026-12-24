@@ -15,6 +15,7 @@ import {
   BadRequestException,
   ConflictException,
   Optional,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -223,6 +224,16 @@ export class TreatmentSessionsController {
     private readonly therapistCheckoutService?: TherapistTreatmentCheckoutService,
   ) {}
 
+  private extractTrustedTenantContext(user?: AuthenticatedUserPayload): { tenantId: string } {
+    const tenantId = typeof user?.tenantId === 'string' ? user.tenantId.trim() : '';
+    if (!tenantId) {
+      throw new UnauthorizedException(
+        'Authenticated user must have a valid tenant context to access treatment sessions.',
+      );
+    }
+    return { tenantId };
+  }
+
   private mapCurrentUser(user?: AuthenticatedUserPayload): AuthenticatedUserContext | undefined {
     if (!user) return undefined;
     return new AuthenticatedUserContext({
@@ -244,16 +255,25 @@ export class TreatmentSessionsController {
   @ApiResponse({ status: 404, description: 'Appointment not found' })
   @ApiResponse({ status: 409, description: 'Session already exists for appointment' })
   @ApiResponse({ status: 422, description: 'Appointment ineligible for treatment' })
-  public async createSession(@Body() dto: CreateTreatmentSessionDto) {
+  public async createSession(
+    @Body() dto: CreateTreatmentSessionDto,
+    @CurrentUser() user?: AuthenticatedUserPayload,
+  ) {
     if (!dto?.appointmentId || dto.appointmentId.trim().length === 0) {
       throw new BadRequestException('appointmentId is required.');
     }
 
-    const command = new CreateTreatmentSessionFromAppointmentCommand({
-      appointmentId: dto.appointmentId,
-      initialNotes: dto.initialNotes,
-      autoStart: dto.autoStart,
-    });
+    const trustedContext = this.extractTrustedTenantContext(user);
+    const command = new CreateTreatmentSessionFromAppointmentCommand(
+      {
+        appointmentId: dto.appointmentId,
+        initialNotes: dto.initialNotes,
+        autoStart: dto.autoStart,
+      },
+      undefined,
+      undefined,
+      trustedContext,
+    );
 
     const result = await this.createSessionHandler.execute(command);
 
@@ -281,12 +301,21 @@ export class TreatmentSessionsController {
   @ApiParam({ name: 'id', description: 'Treatment session unique identifier' })
   @ApiResponse({ status: 200, description: 'Treatment session retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Treatment session not found' })
-  public async getSessionById(@Param('id') sessionId: string) {
+  public async getSessionById(
+    @Param('id') sessionId: string,
+    @CurrentUser() user?: AuthenticatedUserPayload,
+  ) {
     if (!sessionId || sessionId.trim().length === 0) {
       throw new BadRequestException('Session ID cannot be empty.');
     }
 
-    const query = new GetTreatmentSessionByIdQuery({ sessionId });
+    const trustedContext = this.extractTrustedTenantContext(user);
+    const query = new GetTreatmentSessionByIdQuery(
+      { sessionId },
+      undefined,
+      undefined,
+      trustedContext,
+    );
     const result = await this.getSessionByIdHandler.execute(query);
 
     if (result.isFailure) {
@@ -308,12 +337,21 @@ export class TreatmentSessionsController {
   @ApiResponse({ status: 200, description: 'Treatment session started' })
   @ApiResponse({ status: 404, description: 'Treatment session not found' })
   @ApiResponse({ status: 422, description: 'Invalid state transition' })
-  public async startSession(@Param('id') sessionId: string) {
+  public async startSession(
+    @Param('id') sessionId: string,
+    @CurrentUser() user?: AuthenticatedUserPayload,
+  ) {
     if (!sessionId || sessionId.trim().length === 0) {
       throw new BadRequestException('Session ID cannot be empty.');
     }
 
-    const command = new StartTreatmentSessionCommand({ sessionId });
+    const trustedContext = this.extractTrustedTenantContext(user);
+    const command = new StartTreatmentSessionCommand(
+      { sessionId },
+      undefined,
+      undefined,
+      trustedContext,
+    );
     const result = await this.startSessionHandler.execute(command);
 
     if (result.isFailure) {
@@ -339,7 +377,11 @@ export class TreatmentSessionsController {
   @ApiResponse({ status: 400, description: 'Invalid therapist ID' })
   @ApiResponse({ status: 404, description: 'Session or therapist not found' })
   @ApiResponse({ status: 422, description: 'Therapist ineligible or invalid transition' })
-  public async assignTherapist(@Param('id') sessionId: string, @Body() dto: AssignTherapistDto) {
+  public async assignTherapist(
+    @Param('id') sessionId: string,
+    @Body() dto: AssignTherapistDto,
+    @CurrentUser() user?: AuthenticatedUserPayload,
+  ) {
     if (!sessionId || sessionId.trim().length === 0) {
       throw new BadRequestException('Session ID cannot be empty.');
     }
@@ -347,10 +389,16 @@ export class TreatmentSessionsController {
       throw new BadRequestException('newTherapistId is required.');
     }
 
-    const command = new AssignTherapistToSessionCommand({
-      sessionId,
-      newTherapistId: dto.newTherapistId,
-    });
+    const trustedContext = this.extractTrustedTenantContext(user);
+    const command = new AssignTherapistToSessionCommand(
+      {
+        sessionId,
+        newTherapistId: dto.newTherapistId,
+      },
+      undefined,
+      undefined,
+      trustedContext,
+    );
 
     const result = await this.assignTherapistHandler.execute(command);
 
@@ -374,8 +422,12 @@ export class TreatmentSessionsController {
   @ApiOperation({ summary: 'Update practitioner assigned to treatment session (alias)' })
   @ApiParam({ name: 'id', description: 'Treatment session unique identifier' })
   @ApiResponse({ status: 200, description: 'Therapist assigned successfully' })
-  public async patchTherapist(@Param('id') sessionId: string, @Body() dto: AssignTherapistDto) {
-    return this.assignTherapist(sessionId, dto);
+  public async patchTherapist(
+    @Param('id') sessionId: string,
+    @Body() dto: AssignTherapistDto,
+    @CurrentUser() user?: AuthenticatedUserPayload,
+  ) {
+    return this.assignTherapist(sessionId, dto, user);
   }
 
   @Put('sessions/:id/notes')
@@ -386,15 +438,25 @@ export class TreatmentSessionsController {
   @ApiResponse({ status: 200, description: 'Notes updated successfully' })
   @ApiResponse({ status: 404, description: 'Session not found' })
   @ApiResponse({ status: 422, description: 'Attempted edit on signed/completed session' })
-  public async updateNotes(@Param('id') sessionId: string, @Body() dto: UpdateSessionNotesDto) {
+  public async updateNotes(
+    @Param('id') sessionId: string,
+    @Body() dto: UpdateSessionNotesDto,
+    @CurrentUser() user?: AuthenticatedUserPayload,
+  ) {
     if (!sessionId || sessionId.trim().length === 0) {
       throw new BadRequestException('Session ID cannot be empty.');
     }
 
-    const command = new UpdateSessionNotesCommand({
-      sessionId,
-      notes: dto,
-    });
+    const trustedContext = this.extractTrustedTenantContext(user);
+    const command = new UpdateSessionNotesCommand(
+      {
+        sessionId,
+        notes: dto,
+      },
+      undefined,
+      undefined,
+      trustedContext,
+    );
 
     const result = await this.updateNotesHandler.execute(command);
 
@@ -418,8 +480,12 @@ export class TreatmentSessionsController {
   @ApiOperation({ summary: 'Patch clinical SOAP notes (alias)' })
   @ApiParam({ name: 'id', description: 'Treatment session unique identifier' })
   @ApiResponse({ status: 200, description: 'Notes updated successfully' })
-  public async patchNotes(@Param('id') sessionId: string, @Body() dto: UpdateSessionNotesDto) {
-    return this.updateNotes(sessionId, dto);
+  public async patchNotes(
+    @Param('id') sessionId: string,
+    @Body() dto: UpdateSessionNotesDto,
+    @CurrentUser() user?: AuthenticatedUserPayload,
+  ) {
+    return this.updateNotes(sessionId, dto, user);
   }
 
   @Post('sessions/:id/complete')
@@ -430,14 +496,23 @@ export class TreatmentSessionsController {
   @ApiResponse({ status: 200, description: 'Treatment session signed and completed' })
   @ApiResponse({ status: 404, description: 'Session not found' })
   @ApiResponse({ status: 422, description: 'Invalid lifecycle transition' })
-  public async completeSession(@Param('id') sessionId: string) {
+  public async completeSession(
+    @Param('id') sessionId: string,
+    @CurrentUser() user?: AuthenticatedUserPayload,
+  ) {
     if (!sessionId || sessionId.trim().length === 0) {
       throw new BadRequestException('Session ID cannot be empty.');
     }
 
-    const command = new CompleteTreatmentSessionCommand({
-      sessionId,
-    });
+    const trustedContext = this.extractTrustedTenantContext(user);
+    const command = new CompleteTreatmentSessionCommand(
+      {
+        sessionId,
+      },
+      undefined,
+      undefined,
+      trustedContext,
+    );
 
     const result = await this.completeSessionHandler.execute(command);
 
@@ -462,14 +537,19 @@ export class TreatmentSessionsController {
   @ApiParam({ name: 'id', description: 'Treatment session unique identifier' })
   @ApiResponse({ status: 200, description: 'Billing information retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Session not found' })
-  public async getSessionBillingInfo(@Param('id') sessionId: string) {
+  public async getSessionBillingInfo(
+    @Param('id') sessionId: string,
+    @CurrentUser() user?: AuthenticatedUserPayload,
+  ) {
     if (!sessionId || sessionId.trim().length === 0) {
       throw new BadRequestException('Session ID cannot be empty.');
     }
     if (!this.therapistCheckoutService) {
       throw new UnprocessableEntityException('Therapist checkout service is not configured.');
     }
-    return this.therapistCheckoutService.getSessionBillingInfo(sessionId);
+    this.extractTrustedTenantContext(user);
+    const currentUser = this.mapCurrentUser(user);
+    return this.therapistCheckoutService.getSessionBillingInfo(sessionId, currentUser);
   }
 
   @Post('sessions/:id/checkout')
@@ -509,6 +589,7 @@ export class TreatmentSessionsController {
   public async cancelSession(
     @Param('id') sessionId: string,
     @Body() dto: CancelTreatmentSessionDto,
+    @CurrentUser() user?: AuthenticatedUserPayload,
   ) {
     if (!sessionId || sessionId.trim().length === 0) {
       throw new BadRequestException('Session ID cannot be empty.');
@@ -517,10 +598,16 @@ export class TreatmentSessionsController {
       throw new BadRequestException('Cancellation reason is required.');
     }
 
-    const command = new CancelTreatmentSessionCommand({
-      sessionId,
-      reason: dto.reason,
-    });
+    const trustedContext = this.extractTrustedTenantContext(user);
+    const command = new CancelTreatmentSessionCommand(
+      {
+        sessionId,
+        reason: dto.reason,
+      },
+      undefined,
+      undefined,
+      trustedContext,
+    );
 
     const result = await this.cancelSessionHandler.execute(command);
 
@@ -550,10 +637,13 @@ export class TreatmentSessionsController {
   public async getTreatmentHistory(
     @Param('clientId') clientId: string,
     @Query() queryDto: TreatmentHistoryQueryDto,
+    @CurrentUser() user?: AuthenticatedUserPayload,
   ) {
     if (!clientId || clientId.trim().length === 0) {
       throw new BadRequestException('Client ID cannot be empty.');
     }
+
+    const trustedContext = this.extractTrustedTenantContext(user);
 
     const dateFrom = queryDto.dateFrom ? new Date(queryDto.dateFrom) : undefined;
     const dateTo = queryDto.dateTo ? new Date(queryDto.dateTo) : undefined;
@@ -573,15 +663,20 @@ export class TreatmentSessionsController {
       statusEnum = queryDto.status as SessionStatus;
     }
 
-    const query = new GetClientTreatmentHistoryQuery({
-      clientId,
-      page: queryDto.page ? Number(queryDto.page) : undefined,
-      limit: queryDto.limit ? Number(queryDto.limit) : undefined,
-      status: statusEnum,
-      therapistId: queryDto.therapistId,
-      dateFrom,
-      dateTo,
-    });
+    const query = new GetClientTreatmentHistoryQuery(
+      {
+        clientId,
+        page: queryDto.page ? Number(queryDto.page) : undefined,
+        limit: queryDto.limit ? Number(queryDto.limit) : undefined,
+        status: statusEnum,
+        therapistId: queryDto.therapistId,
+        dateFrom,
+        dateTo,
+      },
+      undefined,
+      undefined,
+      trustedContext,
+    );
 
     const result = await this.getHistoryHandler.execute(query);
 

@@ -1,4 +1,6 @@
 export * from './appointment-status.enum';
+export * from './legacy-ownership-status.enum';
+export * from './recurrence-ownership-status.enum';
 export * from './room-status.enum';
 export * from './appointment-type.vo';
 export * from './duration.vo';

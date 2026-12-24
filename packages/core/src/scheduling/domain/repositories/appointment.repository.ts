@@ -16,6 +16,7 @@ export interface FindAppointmentsOptions {
  */
 export interface AppointmentRepository {
   findById(id: AppointmentId | string): Promise<Appointment | null>;
+  findByIdForTenant?(id: AppointmentId | string, tenantId: string): Promise<Appointment | null>;
   findBySeriesId?(seriesId: string): Promise<Appointment[]>;
   findConflictingAppointments(
     therapistId: string,
@@ -31,5 +32,18 @@ export interface AppointmentRepository {
     range: TimeRange,
     options?: FindAppointmentsOptions,
   ): Promise<Appointment[]>;
+  findAppointmentsByRangeForTenant?(
+    range: TimeRange,
+    tenantId: string,
+    options?: FindAppointmentsOptions,
+  ): Promise<Appointment[]>;
   save(appointment: Appointment): Promise<void>;
+}
+
+/**
+ * Explicit repository capability for recurrence operations that must inspect
+ * the complete child-appointment inventory of a series (including unresolved or cross-tenant rows).
+ */
+export interface SeriesScopedAppointmentRepository extends AppointmentRepository {
+  findBySeriesId(seriesId: string): Promise<Appointment[]>;
 }

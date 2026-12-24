@@ -26,6 +26,7 @@ describe('CalendarProjectionService & CalendarGridMapper', () => {
   ): Appointment => {
     const range = TimeRange.create(new Date(startIso), new Date(endIso));
     return Appointment.create({
+      tenantId: 'tenant-1',
       clientId,
       therapistId,
       roomId,

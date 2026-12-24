@@ -1,4 +1,5 @@
 import { Query } from '../../shared/query.interface';
+import { TrustedAppointmentCommandContext } from '../../shared/tenant-appointment-lookup';
 
 export interface GetTherapistCalendarQueryInput {
   readonly therapistId: string;
@@ -19,6 +20,7 @@ export class GetTherapistCalendarQuery implements Query {
     input: GetTherapistCalendarQueryInput,
     queryId?: string,
     timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedAppointmentCommandContext,
   ) {
     if (!input || !input.therapistId) {
       throw new Error('therapistId is required for GetTherapistCalendarQuery.');

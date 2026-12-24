@@ -273,6 +273,7 @@ describe('AI-13.6.5 Durable Booking Idempotency, Concurrency & Recovery (Postgre
         startTime: op.snapshot.startTimeIso,
         endTime: op.snapshot.endTimeIso,
       },
+      trustedContext: makeTrustedContext(),
     });
     await store.recordOutcome({
       operationId: op.operationId,

@@ -5,12 +5,16 @@ import { RecurrenceSeriesId } from './value-objects/recurrence-series-id.vo';
 import { RecurrencePattern } from './value-objects/recurrence-pattern.vo';
 import { RecurrenceException } from './value-objects/recurrence-exception.vo';
 import { SeriesStatus } from './value-objects/series-status.enum';
+import { RecurrenceOwnershipStatus } from '../value-objects/recurrence-ownership-status.enum';
 import { RecurringAppointmentCreatedEvent } from '../events/recurring-appointment-created.event';
 import { RecurringSeriesCancelledEvent } from '../events/recurring-series-cancelled.event';
 import { OccurrenceSkippedEvent } from '../events/occurrence-skipped.event';
 
 export interface RecurrenceSeriesProps {
   readonly id: RecurrenceSeriesId;
+  readonly tenantId: string | null;
+  readonly ownershipStatus: RecurrenceOwnershipStatus;
+  readonly createdBy?: string | null;
   readonly pattern: RecurrencePattern;
   readonly clientId: string;
   readonly therapistId: string;
@@ -26,6 +30,8 @@ export interface RecurrenceSeriesProps {
 
 export interface CreateRecurrenceSeriesParams {
   readonly id?: RecurrenceSeriesId;
+  readonly tenantId?: string;
+  readonly createdBy?: string | null;
   readonly pattern: RecurrencePattern;
   readonly clientId: string;
   readonly therapistId: string;
@@ -42,6 +48,9 @@ export interface TargetOccurrenceInfo {
 
 export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
   private readonly _id: RecurrenceSeriesId;
+  private readonly _tenantId: string | null;
+  private readonly _ownershipStatus: RecurrenceOwnershipStatus;
+  private readonly _createdBy: string | null;
   private _version: number;
   private _pattern: RecurrencePattern;
   private _clientId: string;
@@ -69,7 +78,25 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
       throw new Error('serviceType is required for RecurrenceSeries.');
     }
 
+    const normalizedTenantId =
+      typeof props.tenantId === 'string' && props.tenantId.trim().length > 0
+        ? props.tenantId.trim()
+        : null;
+    const normalizedCreatedBy =
+      typeof props.createdBy === 'string' && props.createdBy.trim().length > 0
+        ? props.createdBy.trim()
+        : null;
+
+    RecurrenceSeries.assertOwnershipInvariant(
+      props.ownershipStatus,
+      normalizedTenantId,
+      props.tenantId,
+    );
+
     this._id = props.id;
+    this._tenantId = normalizedTenantId;
+    this._ownershipStatus = props.ownershipStatus;
+    this._createdBy = normalizedCreatedBy;
     this._version = props.version;
     this._pattern = props.pattern;
     this._clientId = props.clientId.trim();
@@ -83,12 +110,48 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
     this._updatedAt = props.updatedAt;
   }
 
+  private static assertOwnershipInvariant(
+    ownershipStatus: RecurrenceOwnershipStatus,
+    normalizedTenantId: string | null,
+    rawTenantId: string | null,
+  ): void {
+    if (!Object.values(RecurrenceOwnershipStatus).includes(ownershipStatus)) {
+      throw new Error(`Invalid RecurrenceOwnershipStatus '${String(ownershipStatus)}'.`);
+    }
+
+    if (
+      ownershipStatus === RecurrenceOwnershipStatus.UNRESOLVED ||
+      ownershipStatus === RecurrenceOwnershipStatus.RECONCILIATION_REQUIRED
+    ) {
+      if (rawTenantId !== null && rawTenantId !== undefined) {
+        throw new Error(
+          `RecurrenceSeries with ownershipStatus '${ownershipStatus}' must have tenantId = null.`,
+        );
+      }
+      return;
+    }
+
+    if (!normalizedTenantId) {
+      throw new Error(
+        `RecurrenceSeries with ownershipStatus '${ownershipStatus}' requires a non-empty tenantId.`,
+      );
+    }
+  }
+
   public static create(params: CreateRecurrenceSeriesParams, clock?: Clock): RecurrenceSeries {
+    const trustedTenantId = typeof params.tenantId === 'string' ? params.tenantId.trim() : '';
+    if (!trustedTenantId) {
+      throw new Error('Trusted tenantId is required to create a RecurrenceSeries.');
+    }
+
     const id = params.id ?? RecurrenceSeriesId.create();
     const now = clock ? clock.now() : new Date();
 
     const series = new RecurrenceSeries({
       id,
+      tenantId: trustedTenantId,
+      ownershipStatus: RecurrenceOwnershipStatus.VERIFIED,
+      createdBy: params.createdBy ?? null,
       pattern: params.pattern,
       clientId: params.clientId,
       therapistId: params.therapistId,
@@ -131,6 +194,18 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
 
   public get seriesId(): RecurrenceSeriesId {
     return this._id;
+  }
+
+  public get tenantId(): string | null {
+    return this._tenantId;
+  }
+
+  public get ownershipStatus(): RecurrenceOwnershipStatus {
+    return this._ownershipStatus;
+  }
+
+  public get createdBy(): string | null {
+    return this._createdBy;
   }
 
   public get version(): number {
@@ -194,6 +269,17 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
     this._updatedAt = clock ? clock.now() : new Date();
   }
 
+  private assertMutableOwnership(operation: string): void {
+    if (
+      this._ownershipStatus === RecurrenceOwnershipStatus.UNRESOLVED ||
+      this._ownershipStatus === RecurrenceOwnershipStatus.RECONCILIATION_REQUIRED
+    ) {
+      throw new Error(
+        `Cannot ${operation} on a RecurrenceSeries with '${this._ownershipStatus}' ownership status.`,
+      );
+    }
+  }
+
   /**
    * Skips a specific occurrence index within the series idempotently.
    * Returns true if newly skipped, false if already skipped.
@@ -204,6 +290,7 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
     reason?: string,
     clock?: Clock,
   ): boolean {
+    this.assertMutableOwnership('skip occurrence');
     if (this._status !== SeriesStatus.ACTIVE) {
       throw new Error(
         `Cannot skip occurrence on non-active recurrence series (Status: '${this._status}').`,
@@ -252,6 +339,7 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
     reason?: string,
     clock?: Clock,
   ): void {
+    this.assertMutableOwnership('record modified exception');
     if (this._status !== SeriesStatus.ACTIVE) {
       return;
     }
@@ -269,6 +357,7 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
    * Terminates this series at the specified cutoff date (used by Cutoff-and-Fork for future edits).
    */
   public terminateAt(cutoffDate: Date, clock?: Clock): void {
+    this.assertMutableOwnership('terminate');
     if (this._status === SeriesStatus.CANCELLED) {
       throw new Error('Cannot terminate an already cancelled series.');
     }
@@ -298,6 +387,7 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
    * Cancels the recurring series.
    */
   public cancel(reason: string, clock?: Clock): void {
+    this.assertMutableOwnership('cancel');
     if (this._status === SeriesStatus.CANCELLED) {
       throw new Error('Recurrence series is already cancelled.');
     }
@@ -326,6 +416,7 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
    * Computes target occurrence dates and identifies exception status for each occurrence index.
    */
   public computeTargetOccurrenceDates(limitDate?: Date, maxCount?: number): TargetOccurrenceInfo[] {
+    this.assertMutableOwnership('compute target occurrence dates');
     const rawDates = this._pattern.generateOccurrenceDates(limitDate, maxCount);
 
     return rawDates.map((date, index) => {

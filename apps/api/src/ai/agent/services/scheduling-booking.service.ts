@@ -237,15 +237,20 @@ export class SchedulingBookingService implements ISchedulingBookingPort {
       },
       async () => {
         try {
-          const command = new CreateAppointmentCommand({
-            clientId: operation.snapshot.clientId,
-            therapistId: operation.snapshot.therapistId,
-            roomId: operation.snapshot.roomId,
-            type: operation.snapshot.serviceType,
-            startTime: operation.snapshot.startTimeIso,
-            endTime: operation.snapshot.endTimeIso,
-            requestToken: operation.idempotencyKey,
-          });
+          const command = new CreateAppointmentCommand(
+            {
+              clientId: operation.snapshot.clientId,
+              therapistId: operation.snapshot.therapistId,
+              roomId: operation.snapshot.roomId,
+              type: operation.snapshot.serviceType,
+              startTime: operation.snapshot.startTimeIso,
+              endTime: operation.snapshot.endTimeIso,
+              requestToken: operation.idempotencyKey,
+            },
+            undefined,
+            undefined,
+            { tenantId: trustedContext.tenantId },
+          );
 
           const appResult = await this.createAppointmentHandler!.execute(command);
           if (!appResult.isSuccess) {
@@ -366,13 +371,18 @@ export class SchedulingBookingService implements ISchedulingBookingPort {
     if (this.findAppointmentsByRangeHandler) {
       try {
         const rangeRes = await this.findAppointmentsByRangeHandler.execute(
-          new FindAppointmentsByRangeQuery({
-            startTime: operation.snapshot.startTimeIso,
-            endTime: operation.snapshot.endTimeIso,
-            therapistId: operation.snapshot.therapistId,
-            clientId: operation.snapshot.clientId,
-            roomId: operation.snapshot.roomId,
-          }),
+          new FindAppointmentsByRangeQuery(
+            {
+              startTime: operation.snapshot.startTimeIso,
+              endTime: operation.snapshot.endTimeIso,
+              therapistId: operation.snapshot.therapistId,
+              clientId: operation.snapshot.clientId,
+              roomId: operation.snapshot.roomId,
+            },
+            undefined,
+            undefined,
+            { tenantId: trustedContext.tenantId },
+          ),
         );
 
         if (rangeRes.isSuccess) {

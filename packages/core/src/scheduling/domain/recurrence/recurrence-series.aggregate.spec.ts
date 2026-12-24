@@ -1,7 +1,9 @@
 import { RecurrenceSeries } from './recurrence-series.aggregate';
+import { RecurrenceSeriesId } from './value-objects/recurrence-series-id.vo';
 import { RecurrencePattern } from './value-objects/recurrence-pattern.vo';
 import { RecurrenceFrequency } from './value-objects/recurrence-frequency.enum';
 import { SeriesStatus } from './value-objects/series-status.enum';
+import { RecurrenceOwnershipStatus } from '../value-objects/recurrence-ownership-status.enum';
 import { TestClock } from '../shared/clock';
 
 describe('RecurrenceSeries Aggregate & Value Objects (Domain Layer)', () => {
@@ -149,6 +151,7 @@ describe('RecurrenceSeries Aggregate & Value Objects (Domain Layer)', () => {
 
       const series = RecurrenceSeries.create(
         {
+          tenantId: 'tenant-1',
           pattern,
           clientId: 'client_rec',
           therapistId: 'therapist_rec',
@@ -179,6 +182,7 @@ describe('RecurrenceSeries Aggregate & Value Objects (Domain Layer)', () => {
 
       expect(() =>
         RecurrenceSeries.create({
+          tenantId: 'tenant-1',
           pattern,
           clientId: '',
           therapistId: 'therapist_1',
@@ -199,6 +203,7 @@ describe('RecurrenceSeries Aggregate & Value Objects (Domain Layer)', () => {
 
       const series = RecurrenceSeries.create(
         {
+          tenantId: 'tenant-1',
           pattern,
           clientId: 'client_rec',
           therapistId: 'therapist_rec',
@@ -234,6 +239,7 @@ describe('RecurrenceSeries Aggregate & Value Objects (Domain Layer)', () => {
 
       const series = RecurrenceSeries.create(
         {
+          tenantId: 'tenant-1',
           pattern,
           clientId: 'c_dup',
           therapistId: 't_dup',
@@ -271,6 +277,7 @@ describe('RecurrenceSeries Aggregate & Value Objects (Domain Layer)', () => {
 
       const series = RecurrenceSeries.create(
         {
+          tenantId: 'tenant-1',
           pattern,
           clientId: 'c_cancel',
           therapistId: 't_cancel',
@@ -299,6 +306,7 @@ describe('RecurrenceSeries Aggregate & Value Objects (Domain Layer)', () => {
 
       const series = RecurrenceSeries.create(
         {
+          tenantId: 'tenant-1',
           pattern,
           clientId: 'c_err',
           therapistId: 't_err',
@@ -313,6 +321,151 @@ describe('RecurrenceSeries Aggregate & Value Objects (Domain Layer)', () => {
       expect(() =>
         series.skipOccurrence(0, new Date('2026-08-15T10:00:00.000Z'), 'Skip', testClock),
       ).toThrow("Cannot skip occurrence on non-active recurrence series (Status: 'CANCELLED').");
+    });
+  });
+
+  describe('RecurrenceSeries Ownership Invariants & Mutation Guards (PRO-05B.4.2)', () => {
+    const validPattern = RecurrencePattern.create({
+      frequency: RecurrenceFrequency.WEEKLY,
+      startDate: new Date('2026-08-15T10:00:00.000Z'),
+      localStartTime: { hour: 10, minute: 0 },
+      durationMinutes: 60,
+    });
+
+    it('requires trusted tenantId on create() and initializes VERIFIED with optional createdBy', () => {
+      expect(() =>
+        RecurrenceSeries.create(
+          {
+            pattern: validPattern,
+            clientId: 'c1',
+            therapistId: 't1',
+            roomId: 'r1',
+            serviceType: 'TREATMENT',
+          },
+          testClock,
+        ),
+      ).toThrow('Trusted tenantId is required');
+
+      const series = RecurrenceSeries.create(
+        {
+          tenantId: 'tenant-1',
+          createdBy: 'usr_owner_1',
+          pattern: validPattern,
+          clientId: 'c1',
+          therapistId: 't1',
+          roomId: 'r1',
+          serviceType: 'TREATMENT',
+        },
+        testClock,
+      );
+
+      expect(series.tenantId).toBe('tenant-1');
+      expect(series.ownershipStatus).toBe(RecurrenceOwnershipStatus.VERIFIED);
+      expect(series.createdBy).toBe('usr_owner_1');
+    });
+
+    it('reconstitutes all four ownership states and rejects invalid combinations', () => {
+      const base = {
+        id: RecurrenceSeriesId.create('series_reconstitute'),
+        pattern: validPattern,
+        clientId: 'c1',
+        therapistId: 't1',
+        roomId: 'r1',
+        serviceType: 'TREATMENT',
+        status: SeriesStatus.ACTIVE,
+        version: 1,
+        createdAt: testClock.now(),
+        updatedAt: testClock.now(),
+      };
+
+      const unresolved = RecurrenceSeries.reconstitute({
+        ...base,
+        tenantId: null,
+        ownershipStatus: RecurrenceOwnershipStatus.UNRESOLVED,
+        createdBy: null,
+      });
+      expect(unresolved.tenantId).toBeNull();
+      expect(unresolved.ownershipStatus).toBe(RecurrenceOwnershipStatus.UNRESOLVED);
+      expect(unresolved.createdBy).toBeNull();
+
+      const reconRequired = RecurrenceSeries.reconstitute({
+        ...base,
+        tenantId: null,
+        ownershipStatus: RecurrenceOwnershipStatus.RECONCILIATION_REQUIRED,
+      });
+      expect(reconRequired.ownershipStatus).toBe(RecurrenceOwnershipStatus.RECONCILIATION_REQUIRED);
+
+      const reconciled = RecurrenceSeries.reconstitute({
+        ...base,
+        tenantId: 'tenant-1',
+        ownershipStatus: RecurrenceOwnershipStatus.RECONCILED,
+      });
+      expect(reconciled.tenantId).toBe('tenant-1');
+      expect(reconciled.ownershipStatus).toBe(RecurrenceOwnershipStatus.RECONCILED);
+
+      expect(() =>
+        RecurrenceSeries.reconstitute({
+          ...base,
+          tenantId: null,
+          ownershipStatus: RecurrenceOwnershipStatus.VERIFIED,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        RecurrenceSeries.reconstitute({
+          ...base,
+          tenantId: 'tenant-1',
+          ownershipStatus: RecurrenceOwnershipStatus.UNRESOLVED,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        RecurrenceSeries.reconstitute({
+          ...base,
+          tenantId: 'tenant-1',
+          ownershipStatus: RecurrenceOwnershipStatus.RECONCILIATION_REQUIRED,
+        }),
+      ).toThrow();
+    });
+
+    it('rejects ordinary lifecycle mutations and occurrence calculation on UNRESOLVED and RECONCILIATION_REQUIRED series', () => {
+      for (const blockedStatus of [
+        RecurrenceOwnershipStatus.UNRESOLVED,
+        RecurrenceOwnershipStatus.RECONCILIATION_REQUIRED,
+      ]) {
+        const series = RecurrenceSeries.reconstitute({
+          id: RecurrenceSeriesId.create(`series_${blockedStatus}`),
+          tenantId: null,
+          ownershipStatus: blockedStatus,
+          createdBy: null,
+          pattern: validPattern,
+          clientId: 'c1',
+          therapistId: 't1',
+          roomId: 'r1',
+          serviceType: 'TREATMENT',
+          status: SeriesStatus.ACTIVE,
+          version: 1,
+          createdAt: testClock.now(),
+          updatedAt: testClock.now(),
+        });
+
+        expect(() => series.cancel('Cannot cancel', testClock)).toThrow(blockedStatus);
+        expect(() =>
+          series.skipOccurrence(0, new Date('2026-08-15T10:00:00.000Z'), 'Skip', testClock),
+        ).toThrow(blockedStatus);
+        expect(() =>
+          series.recordModifiedException(
+            0,
+            new Date('2026-08-15T10:00:00.000Z'),
+            'Edit',
+            testClock,
+          ),
+        ).toThrow(blockedStatus);
+        expect(() => series.terminateAt(new Date('2026-08-22T10:00:00.000Z'), testClock)).toThrow(
+          blockedStatus,
+        );
+        expect(() => series.computeTargetOccurrenceDates()).toThrow(blockedStatus);
+      }
     });
   });
 });

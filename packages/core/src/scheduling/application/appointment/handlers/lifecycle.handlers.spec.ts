@@ -42,6 +42,7 @@ describe('Lifecycle Command Handlers', () => {
     it('should transition SCHEDULED appointment to CONFIRMED and save aggregate', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -55,10 +56,15 @@ describe('Lifecycle Command Handlers', () => {
       mockApptRepo.findById.mockResolvedValueOnce(appt);
       const handler = new ConfirmAppointmentHandler(mockApptRepo, clock);
 
-      const command = new ConfirmAppointmentCommand({
-        appointmentId: 'appt_1',
-        expectedVersion: 1,
-      });
+      const command = new ConfirmAppointmentCommand(
+        {
+          appointmentId: 'appt_1',
+          expectedVersion: 1,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 
@@ -70,6 +76,7 @@ describe('Lifecycle Command Handlers', () => {
     it('should fail on version mismatch', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -83,10 +90,15 @@ describe('Lifecycle Command Handlers', () => {
       mockApptRepo.findById.mockResolvedValueOnce(appt);
       const handler = new ConfirmAppointmentHandler(mockApptRepo, clock);
 
-      const command = new ConfirmAppointmentCommand({
-        appointmentId: 'appt_1',
-        expectedVersion: 999,
-      });
+      const command = new ConfirmAppointmentCommand(
+        {
+          appointmentId: 'appt_1',
+          expectedVersion: 999,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 
@@ -99,6 +111,7 @@ describe('Lifecycle Command Handlers', () => {
     it('should transition appointment to CHECKED_IN and save aggregate', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_2'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -112,10 +125,15 @@ describe('Lifecycle Command Handlers', () => {
       mockApptRepo.findById.mockResolvedValueOnce(appt);
       const handler = new CheckInAppointmentHandler(mockApptRepo, clock);
 
-      const command = new CheckInAppointmentCommand({
-        appointmentId: 'appt_2',
-        expectedVersion: 1,
-      });
+      const command = new CheckInAppointmentCommand(
+        {
+          appointmentId: 'appt_2',
+          expectedVersion: 1,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 
@@ -129,6 +147,7 @@ describe('Lifecycle Command Handlers', () => {
     it('should transition IN_PROGRESS appointment to COMPLETED and save aggregate', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_3'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -145,10 +164,15 @@ describe('Lifecycle Command Handlers', () => {
       mockApptRepo.findById.mockResolvedValueOnce(appt);
       const handler = new CompleteAppointmentHandler(mockApptRepo, clock);
 
-      const command = new CompleteAppointmentCommand({
-        appointmentId: 'appt_3',
-        expectedVersion: 4,
-      });
+      const command = new CompleteAppointmentCommand(
+        {
+          appointmentId: 'appt_3',
+          expectedVersion: 4,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 
@@ -159,6 +183,9 @@ describe('Lifecycle Command Handlers', () => {
 
     it('should fail when attempting to complete a CANCELLED appointment', async () => {
       const appt = Appointment.reconstitute({
+        tenantId: 'tenant-1',
+        ownershipStatus: 'VERIFIED' as any,
+        legacyPractitionerLabel: null,
         id: AppointmentId.create('appt_3'),
         version: 2,
         status: AppointmentStatus.CANCELLED,
@@ -175,10 +202,15 @@ describe('Lifecycle Command Handlers', () => {
       mockApptRepo.findById.mockResolvedValueOnce(appt);
       const handler = new CompleteAppointmentHandler(mockApptRepo, clock);
 
-      const command = new CompleteAppointmentCommand({
-        appointmentId: 'appt_3',
-        expectedVersion: 2,
-      });
+      const command = new CompleteAppointmentCommand(
+        {
+          appointmentId: 'appt_3',
+          expectedVersion: 2,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 
@@ -191,6 +223,7 @@ describe('Lifecycle Command Handlers', () => {
     it('should transition SCHEDULED appointment to NO_SHOW and save aggregate', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_4'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -204,11 +237,16 @@ describe('Lifecycle Command Handlers', () => {
       mockApptRepo.findById.mockResolvedValueOnce(appt);
       const handler = new MarkNoShowHandler(mockApptRepo, clock);
 
-      const command = new MarkNoShowCommand({
-        appointmentId: 'appt_4',
-        expectedVersion: 1,
-        reason: 'Client did not arrive',
-      });
+      const command = new MarkNoShowCommand(
+        {
+          appointmentId: 'appt_4',
+          expectedVersion: 1,
+          reason: 'Client did not arrive',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 

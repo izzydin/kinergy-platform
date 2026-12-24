@@ -635,6 +635,7 @@ describe('AI-13.11.2 — Comprehensive Workflow Validation (Real Graph + Real Do
     const apptId = AppointmentId.create(randomUUID());
     const seeded = Appointment.create(
       {
+        tenantId: 'tenant-11-2',
         id: apptId,
         clientId: 'client-carlos-lopez',
         therapistId: 'prof-maria',

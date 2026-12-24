@@ -68,6 +68,7 @@ describe('Source Validation Hexagonal Adapters (ADR-0139)', () => {
       const result = await adapter.validate({
         sourceType: SaleSourceType.KINESIOLOGY_SESSION,
         sourceId: 'sess_100',
+        tenantId: 'tenant-kinergy-main',
       });
 
       expect(result.isValid).toBe(true);
@@ -94,6 +95,7 @@ describe('Source Validation Hexagonal Adapters (ADR-0139)', () => {
       const result = await adapter.validate({
         sourceType: SaleSourceType.KINESIOLOGY_SESSION,
         sourceId: 'sess_100',
+        tenantId: 'tenant-kinergy-main',
       });
 
       expect(result.isValid).toBe(false);
@@ -112,6 +114,7 @@ describe('Source Validation Hexagonal Adapters (ADR-0139)', () => {
       const result = await adapter.validate({
         sourceType: SaleSourceType.KINESIOLOGY_SESSION,
         sourceId: 'sess_100',
+        tenantId: 'tenant-kinergy-main',
       });
 
       expect(result.isValid).toBe(false);
@@ -127,6 +130,7 @@ describe('Source Validation Hexagonal Adapters (ADR-0139)', () => {
       const result = await adapter.validate({
         sourceType: SaleSourceType.KINESIOLOGY_SESSION,
         sourceId: 'sess_missing',
+        tenantId: 'tenant-kinergy-main',
       });
 
       expect(result.isValid).toBe(false);
@@ -165,6 +169,7 @@ describe('Source Validation Hexagonal Adapters (ADR-0139)', () => {
       const result = await adapter.validate({
         sourceType: SaleSourceType.KINESIOLOGY_SESSION,
         sourceId: 'sess_100',
+        tenantId: 'tenant-kinergy-main',
       });
 
       expect(result.isValid).toBe(false);

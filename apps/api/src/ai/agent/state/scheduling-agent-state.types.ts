@@ -16,7 +16,13 @@ import {
   pendingRescheduleOperationSchema,
 } from '../contracts/scheduling-modification-operation.contract';
 import { SCHEDULING_INTENTS, type SchedulingIntent } from '../contracts/scheduling-intent.taxonomy';
-import type { SchedulingExtractionResult } from '../contracts/scheduling-extraction.contract';
+import {
+  PROFESSIONAL_PREFERENCE_MODES,
+  PROFESSIONAL_PREFERENCE_ROLES,
+  type ProfessionalPreferenceMode,
+  type ProfessionalPreferenceRole,
+  type SchedulingExtractionResult,
+} from '../contracts/scheduling-extraction.contract';
 import { checkAppointmentAvailabilityToolOutputSchema } from '../contracts/scheduling-tool.contract';
 
 export const SCHEDULING_AGENT_STATE_VERSION = 1 as const;
@@ -47,6 +53,17 @@ export interface SchedulingConversationRef {
   readonly lastUserMessageId: string | null;
 }
 
+export interface UntrustedProfessionalPreference {
+  readonly mode: ProfessionalPreferenceMode;
+  readonly requestedRole: ProfessionalPreferenceRole | null;
+  readonly rawMention: string | null;
+}
+
+export interface ValidatedProfessionalPreference {
+  readonly mode: ProfessionalPreferenceMode;
+  readonly requestedRole: ProfessionalPreferenceRole | null;
+}
+
 /**
  * Untrusted conversational / LLM-extracted values.
  * Must never be treated as verified domain facts or authorization context.
@@ -58,6 +75,7 @@ export interface UntrustedSchedulingExtraction {
   readonly rawTimeText: string | null;
   readonly rawServiceTypeText: string | null;
   readonly rawReasonText: string | null;
+  readonly professionalPreference?: UntrustedProfessionalPreference | null;
 }
 
 export interface ValidatedEntityReference {
@@ -108,6 +126,7 @@ export interface ValidatedSchedulingWorkingState {
   readonly discoveredAppointments?: readonly DiscoveredAppointmentSummary[] | null;
   readonly rescheduleOperation?: PendingRescheduleOperation | null;
   readonly cancelOperation?: PendingCancelOperation | null;
+  readonly professionalPreference?: ValidatedProfessionalPreference | null;
 }
 
 export interface SchedulingExecutionMetadata {
@@ -158,6 +177,21 @@ export const schedulingConversationRefSchema = z
   })
   .strict();
 
+export const untrustedProfessionalPreferenceSchema = z
+  .object({
+    mode: z.enum(PROFESSIONAL_PREFERENCE_MODES),
+    requestedRole: z.enum(PROFESSIONAL_PREFERENCE_ROLES).nullable(),
+    rawMention: z.string().nullable(),
+  })
+  .strict();
+
+export const validatedProfessionalPreferenceSchema = z
+  .object({
+    mode: z.enum(PROFESSIONAL_PREFERENCE_MODES),
+    requestedRole: z.enum(PROFESSIONAL_PREFERENCE_ROLES).nullable(),
+  })
+  .strict();
+
 export const untrustedSchedulingExtractionSchema = z
   .object({
     rawClientQuery: z.string().nullable(),
@@ -166,6 +200,7 @@ export const untrustedSchedulingExtractionSchema = z
     rawTimeText: z.string().nullable(),
     rawServiceTypeText: z.string().nullable(),
     rawReasonText: z.string().nullable(),
+    professionalPreference: untrustedProfessionalPreferenceSchema.nullable().optional(),
   })
   .strict();
 
@@ -238,6 +273,7 @@ export const validatedSchedulingWorkingStateSchema = z
       .optional(),
     rescheduleOperation: pendingRescheduleOperationSchema.nullable().optional(),
     cancelOperation: pendingCancelOperationSchema.nullable().optional(),
+    professionalPreference: validatedProfessionalPreferenceSchema.nullable().optional(),
   })
   .strict();
 
@@ -331,6 +367,7 @@ export function createInitialSchedulingAgentState(params: {
 export function toUntrustedSchedulingExtraction(
   extraction: SchedulingExtractionResult,
 ): UntrustedSchedulingExtraction {
+  const pref = extraction.entities.professionalPreference;
   return {
     rawClientQuery: extraction.entities.beneficiary.rawMention,
     rawProfessionalQuery: extraction.entities.assignedProfessional.rawMention,
@@ -338,6 +375,45 @@ export function toUntrustedSchedulingExtraction(
     rawTimeText: extraction.entities.requestedTime.rawMention,
     rawServiceTypeText: extraction.entities.serviceType.rawMention,
     rawReasonText: extraction.entities.reason.rawMention,
+    ...(pref
+      ? {
+          professionalPreference: {
+            mode: pref.mode,
+            requestedRole: pref.requestedRole,
+            rawMention: pref.rawMention,
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * Resolves the effective professional preference from workflow state, safely
+ * defaulting legacy checkpoints that lack the professionalPreference field.
+ */
+export function resolveEffectiveProfessionalPreference(
+  state: Pick<SchedulingAgentState, 'untrustedExtraction' | 'validatedState'>,
+): ValidatedProfessionalPreference {
+  const validatedPref = state.validatedState.professionalPreference;
+  if (validatedPref) {
+    return validatedPref;
+  }
+  const untrustedPref = state.untrustedExtraction.professionalPreference;
+  if (untrustedPref) {
+    return {
+      mode: untrustedPref.mode,
+      requestedRole: untrustedPref.mode === 'ROLE_PREFERENCE' ? untrustedPref.requestedRole : null,
+    };
+  }
+  if (state.validatedState.professionalRef || state.untrustedExtraction.rawProfessionalQuery) {
+    return {
+      mode: 'SPECIFIC_PROFESSIONAL',
+      requestedRole: null,
+    };
+  }
+  return {
+    mode: 'UNSPECIFIED',
+    requestedRole: null,
   };
 }
 

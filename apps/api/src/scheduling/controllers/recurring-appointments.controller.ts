@@ -1,15 +1,12 @@
 import {
-  BadRequestException,
-  Body,
-  ConflictException,
   Controller,
+  ForbiddenException,
   HttpCode,
   HttpStatus,
-  NotFoundException,
   Param,
   Patch,
   Post,
-  UnprocessableEntityException,
+  Body,
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
@@ -18,11 +15,7 @@ import { AuthenticationGuard } from '../../platform/identity/guards/authenticati
 import { AuthorizationGuard } from '../../platform/identity/authorization/authorization.guard';
 import { Permissions, Roles } from '../../platform/identity/decorators';
 import {
-  CreateRecurrenceSeriesCommand,
-  SkipRecurrenceOccurrenceCommand,
-  EditSingleOccurrenceCommand,
-  EditFutureOccurrencesCommand,
-  CancelRecurrenceSeriesCommand,
+  AppointmentDTO,
   CreateRecurrenceSeriesHandler,
   SkipRecurrenceOccurrenceHandler,
   EditSingleOccurrenceHandler,
@@ -41,6 +34,9 @@ import {
   CancelRecurrenceSeriesResponseDto,
 } from '../dto';
 import { SchedulingExceptionFilter } from '../filters/scheduling-exception.filter';
+
+const RECURRENCE_DISABLED_MESSAGE =
+  'Recurrence series operations are temporarily disabled until tenant ownership is established on RecurrenceSeries.';
 
 @ApiTags('Recurring Appointments')
 @ApiBearerAuth()
@@ -76,34 +72,10 @@ export class RecurringAppointmentsController {
   @ApiResponse({ status: 409, description: 'Conflict detected during occurrence generation.' })
   @ApiResponse({ status: 422, description: 'Booking policy or duration violation.' })
   public async createSeries(
-    @Body() dto: CreateRecurrenceSeriesRequestDto,
+    @Body() _dto: CreateRecurrenceSeriesRequestDto,
   ): Promise<CreateRecurrenceSeriesResponseDto> {
-    const command = new CreateRecurrenceSeriesCommand({
-      clientId: dto.clientId,
-      therapistId: dto.therapistId,
-      roomId: dto.roomId,
-      serviceType: dto.serviceType,
-      frequency: dto.frequency,
-      startDate: dto.startDate,
-      endDate: dto.endDate,
-      maxOccurrences: dto.maxOccurrences,
-      localStartTime: dto.localStartTime,
-      durationMinutes: dto.durationMinutes,
-      timezone: dto.timezone,
-      horizonDays: dto.horizonDays,
-    });
-
-    const result = await this.createSeriesHandler.execute(command);
-
-    if (!result.isSuccess) {
-      const err = result.getError();
-      if (err.toLowerCase().includes('conflict')) {
-        throw new ConflictException(err);
-      }
-      throw new BadRequestException(err);
-    }
-
-    return result.getValue() as unknown as CreateRecurrenceSeriesResponseDto;
+    void this.createSeriesHandler;
+    throw new ForbiddenException(RECURRENCE_DISABLED_MESSAGE);
   }
 
   @Post(':seriesId/skip')
@@ -127,29 +99,11 @@ export class RecurringAppointmentsController {
   @ApiResponse({ status: 404, description: 'Recurrence series not found.' })
   @ApiResponse({ status: 422, description: 'Cannot skip occurrence on non-active series.' })
   public async skipOccurrence(
-    @Param('seriesId') seriesId: string,
-    @Body() dto: SkipOccurrenceRequestDto,
+    @Param('seriesId') _seriesId: string,
+    @Body() _dto: SkipOccurrenceRequestDto,
   ): Promise<SkipOccurrenceResponseDto> {
-    const command = new SkipRecurrenceOccurrenceCommand({
-      seriesId,
-      occurrenceIndex: dto.occurrenceIndex,
-      reason: dto.reason,
-    });
-
-    const result = await this.skipOccurrenceHandler.execute(command);
-
-    if (!result.isSuccess) {
-      const err = result.getError();
-      if (err.toLowerCase().includes('not found')) {
-        throw new NotFoundException(err);
-      }
-      if (err.toLowerCase().includes('non-active') || err.toLowerCase().includes('cancelled')) {
-        throw new UnprocessableEntityException(err);
-      }
-      throw new BadRequestException(err);
-    }
-
-    return result.getValue() as unknown as SkipOccurrenceResponseDto;
+    void this.skipOccurrenceHandler;
+    throw new ForbiddenException(RECURRENCE_DISABLED_MESSAGE);
   }
 
   @Patch('occurrences/:appointmentId')
@@ -176,31 +130,11 @@ export class RecurringAppointmentsController {
   @ApiResponse({ status: 404, description: 'Appointment or parent series not found.' })
   @ApiResponse({ status: 409, description: 'Rescheduling conflict detected.' })
   public async editSingleOccurrence(
-    @Param('appointmentId') appointmentId: string,
-    @Body() dto: EditSingleOccurrenceRequestDto,
-  ) {
-    const command = new EditSingleOccurrenceCommand({
-      appointmentId,
-      startTime: dto.newStartTime ? new Date(dto.newStartTime) : undefined,
-      therapistId: dto.newTherapistId,
-      roomId: dto.newRoomId,
-      reason: dto.rescheduleReason,
-    });
-
-    const result = await this.editSingleOccurrenceHandler.execute(command);
-
-    if (!result.isSuccess) {
-      const err = result.getError();
-      if (err.toLowerCase().includes('not found')) {
-        throw new NotFoundException(err);
-      }
-      if (err.toLowerCase().includes('conflict')) {
-        throw new ConflictException(err);
-      }
-      throw new BadRequestException(err);
-    }
-
-    return result.getValue();
+    @Param('appointmentId') _appointmentId: string,
+    @Body() _dto: EditSingleOccurrenceRequestDto,
+  ): Promise<AppointmentDTO> {
+    void this.editSingleOccurrenceHandler;
+    throw new ForbiddenException(RECURRENCE_DISABLED_MESSAGE);
   }
 
   @Post(':seriesId/edit-future')
@@ -224,36 +158,11 @@ export class RecurringAppointmentsController {
   @ApiResponse({ status: 404, description: 'Recurrence series not found.' })
   @ApiResponse({ status: 422, description: 'Cannot edit future occurrences on non-active series.' })
   public async editFutureOccurrences(
-    @Param('seriesId') seriesId: string,
-    @Body() dto: EditFutureOccurrencesRequestDto,
+    @Param('seriesId') _seriesId: string,
+    @Body() _dto: EditFutureOccurrencesRequestDto,
   ): Promise<EditFutureOccurrencesResponseDto> {
-    const command = new EditFutureOccurrencesCommand({
-      seriesId,
-      fromOccurrenceIndex: dto.fromOccurrenceIndex ?? 0,
-      fromDate: new Date(dto.cutoffDate),
-      newFrequency: dto.newFrequency,
-      newLocalStartTime: dto.newLocalStartTime,
-      newDurationMinutes: dto.newDurationMinutes,
-      newTherapistId: dto.newTherapistId,
-      newRoomId: dto.newRoomId,
-      newEndDate: dto.newEndDate ? new Date(dto.newEndDate) : undefined,
-      newMaxOccurrences: dto.newMaxOccurrences,
-    });
-
-    const result = await this.editFutureOccurrencesHandler.execute(command);
-
-    if (!result.isSuccess) {
-      const err = result.getError();
-      if (err.toLowerCase().includes('not found')) {
-        throw new NotFoundException(err);
-      }
-      if (err.toLowerCase().includes('non-active') || err.toLowerCase().includes('cancelled')) {
-        throw new UnprocessableEntityException(err);
-      }
-      throw new BadRequestException(err);
-    }
-
-    return result.getValue() as unknown as EditFutureOccurrencesResponseDto;
+    void this.editFutureOccurrencesHandler;
+    throw new ForbiddenException(RECURRENCE_DISABLED_MESSAGE);
   }
 
   @Post(':seriesId/cancel')
@@ -276,24 +185,10 @@ export class RecurringAppointmentsController {
   @ApiResponse({ status: 403, description: 'Insufficient privileges.' })
   @ApiResponse({ status: 404, description: 'Recurrence series not found.' })
   public async cancelSeries(
-    @Param('seriesId') seriesId: string,
-    @Body() dto: CancelRecurrenceSeriesRequestDto,
+    @Param('seriesId') _seriesId: string,
+    @Body() _dto: CancelRecurrenceSeriesRequestDto,
   ): Promise<CancelRecurrenceSeriesResponseDto> {
-    const command = new CancelRecurrenceSeriesCommand({
-      seriesId,
-      reason: dto.reason ?? 'Cancelled via Recurring Appointments API',
-    });
-
-    const result = await this.cancelSeriesHandler.execute(command);
-
-    if (!result.isSuccess) {
-      const err = result.getError();
-      if (err.toLowerCase().includes('not found')) {
-        throw new NotFoundException(err);
-      }
-      throw new BadRequestException(err);
-    }
-
-    return result.getValue() as unknown as CancelRecurrenceSeriesResponseDto;
+    void this.cancelSeriesHandler;
+    throw new ForbiddenException(RECURRENCE_DISABLED_MESSAGE);
   }
 }

@@ -267,14 +267,19 @@ describe('Appointment Lifecycle Integration Tests', () => {
 
   it('should complete full successful lifecycle: Create -> Confirm -> CheckIn -> Start -> Complete', async () => {
     // 1. Create Appointment
-    const createCmd = new CreateAppointmentCommand({
-      clientId: 'client_1',
-      therapistId: 'therapist_1',
-      roomId: 'room_1',
-      type: 'TREATMENT',
-      startTime: '2026-08-03T10:00:00.000Z',
-      endTime: '2026-08-03T11:00:00.000Z',
-    });
+    const createCmd = new CreateAppointmentCommand(
+      {
+        clientId: 'client_1',
+        therapistId: 'therapist_1',
+        roomId: 'room_1',
+        type: 'TREATMENT',
+        startTime: '2026-08-03T10:00:00.000Z',
+        endTime: '2026-08-03T11:00:00.000Z',
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const createRes = await createHandler.execute(createCmd);
     expect(createRes.isSuccess).toBe(true);
@@ -283,20 +288,30 @@ describe('Appointment Lifecycle Integration Tests', () => {
     expect(createRes.getValue().version).toBe(1);
 
     // 2. Confirm Appointment
-    const confirmCmd = new ConfirmAppointmentCommand({
-      appointmentId: apptId,
-      expectedVersion: 1,
-    });
+    const confirmCmd = new ConfirmAppointmentCommand(
+      {
+        appointmentId: apptId,
+        expectedVersion: 1,
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
     const confirmRes = await confirmHandler.execute(confirmCmd);
     expect(confirmRes.isSuccess).toBe(true);
     expect(confirmRes.getValue().status).toBe('CONFIRMED');
     expect(confirmRes.getValue().version).toBe(2);
 
     // 3. Check-In Appointment
-    const checkInCmd = new CheckInAppointmentCommand({
-      appointmentId: apptId,
-      expectedVersion: 2,
-    });
+    const checkInCmd = new CheckInAppointmentCommand(
+      {
+        appointmentId: apptId,
+        expectedVersion: 2,
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
     const checkInRes = await checkInHandler.execute(checkInCmd);
     expect(checkInRes.isSuccess).toBe(true);
     expect(checkInRes.getValue().status).toBe('CHECKED_IN');
@@ -310,10 +325,15 @@ describe('Appointment Lifecycle Integration Tests', () => {
     expect(appt.version).toBe(4);
 
     // 5. Complete Session
-    const completeCmd = new CompleteAppointmentCommand({
-      appointmentId: apptId,
-      expectedVersion: 4,
-    });
+    const completeCmd = new CompleteAppointmentCommand(
+      {
+        appointmentId: apptId,
+        expectedVersion: 4,
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
     const completeRes = await completeHandler.execute(completeCmd);
     expect(completeRes.isSuccess).toBe(true);
     expect(completeRes.getValue().status).toBe('COMPLETED');
@@ -322,35 +342,50 @@ describe('Appointment Lifecycle Integration Tests', () => {
 
   it('should complete resource reassignment workflow: AssignTherapist & AssignRoom', async () => {
     const createRes = await createHandler.execute(
-      new CreateAppointmentCommand({
-        clientId: 'client_1',
-        therapistId: 'therapist_1',
-        roomId: 'room_1',
-        type: 'TREATMENT',
-        startTime: '2026-08-03T10:00:00.000Z',
-        endTime: '2026-08-03T11:00:00.000Z',
-      }),
+      new CreateAppointmentCommand(
+        {
+          clientId: 'client_1',
+          therapistId: 'therapist_1',
+          roomId: 'room_1',
+          type: 'TREATMENT',
+          startTime: '2026-08-03T10:00:00.000Z',
+          endTime: '2026-08-03T11:00:00.000Z',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
     const apptId = createRes.getValue().id;
 
     // Reassign Therapist
     const therapistRes = await assignTherapistHandler.execute(
-      new AssignTherapistCommand({
-        appointmentId: apptId,
-        newTherapistId: 'therapist_2',
-        expectedVersion: 1,
-      }),
+      new AssignTherapistCommand(
+        {
+          appointmentId: apptId,
+          newTherapistId: 'therapist_2',
+          expectedVersion: 1,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
     expect(therapistRes.isSuccess).toBe(true);
     expect(therapistRes.getValue().therapistId).toBe('therapist_2');
 
     // Reassign Room
     const roomRes = await assignRoomHandler.execute(
-      new AssignRoomCommand({
-        appointmentId: apptId,
-        newRoomId: 'room_2',
-        expectedVersion: 2,
-      }),
+      new AssignRoomCommand(
+        {
+          appointmentId: apptId,
+          newRoomId: 'room_2',
+          expectedVersion: 2,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
     expect(roomRes.isSuccess).toBe(true);
     expect(roomRes.getValue().roomId).toBe('room_2');
@@ -358,29 +393,44 @@ describe('Appointment Lifecycle Integration Tests', () => {
 
   it('should complete cancellation workflow: Create -> Confirm -> Cancel', async () => {
     const createRes = await createHandler.execute(
-      new CreateAppointmentCommand({
-        clientId: 'client_1',
-        therapistId: 'therapist_1',
-        roomId: 'room_1',
-        type: 'TREATMENT',
-        startTime: '2026-08-03T11:00:00.000Z',
-      }),
+      new CreateAppointmentCommand(
+        {
+          clientId: 'client_1',
+          therapistId: 'therapist_1',
+          roomId: 'room_1',
+          type: 'TREATMENT',
+          startTime: '2026-08-03T11:00:00.000Z',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
     const apptId = createRes.getValue().id;
 
     await confirmHandler.execute(
-      new ConfirmAppointmentCommand({
-        appointmentId: apptId,
-        expectedVersion: 1,
-      }),
+      new ConfirmAppointmentCommand(
+        {
+          appointmentId: apptId,
+          expectedVersion: 1,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
 
     const cancelRes = await cancelHandler.execute(
-      new CancelAppointmentCommand({
-        appointmentId: apptId,
-        reason: 'Client fever',
-        expectedVersion: 2,
-      }),
+      new CancelAppointmentCommand(
+        {
+          appointmentId: apptId,
+          reason: 'Client fever',
+          expectedVersion: 2,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
 
     expect(cancelRes.isSuccess).toBe(true);
@@ -390,13 +440,18 @@ describe('Appointment Lifecycle Integration Tests', () => {
 
   it('should complete no-show workflow: Create -> MarkNoShow', async () => {
     const createRes = await createHandler.execute(
-      new CreateAppointmentCommand({
-        clientId: 'client_1',
-        therapistId: 'therapist_1',
-        roomId: 'room_1',
-        type: 'TREATMENT',
-        startTime: '2026-08-03T12:00:00.000Z',
-      }),
+      new CreateAppointmentCommand(
+        {
+          clientId: 'client_1',
+          therapistId: 'therapist_1',
+          roomId: 'room_1',
+          type: 'TREATMENT',
+          startTime: '2026-08-03T12:00:00.000Z',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
     const apptId = createRes.getValue().id;
 
@@ -404,11 +459,16 @@ describe('Appointment Lifecycle Integration Tests', () => {
     clock.setTime(new Date('2026-08-03T12:30:00.000Z'));
 
     const noShowRes = await noShowHandler.execute(
-      new MarkNoShowCommand({
-        appointmentId: apptId,
-        expectedVersion: 1,
-        reason: 'Client did not show up',
-      }),
+      new MarkNoShowCommand(
+        {
+          appointmentId: apptId,
+          expectedVersion: 1,
+          reason: 'Client did not show up',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
 
     expect(noShowRes.isSuccess).toBe(true);
@@ -417,31 +477,46 @@ describe('Appointment Lifecycle Integration Tests', () => {
 
   it('should reject state mutation when expectedVersion mismatches under optimistic locking race conditions', async () => {
     const createRes = await createHandler.execute(
-      new CreateAppointmentCommand({
-        clientId: 'client_1',
-        therapistId: 'therapist_1',
-        roomId: 'room_1',
-        type: 'TREATMENT',
-        startTime: '2026-08-03T14:00:00.000Z',
-      }),
+      new CreateAppointmentCommand(
+        {
+          clientId: 'client_1',
+          therapistId: 'therapist_1',
+          roomId: 'room_1',
+          type: 'TREATMENT',
+          startTime: '2026-08-03T14:00:00.000Z',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
     const apptId = createRes.getValue().id;
 
     // Concurrent command 1 succeeds
     await confirmHandler.execute(
-      new ConfirmAppointmentCommand({
-        appointmentId: apptId,
-        expectedVersion: 1,
-      }),
+      new ConfirmAppointmentCommand(
+        {
+          appointmentId: apptId,
+          expectedVersion: 1,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
 
     // Concurrent command 2 with stale expectedVersion === 1 fails
     const staleRes = await cancelHandler.execute(
-      new CancelAppointmentCommand({
-        appointmentId: apptId,
-        reason: 'Stale update',
-        expectedVersion: 1, // Mismatches version 2!
-      }),
+      new CancelAppointmentCommand(
+        {
+          appointmentId: apptId,
+          reason: 'Stale update',
+          expectedVersion: 1, // Mismatches version 2!
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
 
     expect(staleRes.isFailure).toBe(true);
@@ -450,33 +525,48 @@ describe('Appointment Lifecycle Integration Tests', () => {
 
   it('should reject state mutation on terminal COMPLETED/CANCELLED appointments', async () => {
     const createRes = await createHandler.execute(
-      new CreateAppointmentCommand({
-        clientId: 'client_1',
-        therapistId: 'therapist_1',
-        roomId: 'room_1',
-        type: 'TREATMENT',
-        startTime: '2026-08-03T15:00:00.000Z',
-      }),
+      new CreateAppointmentCommand(
+        {
+          clientId: 'client_1',
+          therapistId: 'therapist_1',
+          roomId: 'room_1',
+          type: 'TREATMENT',
+          startTime: '2026-08-03T15:00:00.000Z',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
     const apptId = createRes.getValue().id;
 
     // Cancel appointment
     await cancelHandler.execute(
-      new CancelAppointmentCommand({
-        appointmentId: apptId,
-        reason: 'Client cancelled',
-        expectedVersion: 1,
-      }),
+      new CancelAppointmentCommand(
+        {
+          appointmentId: apptId,
+          reason: 'Client cancelled',
+          expectedVersion: 1,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
 
     // Attempting to reschedule cancelled appointment fails
     const rescheduleRes = await rescheduleHandler.execute(
-      new RescheduleAppointmentCommand({
-        appointmentId: apptId,
-        expectedVersion: 2,
-        newStartTime: '2026-08-03T16:00:00.000Z',
-        newEndTime: '2026-08-03T17:00:00.000Z',
-      }),
+      new RescheduleAppointmentCommand(
+        {
+          appointmentId: apptId,
+          expectedVersion: 2,
+          newStartTime: '2026-08-03T16:00:00.000Z',
+          newEndTime: '2026-08-03T17:00:00.000Z',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      ),
     );
 
     expect(rescheduleRes.isFailure).toBe(true);

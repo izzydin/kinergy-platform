@@ -4,6 +4,7 @@ import { AppointmentId } from './appointment-id.vo';
 import { AppointmentType } from '../value-objects/appointment-type.vo';
 import { TimeRange } from '../value-objects/time-range.vo';
 import { AppointmentStatus } from '../value-objects/appointment-status.enum';
+import { LegacyOwnershipStatus } from '../value-objects/legacy-ownership-status.enum';
 import { Clock } from '../shared/clock';
 import { InvalidAppointmentTransitionException } from '../exceptions/invalid-appointment-transition.exception';
 import { AppointmentNote } from './value-objects/appointment-note.vo';
@@ -21,6 +22,7 @@ import { TherapistAssignedEvent } from '../events/therapist-assigned.event';
 /** Properties required to create a new Appointment aggregate */
 export interface CreateAppointmentProps {
   id?: AppointmentId;
+  tenantId: string;
   clientId: string;
   therapistId: string;
   roomId: string;
@@ -38,6 +40,9 @@ export interface ReconstituteAppointmentProps {
   version: number;
   status: AppointmentStatus;
   type: AppointmentType;
+  tenantId: string | null;
+  ownershipStatus: LegacyOwnershipStatus;
+  legacyPractitionerLabel: string | null;
   clientId: string;
   therapistId: string;
   roomId: string;
@@ -60,6 +65,9 @@ export class Appointment implements AggregateRoot<AppointmentId> {
   private _version: number;
   private _status: AppointmentStatus;
   private _type: AppointmentType;
+  private readonly _tenantId: string | null;
+  private readonly _ownershipStatus: LegacyOwnershipStatus;
+  private readonly _legacyPractitionerLabel: string | null;
   private readonly _clientId: string;
   private _therapistId: string;
   private _roomId: string;
@@ -84,10 +92,41 @@ export class Appointment implements AggregateRoot<AppointmentId> {
       throw new Error('Room ID cannot be empty.');
     }
 
+    const normalizedTenantId =
+      typeof props.tenantId === 'string' && props.tenantId.trim().length > 0
+        ? props.tenantId.trim()
+        : null;
+    const normalizedLegacyLabel =
+      typeof props.legacyPractitionerLabel === 'string' &&
+      props.legacyPractitionerLabel.trim().length > 0
+        ? props.legacyPractitionerLabel.trim()
+        : null;
+
+    if (props.ownershipStatus === LegacyOwnershipStatus.UNRESOLVED) {
+      if (props.tenantId !== null && normalizedTenantId !== null) {
+        throw new Error('UNRESOLVED appointment must have null tenantId.');
+      }
+      if (typeof props.tenantId === 'string' && props.tenantId.trim().length === 0) {
+        throw new Error('UNRESOLVED appointment must have null tenantId, not empty string.');
+      }
+    } else if (
+      props.ownershipStatus === LegacyOwnershipStatus.VERIFIED ||
+      props.ownershipStatus === LegacyOwnershipStatus.RECONCILED
+    ) {
+      if (!normalizedTenantId) {
+        throw new Error(`${props.ownershipStatus} appointment requires a non-empty tenantId.`);
+      }
+    } else {
+      throw new Error(`Invalid ownershipStatus '${String(props.ownershipStatus)}'.`);
+    }
+
     this._id = props.id;
     this._version = props.version;
     this._status = props.status;
     this._type = props.type;
+    this._tenantId = normalizedTenantId;
+    this._ownershipStatus = props.ownershipStatus;
+    this._legacyPractitionerLabel = normalizedLegacyLabel;
     this._clientId = props.clientId.trim();
     this._therapistId = props.therapistId.trim();
     this._roomId = props.roomId.trim();
@@ -105,6 +144,9 @@ export class Appointment implements AggregateRoot<AppointmentId> {
    * Factory method to create a new Appointment in SCHEDULED status and record AppointmentCreatedEvent.
    */
   public static create(props: CreateAppointmentProps, clock?: Clock): Appointment {
+    if (!props.tenantId || props.tenantId.trim().length === 0) {
+      throw new Error('Tenant ID cannot be empty.');
+    }
     const apptId = props.id ?? AppointmentId.create();
     const now = clock ? clock.now() : new Date();
 
@@ -113,6 +155,9 @@ export class Appointment implements AggregateRoot<AppointmentId> {
       version: 1,
       status: AppointmentStatus.SCHEDULED,
       type: props.type,
+      tenantId: props.tenantId.trim(),
+      ownershipStatus: LegacyOwnershipStatus.VERIFIED,
+      legacyPractitionerLabel: null,
       clientId: props.clientId,
       therapistId: props.therapistId,
       roomId: props.roomId,
@@ -166,6 +211,21 @@ export class Appointment implements AggregateRoot<AppointmentId> {
     return this._type;
   }
 
+  /** Gets the tenant ID (null only for UNRESOLVED historical records) */
+  public get tenantId(): string | null {
+    return this._tenantId;
+  }
+
+  /** Gets the legacy ownership classification */
+  public get ownershipStatus(): LegacyOwnershipStatus {
+    return this._ownershipStatus;
+  }
+
+  /** Gets the preserved legacy practitioner label if any */
+  public get legacyPractitionerLabel(): string | null {
+    return this._legacyPractitionerLabel;
+  }
+
   /** Gets the scalar string ID of the client */
   public get clientId(): string {
     return this._clientId;
@@ -215,6 +275,7 @@ export class Appointment implements AggregateRoot<AppointmentId> {
    * Detaches this appointment from its parent recurring series, converting it into a standalone booking.
    */
   public detachFromSeries(clock?: Clock): void {
+    this.assertMutableOwnership('detach from series');
     if (!this._seriesId && !this._isDetachedFromSeries) {
       return; // Already standalone
     }
@@ -237,6 +298,7 @@ export class Appointment implements AggregateRoot<AppointmentId> {
    * Records AppointmentConfirmedEvent.
    */
   public confirm(clock?: Clock): void {
+    this.assertMutableOwnership('confirm');
     if (
       this._status !== AppointmentStatus.SCHEDULED &&
       this._status !== AppointmentStatus.RESCHEDULED
@@ -252,6 +314,7 @@ export class Appointment implements AggregateRoot<AppointmentId> {
    * Records AppointmentCheckedInEvent.
    */
   public checkIn(clock?: Clock): void {
+    this.assertMutableOwnership('check in');
     if (
       this._status !== AppointmentStatus.SCHEDULED &&
       this._status !== AppointmentStatus.CONFIRMED &&
@@ -268,6 +331,7 @@ export class Appointment implements AggregateRoot<AppointmentId> {
 
   /** Transitions status from CHECKED_IN -> IN_PROGRESS */
   public start(clock?: Clock): void {
+    this.assertMutableOwnership('start');
     if (this._status !== AppointmentStatus.CHECKED_IN) {
       throw new InvalidAppointmentTransitionException(this._status, AppointmentStatus.IN_PROGRESS);
     }
@@ -280,6 +344,7 @@ export class Appointment implements AggregateRoot<AppointmentId> {
    * Records AppointmentCompletedEvent.
    */
   public complete(clock?: Clock): void {
+    this.assertMutableOwnership('complete');
     if (this._status !== AppointmentStatus.IN_PROGRESS) {
       throw new InvalidAppointmentTransitionException(this._status, AppointmentStatus.COMPLETED);
     }
@@ -319,6 +384,7 @@ export class Appointment implements AggregateRoot<AppointmentId> {
    * Allowed from SCHEDULED, CONFIRMED, or RESCHEDULED status.
    */
   public markNoShow(reason?: string, clock?: Clock): void {
+    this.assertMutableOwnership('mark as no-show');
     if (
       this._status !== AppointmentStatus.SCHEDULED &&
       this._status !== AppointmentStatus.CONFIRMED &&
@@ -348,6 +414,7 @@ export class Appointment implements AggregateRoot<AppointmentId> {
    * Allowed from SCHEDULED, CONFIRMED, or RESCHEDULED status.
    */
   public reschedule(newTimeRange: TimeRange, clock?: Clock): void {
+    this.assertMutableOwnership('reschedule');
     if (
       this._status !== AppointmentStatus.SCHEDULED &&
       this._status !== AppointmentStatus.CONFIRMED &&
@@ -460,7 +527,18 @@ export class Appointment implements AggregateRoot<AppointmentId> {
     this.uncommittedEvents.push(event);
   }
 
+  private assertMutableOwnership(actionName: string): void {
+    if (this._ownershipStatus === LegacyOwnershipStatus.UNRESOLVED) {
+      throw new InvalidAppointmentTransitionException(
+        this._status,
+        this._status,
+        `Cannot ${actionName} appointment with UNRESOLVED tenant ownership.`,
+      );
+    }
+  }
+
   private assertNonTerminalState(actionName: string): void {
+    this.assertMutableOwnership(actionName);
     if (
       this._status === AppointmentStatus.COMPLETED ||
       this._status === AppointmentStatus.CANCELLED ||

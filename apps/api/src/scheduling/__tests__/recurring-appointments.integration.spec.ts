@@ -8,7 +8,6 @@ import {
   EditSingleOccurrenceHandler,
   EditFutureOccurrencesHandler,
   CancelRecurrenceSeriesHandler,
-  ApplicationResult,
   RecurrenceFrequency,
 } from '@kinergy-platform/core';
 import { AuthenticationGuard } from '../../platform/identity/guards/authentication.guard';
@@ -58,129 +57,68 @@ describe('RecurringAppointments API Integration Tests (HTTP Flow)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
-    app.useGlobalFilters(new SchedulingExceptionFilter());
     app.useGlobalPipes(new GlobalSanitizationValidationPipe());
+    app.useGlobalFilters(new SchedulingExceptionFilter());
     await app.init();
   });
 
   afterAll(async () => {
-    await app.close();
+    if (app) {
+      await app.close();
+    }
   });
 
-  describe('POST /api/v1/scheduling/recurring-appointments', () => {
-    it('returns 201 Created on valid series instantiation payload', async () => {
-      mockCreateHandler.execute.mockResolvedValueOnce(
-        ApplicationResult.ok({
-          series: {
-            id: 'series_integ_1',
-            clientId: 'client_integ_1',
-            therapistId: 'therapist_integ_1',
-            roomId: 'room_integ_1',
-            serviceType: 'TREATMENT',
-            pattern: {
-              frequency: 'WEEKLY',
-              startDate: '2026-09-01T09:00:00.000Z',
-              localStartTime: { hour: 9, minute: 0 },
-              durationMinutes: 60,
-              timezone: 'UTC',
-            },
-            exceptions: [],
-            status: 'ACTIVE',
-            version: 1,
-            createdAt: '2026-08-14T12:00:00.000Z',
-            updatedAt: '2026-08-14T12:00:00.000Z',
-          },
-          initialGeneration: {
-            seriesId: 'series_integ_1',
-            requestedWindow: {
-              start: '2026-09-01T00:00:00.000Z',
-              end: '2026-11-01T00:00:00.000Z',
-            },
-            generatedCount: 4,
-            skippedCount: 0,
-            conflictCount: 0,
-            existingCount: 0,
-            isSeriesCompleted: false,
-            generatedAppointments: [],
-            conflictingOccurrences: [],
-          },
-        }),
-      );
+  it('POST /api/v1/scheduling/recurring-appointments fails closed with 403 Forbidden', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/recurring-appointments')
+      .send({
+        clientId: 'client_100',
+        therapistId: 'therapist_200',
+        roomId: 'room_300',
+        serviceType: 'TREATMENT',
+        frequency: RecurrenceFrequency.WEEKLY,
+        startDate: '2026-08-01T10:00:00.000Z',
+        localStartTime: { hour: 10, minute: 0 },
+        durationMinutes: 60,
+      });
 
-      const res = await request(app.getHttpServer())
-        .post('/api/v1/scheduling/recurring-appointments')
-        .send({
-          clientId: 'client_integ_1',
-          therapistId: 'therapist_integ_1',
-          roomId: 'room_integ_1',
-          serviceType: 'TREATMENT',
-          frequency: RecurrenceFrequency.WEEKLY,
-          startDate: '2026-09-01T09:00:00.000Z',
-          localStartTime: { hour: 9, minute: 0 },
-          durationMinutes: 60,
-        });
-
-      expect(res.status).toBe(201);
-      expect(res.body.series.id).toBe('series_integ_1');
-      expect(res.body.initialGeneration.generatedCount).toBe(4);
-    });
-
-    it('returns 400 Bad Request on validation error', async () => {
-      const res = await request(app.getHttpServer())
-        .post('/api/v1/scheduling/recurring-appointments')
-        .send({
-          clientId: '', // Empty client ID
-          durationMinutes: 5, // Invalid duration
-        });
-
-      expect(res.status).toBe(400);
-    });
+    expect(res.status).toBe(403);
+    expect(mockCreateHandler.execute).not.toHaveBeenCalled();
   });
 
-  describe('POST /api/v1/scheduling/recurring-appointments/:seriesId/skip', () => {
-    it('returns 200 OK when skipping valid occurrence slot', async () => {
-      mockSkipHandler.execute.mockResolvedValueOnce(
-        ApplicationResult.ok({
-          seriesId: 'series_integ_1',
-          occurrenceIndex: 2,
-          date: '2026-09-15T09:00:00.000Z',
-          isNewlySkipped: true,
-          cancelledAppointmentId: 'appt_cancelled_integ',
-        }),
-      );
+  it('POST /api/v1/scheduling/recurring-appointments/:seriesId/skip fails closed with 403 Forbidden', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/recurring-appointments/series_1/skip')
+      .send({ occurrenceIndex: 1, reason: 'Holiday' });
 
-      const res = await request(app.getHttpServer())
-        .post('/api/v1/scheduling/recurring-appointments/series_integ_1/skip')
-        .send({
-          occurrenceIndex: 2,
-          reason: 'Client out of town',
-        });
-
-      expect(res.status).toBe(200);
-      expect(res.body.seriesId).toBe('series_integ_1');
-      expect(res.body.occurrenceIndex).toBe(2);
-    });
+    expect(res.status).toBe(403);
+    expect(mockSkipHandler.execute).not.toHaveBeenCalled();
   });
 
-  describe('POST /api/v1/scheduling/recurring-appointments/:seriesId/cancel', () => {
-    it('returns 200 OK on cancellation', async () => {
-      mockCancelHandler.execute.mockResolvedValueOnce(
-        ApplicationResult.ok({
-          seriesId: 'series_integ_1',
-          reason: 'Course finished early',
-          cancelledAppointmentsCount: 5,
-        }),
-      );
+  it('PATCH /api/v1/scheduling/recurring-appointments/occurrences/:appointmentId fails closed with 403 Forbidden', async () => {
+    const res = await request(app.getHttpServer())
+      .patch('/api/v1/scheduling/recurring-appointments/occurrences/appt_1')
+      .send({ newStartTime: '2026-08-08T15:00:00.000Z' });
 
-      const res = await request(app.getHttpServer())
-        .post('/api/v1/scheduling/recurring-appointments/series_integ_1/cancel')
-        .send({
-          reason: 'Course finished early',
-        });
+    expect(res.status).toBe(403);
+    expect(mockEditSingleHandler.execute).not.toHaveBeenCalled();
+  });
 
-      expect(res.status).toBe(200);
-      expect(res.body.seriesId).toBe('series_integ_1');
-      expect(res.body.cancelledAppointmentsCount).toBe(5);
-    });
+  it('POST /api/v1/scheduling/recurring-appointments/:seriesId/edit-future fails closed with 403 Forbidden', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/recurring-appointments/series_1/edit-future')
+      .send({ cutoffDate: '2026-09-01T00:00:00.000Z' });
+
+    expect(res.status).toBe(403);
+    expect(mockEditFutureHandler.execute).not.toHaveBeenCalled();
+  });
+
+  it('POST /api/v1/scheduling/recurring-appointments/:seriesId/cancel fails closed with 403 Forbidden', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/scheduling/recurring-appointments/series_1/cancel')
+      .send({ reason: 'Stopped' });
+
+    expect(res.status).toBe(403);
+    expect(mockCancelHandler.execute).not.toHaveBeenCalled();
   });
 });

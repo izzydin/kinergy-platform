@@ -14,6 +14,9 @@ export class AppointmentMapper {
   public static toDTO(appointment: Appointment): AppointmentDTO {
     return {
       id: appointment.id.getValue(),
+      tenantId: appointment.tenantId,
+      ownershipStatus: appointment.ownershipStatus,
+      legacyPractitionerLabel: appointment.legacyPractitionerLabel,
       status: appointment.status,
       type: appointment.type.getValue(),
       clientId: appointment.clientId,

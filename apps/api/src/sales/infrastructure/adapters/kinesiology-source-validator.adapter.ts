@@ -95,8 +95,21 @@ export class KinesiologySourceValidatorAdapter {
       };
     }
 
+    const trustedTenantId = typeof input.tenantId === 'string' ? input.tenantId.trim() : '';
+    if (!trustedTenantId) {
+      return {
+        isValid: false,
+        exists: false,
+        belongsToContext: false,
+        actualContext: 'kinesiology',
+        errorMessage: 'Trusted tenantId is required to validate a kinesiology treatment session.',
+      };
+    }
+
     try {
-      const query = new GetTreatmentSessionByIdQuery({ sessionId });
+      const query = new GetTreatmentSessionByIdQuery({ sessionId }, undefined, undefined, {
+        tenantId: trustedTenantId,
+      });
       const result = await this.getSessionByIdHandler.execute(query);
 
       if (result.isFailure) {
@@ -125,17 +138,20 @@ export class KinesiologySourceValidatorAdapter {
       // Authoritative Price Resolution via Appointment lookup (ADR-0139 §7)
       let feeCents = 8000; // $80.00 default treatment session rate
       if (this.appointmentLookupPort && session.appointmentId) {
-        try {
-          const apptRef = await this.appointmentLookupPort.getAppointmentReference(
-            session.appointmentId,
-          );
-          if (apptRef) {
-            feeCents = this.feeResolver.getServiceFeeCents(apptRef.serviceType ?? 'TREATMENT');
-          }
-        } catch {
-          // Fall back gracefully to standard clinical session rate without dropping checkout
-          feeCents = this.feeResolver.getServiceFeeCents();
+        const apptRef = await this.appointmentLookupPort.getAppointmentReference(
+          session.appointmentId,
+          trustedTenantId,
+        );
+        if (!apptRef) {
+          return {
+            isValid: false,
+            exists: false,
+            belongsToContext: false,
+            actualContext: 'kinesiology',
+            errorMessage: `Parent appointment for treatment session '${sessionId}' is not accessible in tenant '${trustedTenantId}'.`,
+          };
         }
+        feeCents = this.feeResolver.getServiceFeeCents(apptRef.serviceType ?? 'TREATMENT');
       }
 
       const commercialDetails: SourceCommercialDetails = {

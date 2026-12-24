@@ -1,5 +1,9 @@
 import { CommandHandler } from '../../shared/command-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { RescheduleAppointmentCommand } from '../commands/reschedule-appointment.command';
 import { AppointmentDTO } from '../dtos/appointment.dto';
 import { AppointmentMapper } from '../mappers/appointment.mapper';
@@ -33,11 +37,19 @@ export class RescheduleAppointmentHandler implements CommandHandler<
     command: RescheduleAppointmentCommand,
   ): Promise<ApplicationResult<AppointmentDTO>> {
     try {
+      const tenantId = requireTrustedTenantId(command.trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required.');
+      }
       const { input } = command;
 
       // 1. Fetch Aggregate Root
       const apptId = AppointmentId.create(input.appointmentId);
-      const appointment = await this.appointmentRepository.findById(apptId);
+      const appointment = await findAppointmentForTrustedTenant(
+        this.appointmentRepository,
+        apptId,
+        tenantId,
+      );
 
       if (!appointment) {
         return ApplicationResult.fail(`Appointment with ID '${input.appointmentId}' not found.`);

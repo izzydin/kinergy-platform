@@ -1,5 +1,9 @@
 import { QueryHandler } from '../shared/query-handler.interface';
 import { ApplicationResult } from '../shared/application-result';
+import {
+  findHistoryByClientForTrustedTenant,
+  requireTrustedKinesiologyTenantId,
+} from '../shared/tenant-session-lookup';
 import { GetClientTreatmentHistoryQuery } from '../queries/get-client-treatment-history.query';
 import { PaginatedTreatmentHistoryDTO } from '../dtos/treatment-history-summary.dto';
 import { ITreatmentSessionRepository } from '../../domain/repositories/treatment-session.repository';
@@ -40,16 +44,41 @@ export class GetClientTreatmentHistoryHandler implements QueryHandler<
         return ApplicationResult.fail('dateFrom cannot be greater than dateTo.');
       }
 
-      const result = await this.sessionRepository.findHistoryByClientId(clientId.trim(), {
-        status,
-        therapistId,
-        dateFrom,
-        dateTo,
-        pagination: {
-          page,
-          limit,
-        },
-      });
+      const trustedTenantId = requireTrustedKinesiologyTenantId(query.trustedContext);
+      const requiresTenantScope =
+        typeof this.sessionRepository.findHistoryByClientIdForTenant === 'function' ||
+        query.trustedContext !== undefined;
+
+      if (requiresTenantScope && !trustedTenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required.');
+      }
+
+      const result = trustedTenantId
+        ? await findHistoryByClientForTrustedTenant(
+            this.sessionRepository,
+            clientId.trim(),
+            trustedTenantId,
+            {
+              status,
+              therapistId,
+              dateFrom,
+              dateTo,
+              pagination: {
+                page,
+                limit,
+              },
+            },
+          )
+        : await this.sessionRepository.findHistoryByClientId(clientId.trim(), {
+            status,
+            therapistId,
+            dateFrom,
+            dateTo,
+            pagination: {
+              page,
+              limit,
+            },
+          });
 
       return ApplicationResult.ok(result);
     } catch (error: unknown) {

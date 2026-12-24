@@ -167,6 +167,7 @@ describe('ConflictDetectionService', () => {
     const room = Room.create({ name: 'Suite 1', capacity: 2 });
 
     const existingClientAppt = Appointment.create({
+      tenantId: 'tenant-1',
       clientId: 'client_1',
       therapistId: 'therapist_99',
       roomId: 'room_99',

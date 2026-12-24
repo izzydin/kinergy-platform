@@ -1,5 +1,9 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { GetAppointmentByIdQuery } from '../queries/get-appointment-by-id.query';
 import { AppointmentDTO } from '../dtos/appointment.dto';
 import { AppointmentMapper } from '../mappers/appointment.mapper';
@@ -17,7 +21,16 @@ export class GetAppointmentByIdHandler implements QueryHandler<
   /** Executes read query by AppointmentId */
   public async execute(query: GetAppointmentByIdQuery): Promise<ApplicationResult<AppointmentDTO>> {
     try {
-      const appointment = await this.appointmentRepository.findById(query.input.appointmentId);
+      const tenantId = requireTrustedTenantId(query.trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required.');
+      }
+
+      const appointment = await findAppointmentForTrustedTenant(
+        this.appointmentRepository,
+        query.input.appointmentId,
+        tenantId,
+      );
       if (!appointment) {
         return ApplicationResult.fail(
           `Appointment with ID '${query.input.appointmentId}' not found.`,

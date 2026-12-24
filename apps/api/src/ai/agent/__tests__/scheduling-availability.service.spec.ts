@@ -183,6 +183,9 @@ describe('SchedulingAvailabilityService (AI-13.5.2)', () => {
 
     // Confirmed appointment 09:00-11:00 local (13:00-15:00Z in America/La_Paz)
     const confirmedAppt = Appointment.reconstitute({
+      tenantId: 'tenant-1',
+      ownershipStatus: 'VERIFIED' as any,
+      legacyPractitionerLabel: null,
       id: AppointmentId.create('appt-confirmed'),
       version: 1,
       therapistId: 'therapist-maria',
@@ -200,6 +203,9 @@ describe('SchedulingAvailabilityService (AI-13.5.2)', () => {
 
     // Cancelled appointment 12:00-13:00 local (16:00-17:00Z) should NOT block
     const cancelledAppt = Appointment.reconstitute({
+      tenantId: 'tenant-1',
+      ownershipStatus: 'VERIFIED' as any,
+      legacyPractitionerLabel: null,
       id: AppointmentId.create('appt-cancelled'),
       version: 1,
       therapistId: 'therapist-maria',
@@ -238,6 +244,9 @@ describe('SchedulingAvailabilityService (AI-13.5.2)', () => {
     const { service, appointmentRepo } = createFixture('2026-08-03T06:00:00.000Z');
 
     const fullBlock = Appointment.reconstitute({
+      tenantId: 'tenant-1',
+      ownershipStatus: 'VERIFIED' as any,
+      legacyPractitionerLabel: null,
       id: AppointmentId.create('appt-full-block'),
       version: 1,
       therapistId: 'therapist-maria',

@@ -257,6 +257,7 @@ describe('Room Aggregate Root', () => {
 
       // 2. Simulate existing scheduled appointment for the room
       const existingAppt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_1',
         therapistId: 'therapist_1',
         roomId: room.id.getValue(),

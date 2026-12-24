@@ -1,6 +1,6 @@
 import { TimeRange } from '../value-objects/time-range.vo';
 import { Duration } from '../value-objects/duration.vo';
-import { AppointmentStatus } from '../value-objects/appointment-status.enum';
+import { isTerminalAppointmentStatus } from '../value-objects/appointment-status.enum';
 import { RoomStatus } from '../value-objects/room-status.enum';
 import { BusinessCalendarService } from './business-calendar.service';
 import { AppointmentRepository } from '../repositories/appointment.repository';
@@ -86,22 +86,21 @@ export class AvailabilityService {
           if (schedule.isAvailable(candidateSlot)) {
             // 3. Therapist Booking Overlap Check
             const therapistOverlap = therapistAppts.some(
-              (a) =>
-                a.status !== AppointmentStatus.CANCELLED && a.timeRange.overlaps(candidateSlot),
+              (a) => !isTerminalAppointmentStatus(a.status) && a.timeRange.overlaps(candidateSlot),
             );
 
             if (!therapistOverlap) {
               // 4. Room Booking Overlap Check
               const roomOverlap = roomAppts.some(
                 (a) =>
-                  a.status !== AppointmentStatus.CANCELLED && a.timeRange.overlaps(candidateSlot),
+                  !isTerminalAppointmentStatus(a.status) && a.timeRange.overlaps(candidateSlot),
               );
 
               if (!roomOverlap) {
                 // 5. Client Booking Overlap Check (if clientId provided)
                 const clientOverlap = clientAppts.some(
                   (a) =>
-                    a.status !== AppointmentStatus.CANCELLED && a.timeRange.overlaps(candidateSlot),
+                    !isTerminalAppointmentStatus(a.status) && a.timeRange.overlaps(candidateSlot),
                 );
 
                 if (!clientOverlap) {

@@ -1,5 +1,10 @@
 import { CommandHandler } from '../../shared/command-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  NOOP_SCHEDULING_UNIT_OF_WORK,
+  SchedulingUnitOfWork,
+} from '../../shared/scheduling-unit-of-work.port';
+import { requireTrustedTenantId } from '../../shared/tenant-appointment-lookup';
 import { CreateRecurrenceSeriesCommand } from '../commands/create-recurrence-series.command';
 import { CreateRecurrenceSeriesResultDTO } from '../dtos/create-recurrence-series-result.dto';
 import { RecurrenceSeriesMapper } from '../mappers/recurrence-series.mapper';
@@ -12,6 +17,9 @@ import { GenerateRecurringOccurrencesHandler } from './generate-recurring-occurr
 import { GenerateRecurringOccurrencesCommand } from '../commands/generate-recurring-occurrences.command';
 import { Clock, SystemClock } from '../../../domain/shared/clock';
 
+const RECURRENCE_DISABLED_ERROR =
+  'Recurrence series operations are temporarily disabled until tenant ownership is established on RecurrenceSeries.';
+
 export class CreateRecurrenceSeriesHandler implements CommandHandler<
   CreateRecurrenceSeriesCommand,
   ApplicationResult<CreateRecurrenceSeriesResultDTO>
@@ -20,18 +28,42 @@ export class CreateRecurrenceSeriesHandler implements CommandHandler<
     private readonly recurrenceSeriesRepository: RecurrenceSeriesRepository,
     private readonly generationHandler: GenerateRecurringOccurrencesHandler,
     private readonly clock: Clock = new SystemClock(),
-  ) {}
+    private readonly unitOfWork: SchedulingUnitOfWork,
+  ) {
+    if (!unitOfWork || typeof unitOfWork.executeInTransaction !== 'function') {
+      throw new Error('SchedulingUnitOfWork is required for CreateRecurrenceSeriesHandler.');
+    }
+  }
 
   public async execute(
+    _command: CreateRecurrenceSeriesCommand,
+  ): Promise<ApplicationResult<CreateRecurrenceSeriesResultDTO>> {
+    return ApplicationResult.fail(RECURRENCE_DISABLED_ERROR);
+  }
+
+  /**
+   * @internal Transactional application implementation kept behind the disabled execute() gate until PRO-05B.4 cutover.
+   */
+  public async executeTransactional(
     command: CreateRecurrenceSeriesCommand,
   ): Promise<ApplicationResult<CreateRecurrenceSeriesResultDTO>> {
     try {
-      const { input } = command;
+      if (!this.unitOfWork || this.unitOfWork === NOOP_SCHEDULING_UNIT_OF_WORK) {
+        return ApplicationResult.fail(
+          'A transactional SchedulingUnitOfWork is required to create a recurrence series.',
+        );
+      }
 
-      // 1. Validate Appointment / Service Type
+      const trustedTenantId = requireTrustedTenantId(command.trustedContext);
+      if (!trustedTenantId) {
+        return ApplicationResult.fail(
+          'Trusted tenant context is required to create a recurrence series.',
+        );
+      }
+
+      const { input } = command;
       const apptType = AppointmentType.create(input.serviceType);
 
-      // 2. Validate & Build RecurrencePattern
       const frequency =
         typeof input.frequency === 'string'
           ? (input.frequency.toUpperCase() as RecurrenceFrequency)
@@ -47,44 +79,46 @@ export class CreateRecurrenceSeriesHandler implements CommandHandler<
         timezone: input.timezone ?? this.clock.timezone(),
       });
 
-      // 3. Create RecurrenceSeries Aggregate Root
-      const series = RecurrenceSeries.create(
-        {
-          pattern,
-          clientId: input.clientId,
-          therapistId: input.therapistId,
-          roomId: input.roomId,
-          serviceType: apptType.getValue(),
-        },
-        this.clock,
-      );
-
-      // 4. Persist RecurrenceSeries Aggregate
-      await this.recurrenceSeriesRepository.save(series);
-
-      // 5. Generate Initial Rolling Window Occurrences
-      const genResult = await this.generationHandler.execute(
-        new GenerateRecurringOccurrencesCommand({
-          seriesId: series.id.toString(),
-          horizonDays: input.horizonDays,
-        }),
-      );
-
-      if (!genResult.isSuccess) {
-        return ApplicationResult.fail(
-          `Series created but initial generation failed: ${genResult.getError()}`,
+      return await this.unitOfWork.executeInTransaction(async () => {
+        const series = RecurrenceSeries.create(
+          {
+            tenantId: trustedTenantId,
+            createdBy: command.trustedContext?.actorId ?? null,
+            pattern,
+            clientId: input.clientId,
+            therapistId: input.therapistId,
+            roomId: input.roomId,
+            serviceType: apptType.getValue(),
+          },
+          this.clock,
         );
-      }
 
-      // 6. Return Structured Result DTO
-      return ApplicationResult.ok({
-        series: RecurrenceSeriesMapper.toDTO(series),
-        initialGeneration: genResult.getValue(),
+        await this.recurrenceSeriesRepository.save(series);
+
+        const genResult = await this.generationHandler.executeTransactional(
+          new GenerateRecurringOccurrencesCommand(
+            {
+              seriesId: series.id.toString(),
+              horizonDays: input.horizonDays,
+            },
+            undefined,
+            undefined,
+            command.trustedContext,
+          ),
+        );
+
+        if (!genResult.isSuccess) {
+          throw new Error(`Series initial generation failed: ${genResult.getError()}`);
+        }
+
+        return ApplicationResult.ok({
+          series: RecurrenceSeriesMapper.toDTO(series),
+          initialGeneration: genResult.getValue(),
+        });
       });
-    } catch (error) {
-      return ApplicationResult.fail(
-        error instanceof Error ? error.message : 'Unexpected error creating recurrence series.',
-      );
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      return ApplicationResult.fail(message);
     }
   }
 }

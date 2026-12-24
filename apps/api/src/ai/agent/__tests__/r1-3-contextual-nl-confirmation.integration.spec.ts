@@ -610,6 +610,7 @@ describe('R1.3 — Contextual Natural-Language Confirmation Recognition', () => 
 
     const { apptRepo, continuityService, auth } = await buildHarness(extractorMock);
     const seed = Appointment.create({
+      tenantId: 't-1',
       id: AppointmentId.create('appt-r13-1'),
       clientId: 'c-carlos',
       therapistId: 'p-maria',

@@ -180,6 +180,7 @@ describe('Resource Conflict Detection Hardening & Concurrency Protection', () =>
     beforeEach(async () => {
       const existing = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('existing_appt_1'),
           clientId: 'client_baseline',
           therapistId,
@@ -308,6 +309,7 @@ describe('Resource Conflict Detection Hardening & Concurrency Protection', () =>
       // Existing 10:00 - 11:00 TREATMENT (requires 15 min cleanup buffer until 11:15)
       const existing = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('existing_treatment'),
           clientId: 'client_99',
           therapistId,
@@ -404,6 +406,7 @@ describe('Resource Conflict Detection Hardening & Concurrency Protection', () =>
     it('protects against concurrent rescheduling races via Optimistic Locking (OCC)', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_race_1'),
           clientId,
           therapistId,
@@ -436,6 +439,7 @@ describe('Resource Conflict Detection Hardening & Concurrency Protection', () =>
     it('protects against recurring occurrence generation race via Unique Constraint P2002', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_rec_race'),
           clientId,
           therapistId,

@@ -38,7 +38,15 @@ export class CreateAppointmentHandler implements CommandHandler<
     command: CreateAppointmentCommand,
   ): Promise<ApplicationResult<AppointmentDTO>> {
     try {
-      const { input } = command;
+      const { input, trustedContext } = command;
+
+      const trustedTenantId =
+        typeof trustedContext?.tenantId === 'string' ? trustedContext.tenantId.trim() : '';
+      if (!trustedTenantId) {
+        return ApplicationResult.fail(
+          'Trusted tenant context is required to create an appointment.',
+        );
+      }
 
       // 1. Idempotency Check
       if (input.requestToken) {
@@ -111,6 +119,7 @@ export class CreateAppointmentHandler implements CommandHandler<
       const appointment = Appointment.create(
         {
           id: apptId,
+          tenantId: trustedTenantId,
           clientId: input.clientId,
           therapistId: input.therapistId,
           roomId: input.roomId,

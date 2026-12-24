@@ -1,5 +1,9 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentsByRangeForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { AppointmentRepository } from '../../../domain/repositories/appointment.repository';
 import { Clock, SystemClock } from '../../../domain/shared/clock';
 import { TimeRange } from '../../../domain/value-objects/time-range.vo';
@@ -24,7 +28,13 @@ export class GetTodaysAppointmentsHandler implements QueryHandler<
     query: GetTodaysAppointmentsQuery,
   ): Promise<ApplicationResult<CalendarSlotDTO[]>> {
     try {
-      const { input } = query;
+      const { input, trustedContext } = query;
+      const tenantId = requireTrustedTenantId(trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail(
+          "Trusted tenant context is required to query today's appointments.",
+        );
+      }
 
       // Normalize operational day start to 00:00:00.000 using Clock
       const todayStart = this.clock.today();
@@ -36,11 +46,16 @@ export class GetTodaysAppointmentsHandler implements QueryHandler<
       const range = TimeRange.create(todayStart, dayEnd);
 
       // Fetch appointments for today's range
-      const appointments = await this.appointmentRepository.findAppointmentsByRange(range, {
-        therapistId: input.therapistId,
-        roomId: input.roomId,
-        clientId: input.clientId,
-      });
+      const appointments = await findAppointmentsByRangeForTrustedTenant(
+        this.appointmentRepository,
+        range,
+        tenantId,
+        {
+          therapistId: input.therapistId,
+          roomId: input.roomId,
+          clientId: input.clientId,
+        },
+      );
 
       // Pure mapping into CalendarSlotDTOs
       const rawSlots = CalendarGridMapper.mapGridSlots({

@@ -1,6 +1,7 @@
 import { Appointment } from './appointment.aggregate';
 import { AppointmentId } from './appointment-id.vo';
 import { AppointmentStatus } from '../value-objects/appointment-status.enum';
+import { LegacyOwnershipStatus } from '../value-objects/legacy-ownership-status.enum';
 import { AppointmentType, AppointmentTypeEnum } from '../value-objects/appointment-type.vo';
 import { TimeRange } from '../value-objects/time-range.vo';
 import { TestClock } from '../shared/clock';
@@ -25,6 +26,7 @@ describe('Appointment Aggregate Root', () => {
   const apptType = AppointmentType.create(AppointmentTypeEnum.TREATMENT);
 
   const createDefaultProps = () => ({
+    tenantId: 'tenant-1',
     clientId: 'client_100',
     therapistId: 'therapist_200',
     roomId: 'room_300',
@@ -51,6 +53,9 @@ describe('Appointment Aggregate Root', () => {
     it('should reconstitute an existing Appointment without generating uncommitted events', () => {
       const apptId = AppointmentId.create('appt_existing_123');
       const appt = Appointment.reconstitute({
+        tenantId: 'tenant-1',
+        ownershipStatus: 'VERIFIED' as any,
+        legacyPractitionerLabel: null,
         id: apptId,
         version: 5,
         status: AppointmentStatus.CONFIRMED,
@@ -337,6 +342,114 @@ describe('Appointment Aggregate Root', () => {
       const events = appt.pullEvents();
       expect(events).toHaveLength(1);
       expect(events[0]).toBeInstanceOf(TherapistAssignedEvent);
+    });
+  });
+
+  describe('Legacy Tenant Ownership Invariants (PRO-05B.2)', () => {
+    it('sets VERIFIED status, tenantId, and null legacyPractitionerLabel on creation and rejects empty tenantId', () => {
+      const appt = Appointment.create(createDefaultProps(), clock);
+      expect(appt.tenantId).toBe('tenant-1');
+      expect(appt.ownershipStatus).toBe(LegacyOwnershipStatus.VERIFIED);
+      expect(appt.legacyPractitionerLabel).toBeNull();
+
+      expect(() => Appointment.create({ ...createDefaultProps(), tenantId: '' }, clock)).toThrow(
+        'Tenant ID cannot be empty.',
+      );
+      expect(() => Appointment.create({ ...createDefaultProps(), tenantId: '   ' }, clock)).toThrow(
+        'Tenant ID cannot be empty.',
+      );
+    });
+
+    it('reconstitutes VERIFIED, UNRESOLVED, and RECONCILED appointments and rejects invalid combinations', () => {
+      const base = {
+        id: AppointmentId.create('appt-legacy-1'),
+        version: 1,
+        status: AppointmentStatus.SCHEDULED,
+        type: apptType,
+        clientId: 'client_100',
+        therapistId: 'Gio',
+        roomId: 'room_300',
+        timeRange: initialTimeRange,
+        createdAt: new Date('2026-11-10T10:00:00.000Z'),
+        updatedAt: new Date('2026-11-10T10:00:00.000Z'),
+      };
+
+      const unresolved = Appointment.reconstitute({
+        ...base,
+        tenantId: null,
+        ownershipStatus: LegacyOwnershipStatus.UNRESOLVED,
+        legacyPractitionerLabel: 'Gio',
+      });
+      expect(unresolved.tenantId).toBeNull();
+      expect(unresolved.ownershipStatus).toBe(LegacyOwnershipStatus.UNRESOLVED);
+      expect(unresolved.legacyPractitionerLabel).toBe('Gio');
+      expect(unresolved.therapistId).toBe('Gio');
+
+      const reconciled = Appointment.reconstitute({
+        ...base,
+        tenantId: 'tenant-1',
+        ownershipStatus: LegacyOwnershipStatus.RECONCILED,
+        legacyPractitionerLabel: 'Gio',
+      });
+      expect(reconciled.tenantId).toBe('tenant-1');
+      expect(reconciled.ownershipStatus).toBe(LegacyOwnershipStatus.RECONCILED);
+
+      expect(() =>
+        Appointment.reconstitute({
+          ...base,
+          tenantId: 'tenant-1',
+          ownershipStatus: LegacyOwnershipStatus.UNRESOLVED,
+          legacyPractitionerLabel: 'Gio',
+        }),
+      ).toThrow('UNRESOLVED appointment must have null tenantId.');
+
+      expect(() =>
+        Appointment.reconstitute({
+          ...base,
+          tenantId: null,
+          ownershipStatus: LegacyOwnershipStatus.VERIFIED,
+          legacyPractitionerLabel: null,
+        }),
+      ).toThrow('VERIFIED appointment requires a non-empty tenantId.');
+
+      expect(() =>
+        Appointment.reconstitute({
+          ...base,
+          tenantId: '   ',
+          ownershipStatus: LegacyOwnershipStatus.RECONCILED,
+          legacyPractitionerLabel: 'Gio',
+        }),
+      ).toThrow('RECONCILED appointment requires a non-empty tenantId.');
+    });
+
+    it('blocks ordinary lifecycle mutations on UNRESOLVED appointments', () => {
+      const unresolved = Appointment.reconstitute({
+        id: AppointmentId.create('appt-unresolved-1'),
+        version: 1,
+        status: AppointmentStatus.SCHEDULED,
+        type: apptType,
+        tenantId: null,
+        ownershipStatus: LegacyOwnershipStatus.UNRESOLVED,
+        legacyPractitionerLabel: 'Gio',
+        clientId: 'client_100',
+        therapistId: 'Gio',
+        roomId: 'room_300',
+        timeRange: initialTimeRange,
+        createdAt: new Date('2026-11-10T10:00:00.000Z'),
+        updatedAt: new Date('2026-11-10T10:00:00.000Z'),
+      });
+
+      expect(() => unresolved.confirm(clock)).toThrow(InvalidAppointmentTransitionException);
+      expect(() => unresolved.checkIn(clock)).toThrow(InvalidAppointmentTransitionException);
+      expect(() => unresolved.cancel('reason', clock)).toThrow(
+        InvalidAppointmentTransitionException,
+      );
+      expect(() => unresolved.assignTherapist('usr-1', clock)).toThrow(
+        InvalidAppointmentTransitionException,
+      );
+      expect(() => unresolved.addNote('usr-1', 'note', clock)).toThrow(
+        InvalidAppointmentTransitionException,
+      );
     });
   });
 });

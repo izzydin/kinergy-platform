@@ -1,4 +1,5 @@
 import { Query } from '../../shared/query.interface';
+import { TrustedAppointmentCommandContext } from '../../shared/tenant-appointment-lookup';
 
 export interface GetRoomCalendarQueryInput {
   readonly roomId: string;
@@ -15,7 +16,12 @@ export class GetRoomCalendarQuery implements Query {
   public readonly timestamp: Date;
   public readonly input: GetRoomCalendarQueryInput;
 
-  constructor(input: GetRoomCalendarQueryInput, queryId?: string, timestamp: Date = new Date()) {
+  constructor(
+    input: GetRoomCalendarQueryInput,
+    queryId?: string,
+    timestamp: Date = new Date(),
+    public readonly trustedContext?: TrustedAppointmentCommandContext,
+  ) {
     if (!input || !input.roomId) {
       throw new Error('roomId is required for GetRoomCalendarQuery.');
     }

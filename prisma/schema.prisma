@@ -188,6 +188,19 @@ enum AppointmentStatus {
   RESCHEDULED
 }
 
+enum LegacyOwnershipStatus {
+  VERIFIED
+  UNRESOLVED
+  RECONCILED
+}
+
+enum RecurrenceOwnershipStatus {
+  VERIFIED
+  UNRESOLVED
+  RECONCILED
+  RECONCILIATION_REQUIRED
+}
+
 enum ExceptionType {
   SKIPPED
   MODIFIED
@@ -206,9 +219,17 @@ enum ResourceType {
   RENTAL_FACILITY
 }
 
+// NOTE: PostgreSQL enforces CHECK constraint "chk_recurrence_series_ownership_tenant"
+// (introduced in 20261224000001_enforce_recurrence_series_ownership_check):
+//   UNRESOLVED | RECONCILIATION_REQUIRED <=> tenant_id IS NULL;
+//   VERIFIED | RECONCILED <=> tenant_id IS NOT NULL.
+// Preserve this CHECK constraint when generating future migrations (--create-only).
 model RecurrenceSeries {
-  id                 String              @id @default(uuid())
-  clientId           String              @map("client_id")
+  id                 String                    @id @default(uuid())
+  tenantId           String?                   @map("tenant_id")
+  ownershipStatus    RecurrenceOwnershipStatus @default(UNRESOLVED) @map("ownership_status")
+  createdBy          String?                   @map("created_by")
+  clientId           String                    @map("client_id")
   therapistId        String              @map("therapist_id")
   roomId             String              @map("room_id")
   serviceType        String              @map("service_type")
@@ -234,6 +255,8 @@ model RecurrenceSeries {
   @@index([roomId])
   @@index([status])
   @@index([startDate, endDate])
+  @@index([tenantId, ownershipStatus, status])
+  @@index([tenantId, clientId, status])
   @@map("recurrence_series")
 }
 
@@ -253,27 +276,38 @@ model RecurrenceException {
   @@map("recurrence_exceptions")
 }
 
+// NOTE: PostgreSQL enforces CHECK constraint "chk_appointments_ownership_tenant"
+// (introduced in 20261223000001_enforce_appointment_legacy_ownership_check):
+//   UNRESOLVED <=> tenant_id IS NULL; VERIFIED|RECONCILED <=> tenant_id IS NOT NULL.
+// NOTE: PostgreSQL enforces CHECK constraint "chk_appointments_series_occurrence_index"
+// (introduced in 20261224000002_add_recurrence_occurrence_uniqueness):
+//   series_id IS NULL OR occurrence_index IS NOT NULL.
+// Preserve these CHECK constraints when generating future migrations (--create-only).
 model Appointment {
-  id                   String            @id @default(uuid())
-  clientId             String            @map("client_id")
-  therapistId          String            @map("therapist_id")
-  roomId               String            @map("room_id")
-  type                 String            @map("type")
-  status               AppointmentStatus @default(SCHEDULED)
-  startTime            DateTime          @map("start_time")
-  endTime              DateTime          @map("end_time")
-  seriesId             String?           @map("series_id")
-  occurrenceIndex      Int?              @map("occurrence_index")
-  isDetachedFromSeries Boolean           @default(false) @map("is_detached_from_series")
-  cancellationReason   String?           @map("cancellation_reason")
-  version              Int               @default(1)
-  createdAt            DateTime          @default(now()) @map("created_at")
-  updatedAt            DateTime          @updatedAt @map("updated_at")
+  id                      String                @id @default(uuid())
+  tenantId                String?               @map("tenant_id")
+  ownershipStatus         LegacyOwnershipStatus @default(VERIFIED) @map("ownership_status")
+  legacyPractitionerLabel String?               @map("legacy_practitioner_label")
+  clientId                String                @map("client_id")
+  therapistId             String                @map("therapist_id")
+  roomId                  String                @map("room_id")
+  type                    String                @map("type")
+  status                  AppointmentStatus     @default(SCHEDULED)
+  startTime               DateTime              @map("start_time")
+  endTime                 DateTime              @map("end_time")
+  seriesId                String?               @map("series_id")
+  occurrenceIndex         Int?                  @map("occurrence_index")
+  isDetachedFromSeries    Boolean               @default(false) @map("is_detached_from_series")
+  cancellationReason      String?               @map("cancellation_reason")
+  version                 Int                   @default(1)
+  createdAt               DateTime              @default(now()) @map("created_at")
+  updatedAt               DateTime              @updatedAt @map("updated_at")
 
   series RecurrenceSeries? @relation("SeriesToAppointments", fields: [seriesId], references: [id], onDelete: SetNull)
   notes  AppointmentNote[] @relation("AppointmentToNotes")
 
   @@unique([seriesId, occurrenceIndex], name: "unique_series_occurrence_appointment")
+  @@index([tenantId, ownershipStatus, startTime, endTime])
   @@index([clientId, startTime, endTime])
   @@index([therapistId, startTime, endTime])
   @@index([roomId, startTime, endTime])

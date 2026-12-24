@@ -4,7 +4,7 @@ import { Appointment } from '../appointment/appointment.aggregate';
 import { TimeRange } from '../value-objects/time-range.vo';
 import { TurnaroundBuffer } from '../value-objects/turnaround-buffer.vo';
 import { RoomStatus } from '../value-objects/room-status.enum';
-import { AppointmentStatus } from '../value-objects/appointment-status.enum';
+import { isTerminalAppointmentStatus } from '../value-objects/appointment-status.enum';
 
 /** Parameters required to evaluate room availability */
 export interface EvaluateRoomAvailabilityParams {
@@ -81,7 +81,7 @@ export class RoomAvailabilityEvaluator {
       if (excludeAppointmentId && appt.id.toString() === excludeAppointmentId) {
         continue;
       }
-      if (this.isTerminal(appt.status)) {
+      if (isTerminalAppointmentStatus(appt.status)) {
         continue;
       }
 
@@ -95,13 +95,5 @@ export class RoomAvailabilityEvaluator {
     }
 
     return { isAvailable: true };
-  }
-
-  private isTerminal(status: AppointmentStatus): boolean {
-    return (
-      status === AppointmentStatus.COMPLETED ||
-      status === AppointmentStatus.CANCELLED ||
-      status === AppointmentStatus.NO_SHOW
-    );
   }
 }

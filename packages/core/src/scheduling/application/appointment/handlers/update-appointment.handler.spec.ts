@@ -44,6 +44,7 @@ describe('UpdateAppointmentHandler', () => {
   it('should successfully update appointment reschedule and therapist assignment', async () => {
     const existingAppt = Appointment.create(
       {
+        tenantId: 'tenant-1',
         id: AppointmentId.create('appt_123'),
         clientId: 'client_100',
         therapistId: 'therapist_200',
@@ -56,15 +57,20 @@ describe('UpdateAppointmentHandler', () => {
 
     mockApptRepo.findById.mockResolvedValueOnce(existingAppt);
 
-    const command = new UpdateAppointmentCommand({
-      appointmentId: 'appt_123',
-      expectedVersion: 1,
-      newTherapistId: 'therapist_999',
-      newTimeRange: {
-        startTime: '2026-08-03T14:00:00.000Z',
-        endTime: '2026-08-03T15:00:00.000Z',
+    const command = new UpdateAppointmentCommand(
+      {
+        appointmentId: 'appt_123',
+        expectedVersion: 1,
+        newTherapistId: 'therapist_999',
+        newTimeRange: {
+          startTime: '2026-08-03T14:00:00.000Z',
+          endTime: '2026-08-03T15:00:00.000Z',
+        },
       },
-    });
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const result = await handler.execute(command);
 
@@ -78,10 +84,15 @@ describe('UpdateAppointmentHandler', () => {
   it('should return failure if appointment is not found', async () => {
     mockApptRepo.findById.mockResolvedValueOnce(null);
 
-    const command = new UpdateAppointmentCommand({
-      appointmentId: 'non_existent',
-      expectedVersion: 1,
-    });
+    const command = new UpdateAppointmentCommand(
+      {
+        appointmentId: 'non_existent',
+        expectedVersion: 1,
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const result = await handler.execute(command);
 
@@ -92,6 +103,7 @@ describe('UpdateAppointmentHandler', () => {
   it('should return failure if concurrency expectedVersion mismatches aggregate version', async () => {
     const existingAppt = Appointment.create(
       {
+        tenantId: 'tenant-1',
         id: AppointmentId.create('appt_123'),
         clientId: 'client_100',
         therapistId: 'therapist_200',
@@ -104,10 +116,15 @@ describe('UpdateAppointmentHandler', () => {
 
     mockApptRepo.findById.mockResolvedValueOnce(existingAppt);
 
-    const command = new UpdateAppointmentCommand({
-      appointmentId: 'appt_123',
-      expectedVersion: 999, // Mismatch!
-    });
+    const command = new UpdateAppointmentCommand(
+      {
+        appointmentId: 'appt_123',
+        expectedVersion: 999, // Mismatch!
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const result = await handler.execute(command);
 
@@ -117,6 +134,9 @@ describe('UpdateAppointmentHandler', () => {
 
   it('should return failure when attempting to update a COMPLETED appointment', async () => {
     const appt = Appointment.reconstitute({
+      tenantId: 'tenant-1',
+      ownershipStatus: 'VERIFIED' as any,
+      legacyPractitionerLabel: null,
       id: AppointmentId.create('appt_123'),
       version: 5,
       status: AppointmentStatus.COMPLETED,
@@ -131,11 +151,16 @@ describe('UpdateAppointmentHandler', () => {
 
     mockApptRepo.findById.mockResolvedValueOnce(appt);
 
-    const command = new UpdateAppointmentCommand({
-      appointmentId: 'appt_123',
-      expectedVersion: 5,
-      newTherapistId: 'therapist_999',
-    });
+    const command = new UpdateAppointmentCommand(
+      {
+        appointmentId: 'appt_123',
+        expectedVersion: 5,
+        newTherapistId: 'therapist_999',
+      },
+      undefined,
+      undefined,
+      { tenantId: 'tenant-1' },
+    );
 
     const result = await handler.execute(command);
 

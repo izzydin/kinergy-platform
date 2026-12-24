@@ -40,6 +40,19 @@ describe('TreatmentSessionsController Unit Tests', () => {
     checkoutSession: jest.Mock;
   };
 
+  const mockAuthUser: AuthenticatedUserPayload = {
+    id: 'user-1',
+    email: 'therapist@kinergy.test',
+    roles: ['THERAPIST'],
+    permissions: [
+      'kinesiology.sessions.treat',
+      'kinesiology.sessions.read',
+      'kinesiology.sessions.assign',
+    ],
+    tenantId: 'tenant-1',
+    status: 'ACTIVE',
+  };
+
   const mockSessionDTO: TreatmentSessionDTO = {
     id: 'sess_123',
     clientId: 'client_456',
@@ -130,9 +143,12 @@ describe('TreatmentSessionsController Unit Tests', () => {
     it('should successfully create session from appointment and return DTO', async () => {
       mockCreateSessionHandler.execute.mockResolvedValueOnce(ApplicationResult.ok(mockSessionDTO));
 
-      const result = await controller.createSession({
-        appointmentId: 'appt_001',
-      });
+      const result = await controller.createSession(
+        {
+          appointmentId: 'appt_001',
+        },
+        mockAuthUser,
+      );
 
       expect(result).toEqual(mockSessionDTO);
       expect(mockCreateSessionHandler.execute).toHaveBeenCalledWith(
@@ -143,9 +159,9 @@ describe('TreatmentSessionsController Unit Tests', () => {
     });
 
     it('should throw BadRequestException if appointmentId is missing', async () => {
-      await expect(controller.createSession({ appointmentId: '   ' })).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        controller.createSession({ appointmentId: '   ' }, mockAuthUser),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('should throw ConflictException if session already exists for appointment', async () => {
@@ -153,9 +169,9 @@ describe('TreatmentSessionsController Unit Tests', () => {
         ApplicationResult.fail("A TreatmentSession already exists for appointment 'appt_001'."),
       );
 
-      await expect(controller.createSession({ appointmentId: 'appt_001' })).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(
+        controller.createSession({ appointmentId: 'appt_001' }, mockAuthUser),
+      ).rejects.toThrow(ConflictException);
     });
 
     it('should throw NotFoundException if appointment is not found', async () => {
@@ -163,9 +179,9 @@ describe('TreatmentSessionsController Unit Tests', () => {
         ApplicationResult.fail("Appointment with ID 'appt_999' was not found."),
       );
 
-      await expect(controller.createSession({ appointmentId: 'appt_999' })).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(
+        controller.createSession({ appointmentId: 'appt_999' }, mockAuthUser),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -173,7 +189,7 @@ describe('TreatmentSessionsController Unit Tests', () => {
     it('should successfully return session DTO', async () => {
       mockGetSessionByIdHandler.execute.mockResolvedValueOnce(ApplicationResult.ok(mockSessionDTO));
 
-      const result = await controller.getSessionById('sess_123');
+      const result = await controller.getSessionById('sess_123', mockAuthUser);
 
       expect(result).toEqual(mockSessionDTO);
     });
@@ -183,7 +199,9 @@ describe('TreatmentSessionsController Unit Tests', () => {
         ApplicationResult.fail("TreatmentSession with ID 'sess_999' not found."),
       );
 
-      await expect(controller.getSessionById('sess_999')).rejects.toThrow(NotFoundException);
+      await expect(controller.getSessionById('sess_999', mockAuthUser)).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -192,7 +210,7 @@ describe('TreatmentSessionsController Unit Tests', () => {
       const inProgressDTO = { ...mockSessionDTO, status: SessionStatus.IN_PROGRESS, version: 2 };
       mockStartSessionHandler.execute.mockResolvedValueOnce(ApplicationResult.ok(inProgressDTO));
 
-      const result = await controller.startSession('sess_123');
+      const result = await controller.startSession('sess_123', mockAuthUser);
 
       expect(result).toEqual(inProgressDTO);
     });
@@ -202,7 +220,7 @@ describe('TreatmentSessionsController Unit Tests', () => {
         ApplicationResult.fail("Session must be in 'SCHEDULED' status to be started."),
       );
 
-      await expect(controller.startSession('sess_123')).rejects.toThrow(
+      await expect(controller.startSession('sess_123', mockAuthUser)).rejects.toThrow(
         UnprocessableEntityException,
       );
     });
@@ -214,9 +232,13 @@ describe('TreatmentSessionsController Unit Tests', () => {
         ApplicationResult.ok(mockSessionDTO),
       );
 
-      const result = await controller.assignTherapist('sess_123', {
-        newTherapistId: 'therapist_new',
-      });
+      const result = await controller.assignTherapist(
+        'sess_123',
+        {
+          newTherapistId: 'therapist_new',
+        },
+        mockAuthUser,
+      );
 
       expect(result).toEqual(mockSessionDTO);
       expect(mockAssignTherapistHandler.execute).toHaveBeenCalledWith(
@@ -227,9 +249,9 @@ describe('TreatmentSessionsController Unit Tests', () => {
     });
 
     it('should throw BadRequestException if newTherapistId is missing', async () => {
-      await expect(controller.assignTherapist('sess_123', { newTherapistId: '' })).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        controller.assignTherapist('sess_123', { newTherapistId: '' }, mockAuthUser),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('should throw NotFoundException if session is not found', async () => {
@@ -238,7 +260,7 @@ describe('TreatmentSessionsController Unit Tests', () => {
       );
 
       await expect(
-        controller.assignTherapist('sess_999', { newTherapistId: 'therapist_new' }),
+        controller.assignTherapist('sess_999', { newTherapistId: 'therapist_new' }, mockAuthUser),
       ).rejects.toThrow(NotFoundException);
     });
   });
@@ -247,10 +269,14 @@ describe('TreatmentSessionsController Unit Tests', () => {
     it('should successfully update notes and return DTO', async () => {
       mockUpdateNotesHandler.execute.mockResolvedValueOnce(ApplicationResult.ok(mockSessionDTO));
 
-      const result = await controller.updateNotes('sess_123', {
-        subjective: 'Patient feels better',
-        plan: 'Continue therapy',
-      });
+      const result = await controller.updateNotes(
+        'sess_123',
+        {
+          subjective: 'Patient feels better',
+          plan: 'Continue therapy',
+        },
+        mockAuthUser,
+      );
 
       expect(result).toEqual(mockSessionDTO);
     });
@@ -260,9 +286,9 @@ describe('TreatmentSessionsController Unit Tests', () => {
         ApplicationResult.fail("Cannot update clinical notes for a session in 'COMPLETED' status."),
       );
 
-      await expect(controller.updateNotes('sess_123', { rawText: 'Notes' })).rejects.toThrow(
-        UnprocessableEntityException,
-      );
+      await expect(
+        controller.updateNotes('sess_123', { rawText: 'Notes' }, mockAuthUser),
+      ).rejects.toThrow(UnprocessableEntityException);
     });
   });
 
@@ -271,7 +297,7 @@ describe('TreatmentSessionsController Unit Tests', () => {
       const completedDTO = { ...mockSessionDTO, status: SessionStatus.COMPLETED, version: 2 };
       mockCompleteSessionHandler.execute.mockResolvedValueOnce(ApplicationResult.ok(completedDTO));
 
-      const result = await controller.completeSession('sess_123');
+      const result = await controller.completeSession('sess_123', mockAuthUser);
 
       expect(result).toEqual(completedDTO);
     });
@@ -281,7 +307,9 @@ describe('TreatmentSessionsController Unit Tests', () => {
         ApplicationResult.fail("TreatmentSession with ID 'sess_999' not found."),
       );
 
-      await expect(controller.completeSession('sess_999')).rejects.toThrow(NotFoundException);
+      await expect(controller.completeSession('sess_999', mockAuthUser)).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should throw UnprocessableEntityException on invalid lifecycle transition', async () => {
@@ -289,7 +317,7 @@ describe('TreatmentSessionsController Unit Tests', () => {
         ApplicationResult.fail("Session must be in 'IN_PROGRESS' status to be completed."),
       );
 
-      await expect(controller.completeSession('sess_123')).rejects.toThrow(
+      await expect(controller.completeSession('sess_123', mockAuthUser)).rejects.toThrow(
         UnprocessableEntityException,
       );
     });
@@ -300,17 +328,21 @@ describe('TreatmentSessionsController Unit Tests', () => {
       const cancelledDTO = { ...mockSessionDTO, status: SessionStatus.CANCELLED, version: 2 };
       mockCancelSessionHandler.execute.mockResolvedValueOnce(ApplicationResult.ok(cancelledDTO));
 
-      const result = await controller.cancelSession('sess_123', {
-        reason: 'Patient unwell',
-      });
+      const result = await controller.cancelSession(
+        'sess_123',
+        {
+          reason: 'Patient unwell',
+        },
+        mockAuthUser,
+      );
 
       expect(result).toEqual(cancelledDTO);
     });
 
     it('should throw BadRequestException if reason is empty', async () => {
-      await expect(controller.cancelSession('sess_123', { reason: '   ' })).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        controller.cancelSession('sess_123', { reason: '   ' }, mockAuthUser),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -320,17 +352,23 @@ describe('TreatmentSessionsController Unit Tests', () => {
         ApplicationResult.ok(mockPaginatedHistory),
       );
 
-      const result = await controller.getTreatmentHistory('client_456', {
-        page: 1,
-        limit: 20,
-        status: SessionStatus.COMPLETED,
-      });
+      const result = await controller.getTreatmentHistory(
+        'client_456',
+        {
+          page: 1,
+          limit: 20,
+          status: SessionStatus.COMPLETED,
+        },
+        mockAuthUser,
+      );
 
       expect(result).toEqual(mockPaginatedHistory);
     });
 
     it('should throw BadRequestException if clientId is empty', async () => {
-      await expect(controller.getTreatmentHistory('   ', {})).rejects.toThrow(BadRequestException);
+      await expect(controller.getTreatmentHistory('   ', {}, mockAuthUser)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 
@@ -351,14 +389,19 @@ describe('TreatmentSessionsController Unit Tests', () => {
       };
       mockTherapistCheckoutService.getSessionBillingInfo.mockResolvedValueOnce(mockBilling);
 
-      const result = await controller.getSessionBillingInfo('sess_123');
+      const result = await controller.getSessionBillingInfo('sess_123', mockAuthUser);
 
       expect(result).toEqual(mockBilling);
-      expect(mockTherapistCheckoutService.getSessionBillingInfo).toHaveBeenCalledWith('sess_123');
+      expect(mockTherapistCheckoutService.getSessionBillingInfo).toHaveBeenCalledWith(
+        'sess_123',
+        expect.objectContaining({ tenantId: 'tenant-1' }),
+      );
     });
 
     it('should throw BadRequestException if sessionId is empty', async () => {
-      await expect(controller.getSessionBillingInfo('   ')).rejects.toThrow(BadRequestException);
+      await expect(controller.getSessionBillingInfo('   ', mockAuthUser)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 

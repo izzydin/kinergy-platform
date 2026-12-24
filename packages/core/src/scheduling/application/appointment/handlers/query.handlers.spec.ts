@@ -39,6 +39,7 @@ describe('Query Handlers', () => {
     it('should return appointment DTO when appointment exists', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_123'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -51,7 +52,12 @@ describe('Query Handlers', () => {
 
       mockApptRepo.findById.mockResolvedValueOnce(appt);
       const handler = new GetAppointmentByIdHandler(mockApptRepo);
-      const query = new GetAppointmentByIdQuery({ appointmentId: 'appt_123' });
+      const query = new GetAppointmentByIdQuery(
+        { appointmentId: 'appt_123' },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
 
@@ -64,7 +70,12 @@ describe('Query Handlers', () => {
     it('should return failure when appointment does not exist', async () => {
       mockApptRepo.findById.mockResolvedValueOnce(null);
       const handler = new GetAppointmentByIdHandler(mockApptRepo);
-      const query = new GetAppointmentByIdQuery({ appointmentId: 'non_existent' });
+      const query = new GetAppointmentByIdQuery(
+        { appointmentId: 'non_existent' },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
 
@@ -77,6 +88,7 @@ describe('Query Handlers', () => {
     it('should return array of appointment DTOs matching search options', async () => {
       const appt1 = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -90,11 +102,16 @@ describe('Query Handlers', () => {
       mockApptRepo.findAppointmentsByRange.mockResolvedValueOnce([appt1]);
       const handler = new FindAppointmentsByRangeHandler(mockApptRepo);
 
-      const query = new FindAppointmentsByRangeQuery({
-        startTime: '2026-08-03T00:00:00.000Z',
-        endTime: '2026-08-03T23:59:59.000Z',
-        therapistId: 'therapist_1',
-      });
+      const query = new FindAppointmentsByRangeQuery(
+        {
+          startTime: '2026-08-03T00:00:00.000Z',
+          endTime: '2026-08-03T23:59:59.000Z',
+          therapistId: 'therapist_1',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
 
@@ -109,6 +126,7 @@ describe('Query Handlers', () => {
     it('should categorize daily schedule by therapist, room, and status counts', async () => {
       const appt1 = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_1',
           therapistId: 'therapist_A',
@@ -121,6 +139,7 @@ describe('Query Handlers', () => {
 
       const appt2 = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_2'),
           clientId: 'client_2',
           therapistId: 'therapist_A',
@@ -134,9 +153,14 @@ describe('Query Handlers', () => {
       mockApptRepo.findAppointmentsByRange.mockResolvedValueOnce([appt1, appt2]);
       const handler = new GetReceptionDailyScheduleHandler(mockApptRepo);
 
-      const query = new GetReceptionDailyScheduleQuery({
-        date: '2026-08-03',
-      });
+      const query = new GetReceptionDailyScheduleQuery(
+        {
+          date: '2026-08-03',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
 

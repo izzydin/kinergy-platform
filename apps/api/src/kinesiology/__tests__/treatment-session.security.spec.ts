@@ -28,6 +28,19 @@ describe('Treatment Sessions API Adversarial Security Tests', () => {
   let mockCancelSessionHandler: jest.Mocked<CancelTreatmentSessionHandler>;
   let mockGetHistoryHandler: jest.Mocked<GetClientTreatmentHistoryHandler>;
 
+  const mockAuthUser = {
+    id: 'user-1',
+    email: 'therapist@kinergy.test',
+    roles: ['THERAPIST'],
+    permissions: [
+      'kinesiology.sessions.treat',
+      'kinesiology.sessions.read',
+      'kinesiology.sessions.assign',
+    ],
+    tenantId: 'tenant-1',
+    status: 'ACTIVE',
+  };
+
   beforeEach(() => {
     mockCreateSessionHandler = {
       execute: jest.fn(),
@@ -89,7 +102,7 @@ describe('Treatment Sessions API Adversarial Security Tests', () => {
         clientId: 'victim_client_999',
       } as unknown as UpdateSessionNotesDto;
 
-      await controller.updateNotes('sess_123', maliciousDto);
+      await controller.updateNotes('sess_123', maliciousDto, mockAuthUser);
 
       expect(mockUpdateNotesHandler.execute).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -109,33 +122,39 @@ describe('Treatment Sessions API Adversarial Security Tests', () => {
 
   describe('2. Input Bounds & Payload Clamping', () => {
     it('rejects empty or whitespace-only session IDs', async () => {
-      await expect(controller.getSessionById('   ')).rejects.toThrow(BadRequestException);
-      await expect(controller.startSession('   ')).rejects.toThrow(BadRequestException);
-      await expect(controller.completeSession('   ')).rejects.toThrow(BadRequestException);
-      await expect(controller.cancelSession('   ', { reason: 'Valid' })).rejects.toThrow(
+      await expect(controller.getSessionById('   ', mockAuthUser)).rejects.toThrow(
         BadRequestException,
       );
+      await expect(controller.startSession('   ', mockAuthUser)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(controller.completeSession('   ', mockAuthUser)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        controller.cancelSession('   ', { reason: 'Valid' }, mockAuthUser),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('rejects empty or whitespace-only cancellation reasons', async () => {
-      await expect(controller.cancelSession('sess_123', { reason: '   ' })).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        controller.cancelSession('sess_123', { reason: '   ' }, mockAuthUser),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('rejects invalid or malformed ISO date parameters in query history', async () => {
       await expect(
-        controller.getTreatmentHistory('client_123', { dateFrom: 'invalid-date' }),
+        controller.getTreatmentHistory('client_123', { dateFrom: 'invalid-date' }, mockAuthUser),
       ).rejects.toThrow(BadRequestException);
 
       await expect(
-        controller.getTreatmentHistory('client_123', { dateTo: 'not-a-timestamp' }),
+        controller.getTreatmentHistory('client_123', { dateTo: 'not-a-timestamp' }, mockAuthUser),
       ).rejects.toThrow(BadRequestException);
     });
 
     it('rejects invalid session status filter strings', async () => {
       await expect(
-        controller.getTreatmentHistory('client_123', { status: 'HACKED_STATUS' }),
+        controller.getTreatmentHistory('client_123', { status: 'HACKED_STATUS' }, mockAuthUser),
       ).rejects.toThrow(BadRequestException);
     });
   });
@@ -146,9 +165,9 @@ describe('Treatment Sessions API Adversarial Security Tests', () => {
         ApplicationResult.fail("Appointment with ID 'appt_001' not found."),
       );
 
-      await expect(controller.createSession({ appointmentId: 'appt_001' })).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(
+        controller.createSession({ appointmentId: 'appt_001' }, mockAuthUser),
+      ).rejects.toThrow(NotFoundException);
     });
 
     it('maps domain conflict errors to 409 Conflict', async () => {
@@ -156,9 +175,9 @@ describe('Treatment Sessions API Adversarial Security Tests', () => {
         ApplicationResult.fail("A TreatmentSession already exists for appointment 'appt_001'."),
       );
 
-      await expect(controller.createSession({ appointmentId: 'appt_001' })).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(
+        controller.createSession({ appointmentId: 'appt_001' }, mockAuthUser),
+      ).rejects.toThrow(ConflictException);
     });
   });
 });

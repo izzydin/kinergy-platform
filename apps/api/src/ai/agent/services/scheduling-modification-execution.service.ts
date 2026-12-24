@@ -256,9 +256,14 @@ export class SchedulingModificationExecutionService implements ISchedulingModifi
           }
 
           const freshRes = await this.getAppointmentByIdHandler!.execute(
-            new GetAppointmentByIdQuery({
-              appointmentId: operation.originalAppointment.appointmentId,
-            }),
+            new GetAppointmentByIdQuery(
+              {
+                appointmentId: operation.originalAppointment.appointmentId,
+              },
+              undefined,
+              undefined,
+              { tenantId: trustedContext.tenantId },
+            ),
           );
           if (!freshRes.isSuccess) {
             await this.safeRecordOutcome(
@@ -316,13 +321,18 @@ export class SchedulingModificationExecutionService implements ISchedulingModifi
           }
 
           const cmdRes = await this.rescheduleAppointmentHandler!.execute(
-            new RescheduleAppointmentCommand({
-              appointmentId: operation.originalAppointment.appointmentId,
-              newStartTime: operation.proposedChanges.newStartTimeIso,
-              newEndTime: operation.proposedChanges.newEndTimeIso,
-              newRoomId: operation.proposedChanges.newRoomId,
-              expectedVersion: operation.originalAppointment.expectedVersion,
-            }),
+            new RescheduleAppointmentCommand(
+              {
+                appointmentId: operation.originalAppointment.appointmentId,
+                newStartTime: operation.proposedChanges.newStartTimeIso,
+                newEndTime: operation.proposedChanges.newEndTimeIso,
+                newRoomId: operation.proposedChanges.newRoomId,
+                expectedVersion: operation.originalAppointment.expectedVersion,
+              },
+              undefined,
+              undefined,
+              { tenantId: trustedContext.tenantId },
+            ),
           );
 
           if (!cmdRes.isSuccess) {
@@ -618,9 +628,14 @@ export class SchedulingModificationExecutionService implements ISchedulingModifi
           }
 
           const freshRes = await this.getAppointmentByIdHandler!.execute(
-            new GetAppointmentByIdQuery({
-              appointmentId: operation.originalAppointment.appointmentId,
-            }),
+            new GetAppointmentByIdQuery(
+              {
+                appointmentId: operation.originalAppointment.appointmentId,
+              },
+              undefined,
+              undefined,
+              { tenantId: trustedContext.tenantId },
+            ),
           );
           if (!freshRes.isSuccess) {
             await this.safeRecordOutcome(
@@ -696,11 +711,16 @@ export class SchedulingModificationExecutionService implements ISchedulingModifi
           }
 
           const cmdRes = await this.cancelAppointmentHandler!.execute(
-            new CancelAppointmentCommand({
-              appointmentId: operation.originalAppointment.appointmentId,
-              reason: operation.reason,
-              expectedVersion: operation.originalAppointment.expectedVersion,
-            }),
+            new CancelAppointmentCommand(
+              {
+                appointmentId: operation.originalAppointment.appointmentId,
+                reason: operation.reason,
+                expectedVersion: operation.originalAppointment.expectedVersion,
+              },
+              undefined,
+              undefined,
+              { tenantId: trustedContext.tenantId },
+            ),
           );
 
           if (!cmdRes.isSuccess) {
@@ -822,9 +842,14 @@ export class SchedulingModificationExecutionService implements ISchedulingModifi
 
     if (this.getAppointmentByIdHandler) {
       const freshRes = await this.getAppointmentByIdHandler.execute(
-        new GetAppointmentByIdQuery({
-          appointmentId: operation.originalAppointment.appointmentId,
-        }),
+        new GetAppointmentByIdQuery(
+          {
+            appointmentId: operation.originalAppointment.appointmentId,
+          },
+          undefined,
+          undefined,
+          { tenantId: trustedContext.tenantId },
+        ),
       );
       if (freshRes.isSuccess) {
         const appt = freshRes.getValue();
@@ -902,9 +927,14 @@ export class SchedulingModificationExecutionService implements ISchedulingModifi
 
     if (this.getAppointmentByIdHandler) {
       const freshRes = await this.getAppointmentByIdHandler.execute(
-        new GetAppointmentByIdQuery({
-          appointmentId: operation.originalAppointment.appointmentId,
-        }),
+        new GetAppointmentByIdQuery(
+          {
+            appointmentId: operation.originalAppointment.appointmentId,
+          },
+          undefined,
+          undefined,
+          { tenantId: trustedContext.tenantId },
+        ),
       );
       if (freshRes.isSuccess) {
         const appt = freshRes.getValue();

@@ -41,6 +41,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
 
     it('creates appointment in SCHEDULED state with version 1', () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: validClientId,
         therapistId: validTherapistId,
         roomId: validRoomId,
@@ -59,6 +60,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
 
     it('executes full legal clinical lifecycle: SCHEDULED -> CONFIRMED -> CHECKED_IN -> IN_PROGRESS -> COMPLETED', () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: validClientId,
         therapistId: validTherapistId,
         roomId: validRoomId,
@@ -86,6 +88,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
     it('supports legal cancellation from SCHEDULED, CONFIRMED, and CHECKED_IN states', () => {
       // From SCHEDULED
       const appt1 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: validClientId,
         therapistId: validTherapistId,
         roomId: validRoomId,
@@ -97,6 +100,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
 
       // From CONFIRMED
       const appt2 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: validClientId,
         therapistId: validTherapistId,
         roomId: validRoomId,
@@ -109,6 +113,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
 
       // From CHECKED_IN
       const appt3 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: validClientId,
         therapistId: validTherapistId,
         roomId: validRoomId,
@@ -123,6 +128,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
 
     it('supports marking NO_SHOW from CONFIRMED and SCHEDULED states', () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: validClientId,
         therapistId: validTherapistId,
         roomId: validRoomId,
@@ -136,6 +142,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
 
     it('strictly rejects illegal state transitions', () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: validClientId,
         therapistId: validTherapistId,
         roomId: validRoomId,
@@ -160,6 +167,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
 
     it('reschedules appointment, updates time range, and increments version', () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: validClientId,
         therapistId: validTherapistId,
         roomId: 'room-alpha',
@@ -186,6 +194,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
 
     it('supports series detachment', () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: validClientId,
         therapistId: validTherapistId,
         roomId: validRoomId,
@@ -360,6 +369,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
       });
 
       const series = RecurrenceSeries.create({
+        tenantId: 'tenant-1',
         clientId: 'client-1',
         therapistId: 'therapist-1',
         roomId: 'room-1',
@@ -407,6 +417,7 @@ describe('Milestone 3.7: Scheduling Domain Invariant & Business Rule Validation 
 
     it('records slot-level exceptions (SKIPPED, MODIFIED) in audit log', () => {
       const series = RecurrenceSeries.create({
+        tenantId: 'tenant-1',
         clientId: 'client-1',
         therapistId: 'therapist-1',
         roomId: 'room-1',

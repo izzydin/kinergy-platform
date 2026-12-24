@@ -1,5 +1,9 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentsByRangeForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { CalendarReadRepository } from '../repositories/calendar-read.repository';
 import { ClientHistoryDTO } from '../dtos/client-history.dto';
 import { GetClientHistoryQuery } from '../queries/get-client-history.query';
@@ -23,7 +27,13 @@ export class GetClientHistoryHandler implements QueryHandler<
 
   public async execute(query: GetClientHistoryQuery): Promise<ApplicationResult<ClientHistoryDTO>> {
     try {
-      const { input } = query;
+      const { input, trustedContext } = query;
+      const tenantId = requireTrustedTenantId(trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail(
+          'Trusted tenant context is required to query client history.',
+        );
+      }
 
       // Delegate to read repository if present
       if (this.calendarReadRepository) {
@@ -43,9 +53,11 @@ export class GetClientHistoryHandler implements QueryHandler<
       const futureEnd = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
       const range = TimeRange.create(pastStart, futureEnd);
 
-      const appointments = await this.appointmentRepository.findAppointmentsForClient(
-        input.clientId,
+      const appointments = await findAppointmentsByRangeForTrustedTenant(
+        this.appointmentRepository,
         range,
+        tenantId,
+        { clientId: input.clientId },
       );
 
       // Sort chronologically

@@ -276,6 +276,7 @@ describe('Rescheduling Preparation & Confirmation Workflow (AI-13.7.3)', () => {
     const seedAppts = opts.appointments ?? [
       Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt-1'),
           clientId: 'client-1',
           therapistId: 'therapist-1',
@@ -467,6 +468,7 @@ describe('Rescheduling Preparation & Confirmation Workflow (AI-13.7.3)', () => {
       appointments: [
         Appointment.create(
           {
+            tenantId: 'tenant-1',
             id: AppointmentId.create('appt-1'),
             clientId: 'client-1',
             therapistId: 'therapist-1',
@@ -481,6 +483,7 @@ describe('Rescheduling Preparation & Confirmation Workflow (AI-13.7.3)', () => {
         ),
         Appointment.create(
           {
+            tenantId: 'tenant-1',
             id: AppointmentId.create('appt-2'),
             clientId: 'client-1',
             therapistId: 'therapist-1',

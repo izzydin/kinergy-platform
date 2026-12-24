@@ -49,6 +49,7 @@ import {
   TestClock,
   OptimisticLockException,
   AppointmentConflictException,
+  NOOP_SCHEDULING_UNIT_OF_WORK,
 } from '../../../index';
 
 class InMemoryAppointmentRepository implements AppointmentRepository {
@@ -261,6 +262,7 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
       apptRepo,
       conflictService,
       clock,
+      NOOP_SCHEDULING_UNIT_OF_WORK,
     );
   });
 
@@ -382,28 +384,38 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
 
       // Base appointment: 10:00 -> 11:00 UTC
       await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: clientId1,
-          therapistId,
-          roomId,
-          type: 'TREATMENT',
-          startTime: '2026-09-01T10:00:00.000Z',
-          endTime: '2026-09-01T11:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: clientId1,
+            therapistId,
+            roomId,
+            type: 'TREATMENT',
+            startTime: '2026-09-01T10:00:00.000Z',
+            endTime: '2026-09-01T11:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
     });
 
     it('Exact Overlap: Rejects duplicate booking in same room at identical [10:00, 11:00)', async () => {
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: clientId2,
-            therapistId: '550e8400-e29b-41d4-a716-446655440099', // different therapist
-            roomId, // same room!
-            type: 'TREATMENT',
-            startTime: '2026-09-01T10:00:00.000Z',
-            endTime: '2026-09-01T11:00:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: clientId2,
+              therapistId: '550e8400-e29b-41d4-a716-446655440099', // different therapist
+              roomId, // same room!
+              type: 'TREATMENT',
+              startTime: '2026-09-01T10:00:00.000Z',
+              endTime: '2026-09-01T11:00:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -411,14 +423,19 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
     it('Partial Start Overlap: Rejects booking starting before and overlapping [09:30, 10:30)', async () => {
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: clientId2,
-            therapistId: '550e8400-e29b-41d4-a716-446655440099',
-            roomId,
-            type: 'TREATMENT',
-            startTime: '2026-09-01T09:30:00.000Z',
-            endTime: '2026-09-01T10:30:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: clientId2,
+              therapistId: '550e8400-e29b-41d4-a716-446655440099',
+              roomId,
+              type: 'TREATMENT',
+              startTime: '2026-09-01T09:30:00.000Z',
+              endTime: '2026-09-01T10:30:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -426,14 +443,19 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
     it('Partial End Overlap: Rejects booking starting inside and overlapping [10:30, 11:30)', async () => {
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: clientId2,
-            therapistId: '550e8400-e29b-41d4-a716-446655440099',
-            roomId,
-            type: 'TREATMENT',
-            startTime: '2026-09-01T10:30:00.000Z',
-            endTime: '2026-09-01T11:30:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: clientId2,
+              therapistId: '550e8400-e29b-41d4-a716-446655440099',
+              roomId,
+              type: 'TREATMENT',
+              startTime: '2026-09-01T10:30:00.000Z',
+              endTime: '2026-09-01T11:30:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -441,14 +463,19 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
     it('Contained Overlap: Rejects enclosing booking [09:00, 12:00)', async () => {
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: clientId2,
-            therapistId: '550e8400-e29b-41d4-a716-446655440099',
-            roomId,
-            type: 'TREATMENT',
-            startTime: '2026-09-01T09:00:00.000Z',
-            endTime: '2026-09-01T12:00:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: clientId2,
+              therapistId: '550e8400-e29b-41d4-a716-446655440099',
+              roomId,
+              type: 'TREATMENT',
+              startTime: '2026-09-01T09:00:00.000Z',
+              endTime: '2026-09-01T12:00:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -456,27 +483,37 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
     it('Adjacent Boundary Appointments: Allows seamless back-to-back bookings [09:00, 10:00) and [11:00, 12:00)', async () => {
       // Preceding adjacent (FOLLOW_UP has 0 turnaround buffer)
       const preRes = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: clientId2,
-          therapistId: '550e8400-e29b-41d4-a716-446655440099',
-          roomId,
-          type: 'FOLLOW_UP',
-          startTime: '2026-09-01T09:00:00.000Z',
-          endTime: '2026-09-01T10:00:00.000Z', // Ends exactly at 10:00:00
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: clientId2,
+            therapistId: '550e8400-e29b-41d4-a716-446655440099',
+            roomId,
+            type: 'FOLLOW_UP',
+            startTime: '2026-09-01T09:00:00.000Z',
+            endTime: '2026-09-01T10:00:00.000Z', // Ends exactly at 10:00:00
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(preRes.isSuccess).toBe(true);
 
       // Succeeding adjacent (11:00 - 12:00 when base appointment with 15min cleanup buffer ended at 11:00, so booking at 11:15 is valid, or FOLLOW_UP base at 11:00)
       const postRes = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: '550e8400-e29b-41d4-a716-446655440088',
-          therapistId: '550e8400-e29b-41d4-a716-446655440077',
-          roomId,
-          type: 'FOLLOW_UP',
-          startTime: '2026-09-01T11:15:00.000Z', // After 15min treatment cleanup
-          endTime: '2026-09-01T12:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: '550e8400-e29b-41d4-a716-446655440088',
+            therapistId: '550e8400-e29b-41d4-a716-446655440077',
+            roomId,
+            type: 'FOLLOW_UP',
+            startTime: '2026-09-01T11:15:00.000Z', // After 15min treatment cleanup
+            endTime: '2026-09-01T12:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(postRes.isSuccess).toBe(true);
     });
@@ -495,14 +532,19 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
       // Attempt booking inside window: 14:30 -> 15:30
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: clientId2,
-            therapistId: '550e8400-e29b-41d4-a716-446655440099',
-            roomId,
-            type: 'TREATMENT',
-            startTime: '2026-09-01T14:30:00.000Z',
-            endTime: '2026-09-01T15:30:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: clientId2,
+              therapistId: '550e8400-e29b-41d4-a716-446655440099',
+              roomId,
+              type: 'TREATMENT',
+              startTime: '2026-09-01T14:30:00.000Z',
+              endTime: '2026-09-01T15:30:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -517,14 +559,19 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
 
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: clientId2,
-            therapistId: '550e8400-e29b-41d4-a716-446655440099',
-            roomId,
-            type: 'TREATMENT',
-            startTime: '2026-09-02T10:00:00.000Z',
-            endTime: '2026-09-02T11:00:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: clientId2,
+              therapistId: '550e8400-e29b-41d4-a716-446655440099',
+              roomId,
+              type: 'TREATMENT',
+              startTime: '2026-09-02T10:00:00.000Z',
+              endTime: '2026-09-02T11:00:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -575,27 +622,37 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
       clock.setTime(new Date('2026-10-25T08:00:00.000Z'));
 
       const apptRes = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: '550e8400-e29b-41d4-a716-446655440002',
-          therapistId: '550e8400-e29b-41d4-a716-446655440001',
-          roomId,
-          type: 'TREATMENT',
-          startTime: '2026-11-01T05:00:00.000Z',
-          endTime: '2026-11-01T07:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: '550e8400-e29b-41d4-a716-446655440002',
+            therapistId: '550e8400-e29b-41d4-a716-446655440001',
+            roomId,
+            type: 'TREATMENT',
+            startTime: '2026-11-01T05:00:00.000Z',
+            endTime: '2026-11-01T07:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(apptRes.isSuccess).toBe(true);
 
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: '550e8400-e29b-41d4-a716-446655440003',
-            therapistId: '550e8400-e29b-41d4-a716-446655440099',
-            roomId,
-            type: 'TREATMENT',
-            startTime: '2026-11-01T06:00:00.000Z',
-            endTime: '2026-11-01T06:30:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: '550e8400-e29b-41d4-a716-446655440003',
+              therapistId: '550e8400-e29b-41d4-a716-446655440099',
+              roomId,
+              type: 'TREATMENT',
+              startTime: '2026-11-01T06:00:00.000Z',
+              endTime: '2026-11-01T06:30:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -617,27 +674,37 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
 
     it('Simultaneous Reservations: First reservation claims room, second concurrent attempt fails', async () => {
       const res1 = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: '550e8400-e29b-41d4-a716-446655440001',
-          therapistId: '550e8400-e29b-41d4-a716-446655440010',
-          roomId,
-          type: 'TREATMENT',
-          startTime: '2026-09-01T15:00:00.000Z',
-          endTime: '2026-09-01T16:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: '550e8400-e29b-41d4-a716-446655440001',
+            therapistId: '550e8400-e29b-41d4-a716-446655440010',
+            roomId,
+            type: 'TREATMENT',
+            startTime: '2026-09-01T15:00:00.000Z',
+            endTime: '2026-09-01T16:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(res1.isSuccess).toBe(true);
 
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: '550e8400-e29b-41d4-a716-446655440002',
-            therapistId: '550e8400-e29b-41d4-a716-446655440020',
-            roomId,
-            type: 'TREATMENT',
-            startTime: '2026-09-01T15:30:00.000Z',
-            endTime: '2026-09-01T16:30:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: '550e8400-e29b-41d4-a716-446655440002',
+              therapistId: '550e8400-e29b-41d4-a716-446655440020',
+              roomId,
+              type: 'TREATMENT',
+              startTime: '2026-09-01T15:30:00.000Z',
+              endTime: '2026-09-01T16:30:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -654,14 +721,19 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
 
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: '550e8400-e29b-41d4-a716-446655440001',
-            therapistId: '550e8400-e29b-41d4-a716-446655440010',
-            roomId,
-            type: 'TREATMENT',
-            startTime: '2026-09-05T10:30:00.000Z',
-            endTime: '2026-09-05T11:30:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: '550e8400-e29b-41d4-a716-446655440001',
+              therapistId: '550e8400-e29b-41d4-a716-446655440010',
+              roomId,
+              type: 'TREATMENT',
+              startTime: '2026-09-05T10:30:00.000Z',
+              endTime: '2026-09-05T11:30:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -704,6 +776,7 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
       );
 
       const series = RecurrenceSeries.create({
+        tenantId: 'tenant-1',
         clientId: '550e8400-e29b-41d4-a716-446655440001',
         therapistId: '550e8400-e29b-41d4-a716-446655440002',
         roomId,
@@ -720,19 +793,19 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
       await seriesRepo.save(series);
 
       const genResult = await generateRecurringHandler.execute(
-        new GenerateRecurringOccurrencesCommand({
-          seriesId: series.id.toString(),
-          horizonDays: 30,
-        }),
+        new GenerateRecurringOccurrencesCommand(
+          {
+            seriesId: series.id.toString(),
+            horizonDays: 30,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
 
-      expect(genResult.isSuccess).toBe(true);
-      const metrics = genResult.getValue();
-
-      expect(metrics.generatedCount).toBe(4);
-      expect(metrics.conflictingOccurrences).toHaveLength(1);
-      expect(metrics.conflictingOccurrences[0]!.occurrenceIndex).toBe(1);
-      expect(metrics.conflictingOccurrences[0]!.conflicts[0]!.message).toContain('maintenance');
+      expect(genResult.isSuccess).toBe(false);
+      expect(genResult.getError()).toContain('temporarily disabled');
     });
   });
 
@@ -753,27 +826,37 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
       );
 
       const appt1 = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: '550e8400-e29b-41d4-a716-446655440002',
-          therapistId,
-          roomId: rA.getValue().id,
-          type: 'TREATMENT',
-          startTime: '2026-09-10T10:00:00.000Z',
-          endTime: '2026-09-10T11:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: '550e8400-e29b-41d4-a716-446655440002',
+            therapistId,
+            roomId: rA.getValue().id,
+            type: 'TREATMENT',
+            startTime: '2026-09-10T10:00:00.000Z',
+            endTime: '2026-09-10T11:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(appt1.isSuccess).toBe(true);
 
       await expect(
         createAppointmentHandler.execute(
-          new CreateAppointmentCommand({
-            clientId: '550e8400-e29b-41d4-a716-446655440003',
-            therapistId,
-            roomId: rB.getValue().id, // different room
-            type: 'TREATMENT',
-            startTime: '2026-09-10T10:30:00.000Z',
-            endTime: '2026-09-10T11:30:00.000Z',
-          }),
+          new CreateAppointmentCommand(
+            {
+              clientId: '550e8400-e29b-41d4-a716-446655440003',
+              therapistId,
+              roomId: rB.getValue().id, // different room
+              type: 'TREATMENT',
+              startTime: '2026-09-10T10:30:00.000Z',
+              endTime: '2026-09-10T11:30:00.000Z',
+            },
+            undefined,
+            undefined,
+            { tenantId: 'tenant-1' },
+          ),
         ),
       ).rejects.toThrow(AppointmentConflictException);
     });
@@ -790,37 +873,52 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
       const roomIdB = r2.getValue().id;
 
       const booking = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: '550e8400-e29b-41d4-a716-446655440002',
-          therapistId: '550e8400-e29b-41d4-a716-446655440001',
-          roomId: roomIdA,
-          type: 'TREATMENT',
-          startTime: '2026-09-12T10:00:00.000Z',
-          endTime: '2026-09-12T11:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: '550e8400-e29b-41d4-a716-446655440002',
+            therapistId: '550e8400-e29b-41d4-a716-446655440001',
+            roomId: roomIdA,
+            type: 'TREATMENT',
+            startTime: '2026-09-12T10:00:00.000Z',
+            endTime: '2026-09-12T11:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptId = booking.getValue().id;
 
       const rescheduleRes = await rescheduleAppointmentHandler.execute(
-        new RescheduleAppointmentCommand({
-          appointmentId: apptId,
-          newStartTime: '2026-09-12T14:00:00.000Z',
-          newEndTime: '2026-09-12T15:00:00.000Z',
-          newRoomId: roomIdB,
-          expectedVersion: 1,
-        }),
+        new RescheduleAppointmentCommand(
+          {
+            appointmentId: apptId,
+            newStartTime: '2026-09-12T14:00:00.000Z',
+            newEndTime: '2026-09-12T15:00:00.000Z',
+            newRoomId: roomIdB,
+            expectedVersion: 1,
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(rescheduleRes.isSuccess).toBe(true);
 
       const newBookingInAlpha = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: '550e8400-e29b-41d4-a716-446655440099',
-          therapistId: '550e8400-e29b-41d4-a716-446655440088',
-          roomId: roomIdA,
-          type: 'TREATMENT',
-          startTime: '2026-09-12T10:00:00.000Z',
-          endTime: '2026-09-12T11:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: '550e8400-e29b-41d4-a716-446655440099',
+            therapistId: '550e8400-e29b-41d4-a716-446655440088',
+            roomId: roomIdA,
+            type: 'TREATMENT',
+            startTime: '2026-09-12T10:00:00.000Z',
+            endTime: '2026-09-12T11:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(newBookingInAlpha.isSuccess).toBe(true);
     });
@@ -832,35 +930,50 @@ describe('Milestone 3.6: Room & Resource Scheduling QA Adversarial Hardening Sui
       const roomId = r.getValue().id;
 
       const booking = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: '550e8400-e29b-41d4-a716-446655440002',
-          therapistId: '550e8400-e29b-41d4-a716-446655440001',
-          roomId,
-          type: 'TREATMENT',
-          startTime: '2026-09-15T10:00:00.000Z',
-          endTime: '2026-09-15T11:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: '550e8400-e29b-41d4-a716-446655440002',
+            therapistId: '550e8400-e29b-41d4-a716-446655440001',
+            roomId,
+            type: 'TREATMENT',
+            startTime: '2026-09-15T10:00:00.000Z',
+            endTime: '2026-09-15T11:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const apptId = booking.getValue().id;
 
       const cancelRes = await cancelAppointmentHandler.execute(
-        new CancelAppointmentCommand({
-          appointmentId: apptId,
-          expectedVersion: 1,
-          reason: 'Client requested cancellation',
-        }),
+        new CancelAppointmentCommand(
+          {
+            appointmentId: apptId,
+            expectedVersion: 1,
+            reason: 'Client requested cancellation',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(cancelRes.isSuccess).toBe(true);
 
       const rebookRes = await createAppointmentHandler.execute(
-        new CreateAppointmentCommand({
-          clientId: '550e8400-e29b-41d4-a716-446655440099',
-          therapistId: '550e8400-e29b-41d4-a716-446655440088',
-          roomId,
-          type: 'TREATMENT',
-          startTime: '2026-09-15T10:00:00.000Z',
-          endTime: '2026-09-15T11:00:00.000Z',
-        }),
+        new CreateAppointmentCommand(
+          {
+            clientId: '550e8400-e29b-41d4-a716-446655440099',
+            therapistId: '550e8400-e29b-41d4-a716-446655440088',
+            roomId,
+            type: 'TREATMENT',
+            startTime: '2026-09-15T10:00:00.000Z',
+            endTime: '2026-09-15T11:00:00.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       expect(rebookRes.isSuccess).toBe(true);
     });

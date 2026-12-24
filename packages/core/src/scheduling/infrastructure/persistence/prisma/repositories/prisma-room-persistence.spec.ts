@@ -239,6 +239,7 @@ describe('Prisma Room & Schedulable Resource Persistence Guarantees', () => {
     it('persists an appointment referencing roomId and releases the room naturally on cancellation', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_room_test_1'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -271,7 +272,12 @@ describe('Prisma Room & Schedulable Resource Persistence Guarantees', () => {
 
       expect(mockPrisma.appointment.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'appt_room_test_1', version: 1 },
+          where: {
+            id: 'appt_room_test_1',
+            version: 1,
+            ownershipStatus: 'VERIFIED',
+            tenantId: 'tenant-1',
+          },
           data: expect.objectContaining({
             status: 'CANCELLED',
             cancellationReason: 'Client rescheduled',

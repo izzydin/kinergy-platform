@@ -1,5 +1,9 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentsByRangeForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { GetReceptionDailyScheduleQuery } from '../queries/get-reception-daily-schedule.query';
 import { ReceptionDailyScheduleDTO } from '../dtos/reception-daily-schedule.dto';
 import { AppointmentDTO } from '../dtos/appointment.dto';
@@ -21,6 +25,11 @@ export class GetReceptionDailyScheduleHandler implements QueryHandler<
     query: GetReceptionDailyScheduleQuery,
   ): Promise<ApplicationResult<ReceptionDailyScheduleDTO>> {
     try {
+      const tenantId = requireTrustedTenantId(query.trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required.');
+      }
+
       const { input } = query;
       const dateObj = new Date(input.date);
       const year = dateObj.getUTCFullYear();
@@ -31,7 +40,11 @@ export class GetReceptionDailyScheduleHandler implements QueryHandler<
       const dayEnd = new Date(Date.UTC(year, month, day, 23, 59, 59, 999));
       const dayRange = TimeRange.create(dayStart, dayEnd);
 
-      const appointments = await this.appointmentRepository.findAppointmentsByRange(dayRange);
+      const appointments = await findAppointmentsByRangeForTrustedTenant(
+        this.appointmentRepository,
+        dayRange,
+        tenantId,
+      );
       const dtos = appointments.map((appt) => AppointmentMapper.toDTO(appt));
 
       const appointmentsByTherapist: Record<string, AppointmentDTO[]> = {};

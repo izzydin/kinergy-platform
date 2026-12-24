@@ -71,6 +71,7 @@ describe('Resource Assignment & Note Command Handlers', () => {
     it('should reassign therapist and persist aggregate', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_1',
           therapistId: 'therapist_old',
@@ -90,11 +91,16 @@ describe('Resource Assignment & Note Command Handlers', () => {
         clock,
       );
 
-      const command = new AssignTherapistCommand({
-        appointmentId: 'appt_1',
-        newTherapistId: 'therapist_new',
-        expectedVersion: 1,
-      });
+      const command = new AssignTherapistCommand(
+        {
+          appointmentId: 'appt_1',
+          newTherapistId: 'therapist_new',
+          expectedVersion: 1,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 
@@ -106,6 +112,7 @@ describe('Resource Assignment & Note Command Handlers', () => {
     it('should fail on version mismatch', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_1'),
           clientId: 'client_1',
           therapistId: 'therapist_old',
@@ -125,11 +132,16 @@ describe('Resource Assignment & Note Command Handlers', () => {
         clock,
       );
 
-      const command = new AssignTherapistCommand({
-        appointmentId: 'appt_1',
-        newTherapistId: 'therapist_new',
-        expectedVersion: 999,
-      });
+      const command = new AssignTherapistCommand(
+        {
+          appointmentId: 'appt_1',
+          newTherapistId: 'therapist_new',
+          expectedVersion: 999,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 
@@ -142,6 +154,7 @@ describe('Resource Assignment & Note Command Handlers', () => {
     it('should reassign room when room availability spec is satisfied', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_2'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -171,13 +184,18 @@ describe('Resource Assignment & Note Command Handlers', () => {
         clock,
       );
 
-      const command = new AssignRoomCommand({
-        appointmentId: 'appt_2',
-        newRoomId: 'room_new',
-        expectedVersion: 1,
-        requiredCapacity: 2,
-        requiredFeatures: ['HYDROMASSAGE'],
-      });
+      const command = new AssignRoomCommand(
+        {
+          appointmentId: 'appt_2',
+          newRoomId: 'room_new',
+          expectedVersion: 1,
+          requiredCapacity: 2,
+          requiredFeatures: ['HYDROMASSAGE'],
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 
@@ -189,6 +207,7 @@ describe('Resource Assignment & Note Command Handlers', () => {
     it('should fail when room specification is not satisfied (insufficient capacity)', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_2'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -218,12 +237,17 @@ describe('Resource Assignment & Note Command Handlers', () => {
         clock,
       );
 
-      const command = new AssignRoomCommand({
-        appointmentId: 'appt_2',
-        newRoomId: 'room_small',
-        expectedVersion: 1,
-        requiredCapacity: 4,
-      });
+      const command = new AssignRoomCommand(
+        {
+          appointmentId: 'appt_2',
+          newRoomId: 'room_small',
+          expectedVersion: 1,
+          requiredCapacity: 4,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 
@@ -236,6 +260,7 @@ describe('Resource Assignment & Note Command Handlers', () => {
     it('should append note to appointment and map in return DTO', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           id: AppointmentId.create('appt_3'),
           clientId: 'client_1',
           therapistId: 'therapist_1',
@@ -249,12 +274,17 @@ describe('Resource Assignment & Note Command Handlers', () => {
       mockApptRepo.findById.mockResolvedValueOnce(appt);
       const handler = new AddAppointmentNoteHandler(mockApptRepo, clock);
 
-      const command = new AddAppointmentNoteCommand({
-        appointmentId: 'appt_3',
-        authorId: 'user_receptionist',
-        noteText: 'Client requested extra towels',
-        expectedVersion: 1,
-      });
+      const command = new AddAppointmentNoteCommand(
+        {
+          appointmentId: 'appt_3',
+          authorId: 'user_receptionist',
+          noteText: 'Client requested extra towels',
+          expectedVersion: 1,
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(command);
 

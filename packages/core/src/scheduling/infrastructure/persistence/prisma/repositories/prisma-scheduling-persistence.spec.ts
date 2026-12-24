@@ -10,8 +10,11 @@ import {
 import { AppointmentStatus } from '../../../../domain/value-objects/appointment-status.enum';
 import { TimeRange } from '../../../../domain/value-objects/time-range.vo';
 import { RecurrenceSeries } from '../../../../domain/recurrence/recurrence-series.aggregate';
+import { RecurrenceSeriesId } from '../../../../domain/recurrence/value-objects/recurrence-series-id.vo';
 import { RecurrencePattern } from '../../../../domain/recurrence/value-objects/recurrence-pattern.vo';
 import { RecurrenceFrequency } from '../../../../domain/recurrence/value-objects/recurrence-frequency.enum';
+import { SeriesStatus } from '../../../../domain/recurrence/value-objects/series-status.enum';
+import { RecurrenceOwnershipStatus } from '../../../../domain/value-objects/recurrence-ownership-status.enum';
 import { TestClock } from '../../../../domain/shared/clock';
 import { OptimisticLockException } from '../../../../domain/exceptions/optimistic-lock.exception';
 
@@ -27,6 +30,7 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
     mockPrisma = {
       appointment: {
         findUnique: jest.fn(),
+        findFirst: jest.fn(),
         findMany: jest.fn(),
         upsert: jest.fn().mockResolvedValue({ id: 'appt_1' }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -36,6 +40,7 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
       },
       recurrenceSeries: {
         findUnique: jest.fn(),
+        findFirst: jest.fn(),
         findMany: jest.fn(),
         upsert: jest.fn().mockResolvedValue({ id: 'series_1' }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -56,6 +61,7 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
     it('persists a new recurring appointment with seriesId and occurrenceIndex', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           clientId: 'c1',
           therapistId: 't1',
           roomId: 'r1',
@@ -91,6 +97,7 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
     it('rejects concurrent duplicate generation when database raises unique constraint error P2002', async () => {
       const appt = Appointment.create(
         {
+          tenantId: 'tenant-1',
           clientId: 'c1',
           therapistId: 't1',
           roomId: 'r1',
@@ -124,6 +131,9 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
   describe('Optimistic Concurrency Control', () => {
     it('enforces optimistic locking on Appointment updates and throws OptimisticLockException when count === 0', async () => {
       const appt = Appointment.reconstitute({
+        tenantId: 'tenant-1',
+        ownershipStatus: 'VERIFIED' as any,
+        legacyPractitionerLabel: null,
         id: AppointmentId.create('appt_concurrency'),
         clientId: 'c1',
         therapistId: 't1',
@@ -145,7 +155,12 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
 
       await expect(apptRepo.save(appt)).rejects.toThrow(OptimisticLockException);
       expect(mockPrisma.appointment.updateMany).toHaveBeenCalledWith({
-        where: { id: 'appt_concurrency', version: 2 },
+        where: {
+          id: 'appt_concurrency',
+          version: 2,
+          ownershipStatus: 'VERIFIED',
+          tenantId: 'tenant-1',
+        },
         data: expect.any(Object),
       });
     });
@@ -160,6 +175,7 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
 
       const series = RecurrenceSeries.create(
         {
+          tenantId: 'tenant-1',
           pattern,
           clientId: 'c_opt',
           therapistId: 't_opt',
@@ -190,6 +206,7 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
 
       const series = RecurrenceSeries.create(
         {
+          tenantId: 'tenant-1',
           pattern,
           clientId: 'client_atomic',
           therapistId: 'therapist_atomic',
@@ -237,6 +254,9 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
     it('loads and reconstitutes RecurrenceSeries aggregate with all normalized fields and exceptions', async () => {
       (mockPrisma.recurrenceSeries.findUnique as jest.Mock).mockResolvedValueOnce({
         id: 'series_loaded_1',
+        tenantId: 'tenant-1',
+        ownershipStatus: 'VERIFIED',
+        createdBy: null,
         clientId: 'client_reconst',
         therapistId: 'therapist_reconst',
         roomId: 'room_reconst',
@@ -275,6 +295,153 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
       expect(loaded!.exceptions).toHaveLength(1);
       expect(loaded!.exceptions[0]!.occurrenceIndex).toBe(2);
       expect(loaded!.exceptions[0]!.type).toBe('SKIPPED');
+    });
+  });
+
+  describe('Legacy Ownership Persistence & Tenant-Scoped Lookup (PRO-05B.2)', () => {
+    it('findByIdForTenant excludes UNRESOLVED and cross-tenant rows while findById preserves UNRESOLVED state', async () => {
+      (mockPrisma.appointment.findFirst as jest.Mock).mockResolvedValueOnce(null);
+      const hidden = await apptRepo.findByIdForTenant('appt-unresolved-1', 'tenant-1');
+      expect(hidden).toBeNull();
+      expect(mockPrisma.appointment.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 'appt-unresolved-1',
+            tenantId: 'tenant-1',
+            ownershipStatus: { in: ['VERIFIED', 'RECONCILED'] },
+          },
+        }),
+      );
+
+      (mockPrisma.appointment.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: 'appt-unresolved-1',
+        tenantId: null,
+        ownershipStatus: 'UNRESOLVED',
+        legacyPractitionerLabel: 'Gio',
+        clientId: 'c1',
+        therapistId: 'Gio',
+        roomId: 'r1',
+        type: AppointmentTypeEnum.ASSESSMENT,
+        status: 'COMPLETED',
+        startTime: new Date('2026-11-11T17:00:00.000Z'),
+        endTime: new Date('2026-11-11T18:00:00.000Z'),
+        seriesId: null,
+        occurrenceIndex: null,
+        isDetachedFromSeries: false,
+        cancellationReason: null,
+        version: 1,
+        createdAt: new Date('2026-11-10T20:14:01.608Z'),
+        updatedAt: new Date('2026-11-10T20:14:01.608Z'),
+        notes: [],
+      });
+
+      const rawLoaded = await apptRepo.findById('appt-unresolved-1');
+      expect(rawLoaded).not.toBeNull();
+      expect(rawLoaded!.tenantId).toBeNull();
+      expect(rawLoaded!.ownershipStatus).toBe('UNRESOLVED');
+      expect(rawLoaded!.legacyPractitionerLabel).toBe('Gio');
+    });
+  });
+
+  describe('RecurrenceSeries Tenant-Scoped Repository & Save Guards (PRO-05B.4.2)', () => {
+    it('findByIdForTenant and findByClientIdForTenant filter by exact tenantId and VERIFIED|RECONCILED', async () => {
+      (mockPrisma.recurrenceSeries.findFirst as jest.Mock).mockResolvedValueOnce(null);
+      expect(await seriesRepo.findByIdForTenant('series_unresolved', 'tenant-1')).toBeNull();
+      expect(await seriesRepo.findByIdForTenant('series_unresolved', '   ')).toBeNull();
+
+      expect(mockPrisma.recurrenceSeries.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 'series_unresolved',
+            tenantId: 'tenant-1',
+            ownershipStatus: { in: ['VERIFIED', 'RECONCILED'] },
+          },
+          include: { exceptions: true },
+        }),
+      );
+
+      (mockPrisma.recurrenceSeries.findMany as jest.Mock).mockResolvedValueOnce([]);
+      expect(await seriesRepo.findByClientIdForTenant('client_1', 'tenant-1')).toEqual([]);
+      expect(await seriesRepo.findByClientIdForTenant('client_1', '')).toEqual([]);
+
+      expect(mockPrisma.recurrenceSeries.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            clientId: 'client_1',
+            tenantId: 'tenant-1',
+            ownershipStatus: { in: ['VERIFIED', 'RECONCILED'] },
+          },
+          include: { exceptions: true },
+        }),
+      );
+    });
+
+    it('save() enforces tenantId, version, and ownershipStatus on updateMany and rejects UNRESOLVED/RECONCILIATION_REQUIRED', async () => {
+      const pattern = RecurrencePattern.create({
+        frequency: RecurrenceFrequency.WEEKLY,
+        startDate: new Date('2026-08-01T10:00:00.000Z'),
+        localStartTime: { hour: 10, minute: 0 },
+        durationMinutes: 60,
+      });
+
+      const unresolvedSeries = RecurrenceSeries.reconstitute({
+        id: RecurrenceSeriesId.create('series_unresolved_save'),
+        tenantId: null,
+        ownershipStatus: RecurrenceOwnershipStatus.UNRESOLVED,
+        createdBy: null,
+        pattern,
+        clientId: 'c1',
+        therapistId: 't1',
+        roomId: 'r1',
+        serviceType: 'TREATMENT',
+        status: SeriesStatus.ACTIVE,
+        version: 1,
+        createdAt: testClock.now(),
+        updatedAt: testClock.now(),
+      });
+
+      await expect(seriesRepo.save(unresolvedSeries)).rejects.toThrow(
+        /Cannot persist RecurrenceSeries/,
+      );
+      expect(mockPrisma.recurrenceSeries.upsert).not.toHaveBeenCalled();
+
+      const verifiedSeries = RecurrenceSeries.create(
+        {
+          tenantId: 'tenant-1',
+          createdBy: 'usr_1',
+          pattern,
+          clientId: 'c1',
+          therapistId: 't1',
+          roomId: 'r1',
+          serviceType: 'TREATMENT',
+        },
+        testClock,
+      );
+
+      await seriesRepo.save(verifiedSeries);
+      expect(mockPrisma.recurrenceSeries.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            tenantId: 'tenant-1',
+            ownershipStatus: 'VERIFIED',
+            createdBy: 'usr_1',
+          }),
+        }),
+      );
+
+      verifiedSeries.cancel('Cancelled', testClock);
+      (mockPrisma.recurrenceSeries.updateMany as jest.Mock).mockResolvedValueOnce({ count: 0 });
+      await expect(seriesRepo.save(verifiedSeries)).rejects.toThrow(OptimisticLockException);
+      expect(mockPrisma.recurrenceSeries.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: verifiedSeries.id.toString(),
+            version: 1,
+            tenantId: 'tenant-1',
+            ownershipStatus: { in: ['VERIFIED', 'RECONCILED'] },
+          },
+        }),
+      );
     });
   });
 });

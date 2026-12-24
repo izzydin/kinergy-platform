@@ -439,6 +439,7 @@ describe('R2.3 — RAGTurnPipelineAdapter Integration', () => {
     });
     await apptRepo.save(
       Appointment.create({
+        tenantId: 'tenant-r23',
         id: AppointmentId.create('appt-r23-1'),
         clientId: 'c-carlos',
         therapistId: 'p-maria',

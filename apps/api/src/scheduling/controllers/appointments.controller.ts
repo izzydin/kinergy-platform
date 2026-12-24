@@ -14,6 +14,7 @@ import {
   Post,
   Query,
   Req,
+  UnauthorizedException,
   UnprocessableEntityException,
   UseFilters,
   UseGuards,
@@ -27,6 +28,7 @@ import { AuthenticatedUserContext } from '../../platform/identity/context/authen
 import { PrismaService } from '../../platform/persistence/prisma/prisma.service';
 import {
   CreateAppointmentCommand,
+  TrustedAppointmentCommandContext,
   RescheduleAppointmentCommand,
   CancelAppointmentCommand,
   ConfirmAppointmentCommand,
@@ -65,6 +67,7 @@ import {
   Duration,
   Clock,
   SystemClock,
+  toOpaqueSchedulingConflict,
 } from '@kinergy-platform/core';
 import { PrismaAppointmentRepository } from '@kinergy-platform/core/server';
 import { SchedulingExceptionFilter } from '../filters/scheduling-exception.filter';
@@ -146,6 +149,7 @@ export class AppointmentsController {
   @ApiOperation({ summary: 'List appointments within a UTC date range with optional filters' })
   @ApiResponse({ status: 200, description: 'Appointments retrieved successfully.' })
   public async listAppointments(
+    @Req() req: Request,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
     @Query('startTime') startTime?: string,
@@ -155,6 +159,7 @@ export class AppointmentsController {
     @Query('clientId') clientId?: string,
     @Query('status') status?: string,
   ) {
+    const trusted = this.extractTrustedTenantContext(req);
     const resolvedStart = startDate ?? startTime;
     const resolvedEnd = endDate ?? endTime;
 
@@ -162,14 +167,19 @@ export class AppointmentsController {
       throw new BadRequestException('Both startDate and endDate query parameters are required.');
     }
 
-    const query = new FindAppointmentsByRangeQuery({
-      startTime: resolvedStart,
-      endTime: resolvedEnd,
-      therapistId,
-      roomId,
-      clientId,
-      status,
-    });
+    const query = new FindAppointmentsByRangeQuery(
+      {
+        startTime: resolvedStart,
+        endTime: resolvedEnd,
+        therapistId,
+        roomId,
+        clientId,
+        status,
+      },
+      undefined,
+      undefined,
+      trusted,
+    );
 
     const result = await this.findAppointmentsByRangeHandler.execute(query);
     if (!result.isSuccess) {
@@ -187,9 +197,10 @@ export class AppointmentsController {
   @ApiParam({ name: 'id', description: 'Unique Appointment ID' })
   @ApiResponse({ status: 200, description: 'Appointment retrieved successfully.' })
   @ApiResponse({ status: 404, description: 'Appointment not found.' })
-  public async getAppointment(@Param('id') id: string) {
+  public async getAppointment(@Param('id') id: string, @Req() req: Request) {
+    const trusted = this.extractTrustedTenantContext(req);
     const result = await this.getAppointmentByIdHandler.execute(
-      new GetAppointmentByIdQuery({ appointmentId: id }),
+      new GetAppointmentByIdQuery({ appointmentId: id }, undefined, undefined, trusted),
     );
 
     if (!result.isSuccess) {
@@ -227,20 +238,27 @@ export class AppointmentsController {
       );
     }
 
-    const command = new CreateAppointmentCommand({
-      clientId,
-      therapistId,
-      roomId,
-      type,
-      startTime,
-      endTime,
-      requestToken,
-      requiredCapacity:
-        typeof dto?.requiredCapacity === 'number' ? dto.requiredCapacity : undefined,
-      requiredFeatures: Array.isArray(dto?.requiredFeatures)
-        ? (dto.requiredFeatures as string[])
-        : undefined,
-    });
+    const trusted = this.extractTrustedTenantContext(req);
+    const reqUser = (req as unknown as { user?: AuthenticatedUserContext }).user;
+    const command = new CreateAppointmentCommand(
+      {
+        clientId,
+        therapistId,
+        roomId,
+        type,
+        startTime,
+        endTime,
+        requestToken,
+        requiredCapacity:
+          typeof dto?.requiredCapacity === 'number' ? dto.requiredCapacity : undefined,
+        requiredFeatures: Array.isArray(dto?.requiredFeatures)
+          ? (dto.requiredFeatures as string[])
+          : undefined,
+      },
+      undefined,
+      undefined,
+      trusted,
+    );
 
     const result = await this.createAppointmentHandler.execute(command);
     if (!result.isSuccess) {
@@ -250,15 +268,19 @@ export class AppointmentsController {
     let createdDto = result.getValue();
 
     if (notesText.length > 0) {
-      const reqUser = (req as unknown as { user?: AuthenticatedUserContext }).user;
       const authorId = reqUser?.userId ?? 'system';
       const noteResult = await this.addAppointmentNoteHandler.execute(
-        new AddAppointmentNoteCommand({
-          appointmentId: createdDto.id,
-          authorId,
-          noteText: notesText,
-          expectedVersion: createdDto.version,
-        }),
+        new AddAppointmentNoteCommand(
+          {
+            appointmentId: createdDto.id,
+            authorId,
+            noteText: notesText,
+            expectedVersion: createdDto.version,
+          },
+          undefined,
+          undefined,
+          trusted,
+        ),
       );
       if (noteResult.isSuccess) {
         createdDto = noteResult.getValue();
@@ -277,7 +299,9 @@ export class AppointmentsController {
   public async rescheduleAppointment(
     @Param('id') id: string,
     @Body() dto: Record<string, unknown>,
+    @Req() req: Request,
   ) {
+    const trusted = this.extractTrustedTenantContext(req);
     const newStartTime = typeof dto?.newStartTime === 'string' ? dto.newStartTime.trim() : '';
     let newEndTime = typeof dto?.newEndTime === 'string' ? dto.newEndTime.trim() : '';
     const newRoomId = typeof dto?.newRoomId === 'string' ? dto.newRoomId.trim() : undefined;
@@ -288,9 +312,13 @@ export class AppointmentsController {
 
     if (!newEndTime) {
       try {
-        const existing = await this.appointmentRepository.findById(id);
-        if (existing) {
-          const durationMs = existing.timeRange.duration().toMilliseconds();
+        const existingResult = await this.getAppointmentByIdHandler.execute(
+          new GetAppointmentByIdQuery({ appointmentId: id }, undefined, undefined, trusted),
+        );
+        if (existingResult.isSuccess) {
+          const existing = existingResult.getValue();
+          const durationMs =
+            new Date(existing.endTime).getTime() - new Date(existing.startTime).getTime();
           const startMs = new Date(newStartTime).getTime();
           newEndTime = new Date(startMs + durationMs).toISOString();
         }
@@ -303,15 +331,20 @@ export class AppointmentsController {
       throw new BadRequestException('newStartTime and newEndTime are required for rescheduling.');
     }
 
-    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion);
+    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion, trusted);
 
-    const command = new RescheduleAppointmentCommand({
-      appointmentId: id,
-      newStartTime,
-      newEndTime,
-      newRoomId,
-      expectedVersion,
-    });
+    const command = new RescheduleAppointmentCommand(
+      {
+        appointmentId: id,
+        newStartTime,
+        newEndTime,
+        newRoomId,
+        expectedVersion,
+      },
+      undefined,
+      undefined,
+      trusted,
+    );
 
     const result = await this.rescheduleAppointmentHandler.execute(command);
     if (!result.isSuccess) {
@@ -326,19 +359,29 @@ export class AppointmentsController {
   @Roles('ADMIN', 'SUPER_ADMIN', 'RECEPTIONIST', 'THERAPIST', 'TRAINER')
   @Permissions('appointments.create')
   @ApiOperation({ summary: 'Cancel an active appointment with a mandatory reason' })
-  public async cancelAppointment(@Param('id') id: string, @Body() dto: Record<string, unknown>) {
+  public async cancelAppointment(
+    @Param('id') id: string,
+    @Body() dto: Record<string, unknown>,
+    @Req() req: Request,
+  ) {
+    const trusted = this.extractTrustedTenantContext(req);
     const reason = typeof dto?.reason === 'string' ? dto.reason.trim() : '';
     if (!reason) {
       throw new BadRequestException('Cancellation reason is required.');
     }
 
-    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion);
+    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion, trusted);
 
-    const command = new CancelAppointmentCommand({
-      appointmentId: id,
-      reason,
-      expectedVersion,
-    });
+    const command = new CancelAppointmentCommand(
+      {
+        appointmentId: id,
+        reason,
+        expectedVersion,
+      },
+      undefined,
+      undefined,
+      trusted,
+    );
 
     const result = await this.cancelAppointmentHandler.execute(command);
     if (!result.isSuccess) {
@@ -353,14 +396,24 @@ export class AppointmentsController {
   @Roles('ADMIN', 'SUPER_ADMIN', 'RECEPTIONIST', 'THERAPIST', 'TRAINER')
   @Permissions('appointments.create')
   @ApiOperation({ summary: 'Confirm a scheduled appointment' })
-  public async confirmAppointment(@Param('id') id: string, @Body() dto?: Record<string, unknown>) {
-    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion);
+  public async confirmAppointment(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto?: Record<string, unknown>,
+  ) {
+    const trusted = this.extractTrustedTenantContext(req);
+    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion, trusted);
 
     const result = await this.confirmAppointmentHandler.execute(
-      new ConfirmAppointmentCommand({
-        appointmentId: id,
-        expectedVersion,
-      }),
+      new ConfirmAppointmentCommand(
+        {
+          appointmentId: id,
+          expectedVersion,
+        },
+        undefined,
+        undefined,
+        trusted,
+      ),
     );
 
     if (!result.isSuccess) {
@@ -375,14 +428,24 @@ export class AppointmentsController {
   @Roles('ADMIN', 'SUPER_ADMIN', 'RECEPTIONIST', 'THERAPIST', 'TRAINER')
   @Permissions('appointments.create')
   @ApiOperation({ summary: 'Check in client upon arrival for scheduled/confirmed appointment' })
-  public async checkInAppointment(@Param('id') id: string, @Body() dto?: Record<string, unknown>) {
-    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion);
+  public async checkInAppointment(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto?: Record<string, unknown>,
+  ) {
+    const trusted = this.extractTrustedTenantContext(req);
+    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion, trusted);
 
     const result = await this.checkInAppointmentHandler.execute(
-      new CheckInAppointmentCommand({
-        appointmentId: id,
-        expectedVersion,
-      }),
+      new CheckInAppointmentCommand(
+        {
+          appointmentId: id,
+          expectedVersion,
+        },
+        undefined,
+        undefined,
+        trusted,
+      ),
     );
 
     if (!result.isSuccess) {
@@ -397,9 +460,21 @@ export class AppointmentsController {
   @Roles('ADMIN', 'SUPER_ADMIN', 'RECEPTIONIST', 'THERAPIST', 'TRAINER')
   @Permissions('appointments.create')
   @ApiOperation({ summary: 'Start an appointment (CHECKED_IN -> IN_PROGRESS)' })
-  public async startAppointment(@Param('id') id: string, @Body() dto?: Record<string, unknown>) {
-    const appointment = await this.appointmentRepository.findById(id);
-    if (!appointment) {
+  public async startAppointment(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto?: Record<string, unknown>,
+  ) {
+    const trusted = this.extractTrustedTenantContext(req);
+    const appointment =
+      typeof this.appointmentRepository.findByIdForTenant === 'function'
+        ? await this.appointmentRepository.findByIdForTenant(id, trusted.tenantId)
+        : await this.appointmentRepository.findById(id);
+    if (
+      !appointment ||
+      appointment.tenantId !== trusted.tenantId ||
+      appointment.ownershipStatus === 'UNRESOLVED'
+    ) {
       throw new NotFoundException(`Appointment with ID '${id}' not found.`);
     }
 
@@ -424,14 +499,24 @@ export class AppointmentsController {
   @Roles('ADMIN', 'SUPER_ADMIN', 'RECEPTIONIST', 'THERAPIST', 'TRAINER')
   @Permissions('appointments.create')
   @ApiOperation({ summary: 'Mark an in-progress appointment as completed' })
-  public async completeAppointment(@Param('id') id: string, @Body() dto?: Record<string, unknown>) {
-    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion);
+  public async completeAppointment(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto?: Record<string, unknown>,
+  ) {
+    const trusted = this.extractTrustedTenantContext(req);
+    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion, trusted);
 
     const result = await this.completeAppointmentHandler.execute(
-      new CompleteAppointmentCommand({
-        appointmentId: id,
-        expectedVersion,
-      }),
+      new CompleteAppointmentCommand(
+        {
+          appointmentId: id,
+          expectedVersion,
+        },
+        undefined,
+        undefined,
+        trusted,
+      ),
     );
 
     if (!result.isSuccess) {
@@ -446,16 +531,26 @@ export class AppointmentsController {
   @Roles('ADMIN', 'SUPER_ADMIN', 'RECEPTIONIST', 'THERAPIST', 'TRAINER')
   @Permissions('appointments.create')
   @ApiOperation({ summary: 'Mark a scheduled or confirmed appointment as NO_SHOW' })
-  public async markNoShow(@Param('id') id: string, @Body() dto?: Record<string, unknown>) {
-    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion);
+  public async markNoShow(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto?: Record<string, unknown>,
+  ) {
+    const trusted = this.extractTrustedTenantContext(req);
+    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion, trusted);
     const reason = typeof dto?.reason === 'string' ? dto.reason.trim() : undefined;
 
     const result = await this.markNoShowHandler.execute(
-      new MarkNoShowCommand({
-        appointmentId: id,
-        expectedVersion,
-        reason,
-      }),
+      new MarkNoShowCommand(
+        {
+          appointmentId: id,
+          expectedVersion,
+          reason,
+        },
+        undefined,
+        undefined,
+        trusted,
+      ),
     );
 
     if (!result.isSuccess) {
@@ -475,6 +570,7 @@ export class AppointmentsController {
     @Body() dto: Record<string, unknown>,
     @Req() req: Request,
   ) {
+    const trusted = this.extractTrustedTenantContext(req);
     const noteText =
       typeof dto?.content === 'string'
         ? dto.content.trim()
@@ -486,7 +582,7 @@ export class AppointmentsController {
       throw new BadRequestException('Appointment note content cannot be empty.');
     }
 
-    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion);
+    const expectedVersion = await this.resolveExpectedVersion(id, dto?.expectedVersion, trusted);
     const reqUser = (req as unknown as { user?: AuthenticatedUserContext }).user;
     const authorId =
       typeof dto?.authorId === 'string' && dto.authorId.trim()
@@ -494,12 +590,17 @@ export class AppointmentsController {
         : (reqUser?.userId ?? 'system');
 
     const result = await this.addAppointmentNoteHandler.execute(
-      new AddAppointmentNoteCommand({
-        appointmentId: id,
-        authorId,
-        noteText,
-        expectedVersion,
-      }),
+      new AddAppointmentNoteCommand(
+        {
+          appointmentId: id,
+          authorId,
+          noteText,
+          expectedVersion,
+        },
+        undefined,
+        undefined,
+        trusted,
+      ),
     );
 
     if (!result.isSuccess) {
@@ -514,7 +615,8 @@ export class AppointmentsController {
   @Roles('ADMIN', 'SUPER_ADMIN', 'RECEPTIONIST', 'THERAPIST', 'TRAINER')
   @Permissions('appointments.read')
   @ApiOperation({ summary: 'Evaluate 4D scheduling conflicts for a proposed appointment window' })
-  public async checkConflict(@Body() dto: Record<string, unknown>) {
+  public async checkConflict(@Req() req: Request, @Body() dto: Record<string, unknown>) {
+    this.extractTrustedTenantContext(req);
     const therapistId = typeof dto?.therapistId === 'string' ? dto.therapistId.trim() : '';
     const roomId = typeof dto?.roomId === 'string' ? dto.roomId.trim() : '';
     const clientId = typeof dto?.clientId === 'string' ? dto.clientId.trim() : '';
@@ -551,11 +653,14 @@ export class AppointmentsController {
 
     return {
       hasConflict: evaluation.hasConflicts,
-      conflicts: evaluation.conflicts.map((c) => ({
-        category: c.conflictType,
-        conflictingEntityId: c.conflictingEntityId,
-        reason: c.reason,
-      })),
+      conflicts: evaluation.conflicts.map((c) => {
+        const opaque = toOpaqueSchedulingConflict(c);
+        return {
+          category: opaque.conflictType,
+          conflictType: opaque.conflictType,
+          reason: opaque.reason,
+        };
+      }),
     };
   }
 
@@ -565,12 +670,14 @@ export class AppointmentsController {
   @Permissions('appointments.read')
   @ApiOperation({ summary: 'Find available unconflicted time slots for a date and service type' })
   public async findAvailableSlots(
+    @Req() req: Request,
     @Query('date') date?: string,
     @Query('serviceType') serviceType?: string,
     @Query('therapistId') therapistId?: string,
     @Query('roomId') roomId?: string,
     @Query('clientId') clientId?: string,
   ) {
+    const trusted = this.extractTrustedTenantContext(req);
     if (!date || !serviceType) {
       throw new BadRequestException('Both date and serviceType query parameters are required.');
     }
@@ -603,6 +710,7 @@ export class AppointmentsController {
           endDate: dayEnd,
           appointmentType: parsedServiceType,
           stepIntervalMinutes: 30,
+          tenantId: trusted.tenantId,
         }),
       );
 
@@ -625,6 +733,7 @@ export class AppointmentsController {
         endDate: dayEnd,
         appointmentType: parsedServiceType,
         stepIntervalMinutes: 30,
+        tenantId: trusted.tenantId,
       }),
     );
 
@@ -643,22 +752,29 @@ export class AppointmentsController {
   @Permissions('appointments.read')
   @ApiOperation({ summary: 'Retrieve daily or weekly calendar agenda projection' })
   public async getCalendarAgenda(
+    @Req() req: Request,
     @Query('view') view?: 'day' | 'week',
     @Query('date') date?: string,
     @Query('therapistId') therapistId?: string,
     @Query('roomId') roomId?: string,
     @Query('timezone') timezone?: string,
   ) {
+    const trusted = this.extractTrustedTenantContext(req);
     const targetDate = date ?? this.clock.now().toISOString().split('T')[0]!;
 
     if (view === 'week') {
       const result = await this.getWeeklyAgendaHandler.execute(
-        new GetWeeklyAgendaQuery({
-          startDate: targetDate,
-          therapistId,
-          roomId,
-          timezone,
-        }),
+        new GetWeeklyAgendaQuery(
+          {
+            startDate: targetDate,
+            therapistId,
+            roomId,
+            timezone,
+          },
+          undefined,
+          undefined,
+          trusted,
+        ),
       );
       if (!result.isSuccess) {
         throw new BadRequestException(result.getError());
@@ -667,12 +783,17 @@ export class AppointmentsController {
     }
 
     const result = await this.getDailyAgendaHandler.execute(
-      new GetDailyAgendaQuery({
-        date: targetDate,
-        therapistId,
-        roomId,
-        timezone,
-      }),
+      new GetDailyAgendaQuery(
+        {
+          date: targetDate,
+          therapistId,
+          roomId,
+          timezone,
+        },
+        undefined,
+        undefined,
+        trusted,
+      ),
     );
     if (!result.isSuccess) {
       throw new BadRequestException(result.getError());
@@ -720,15 +841,25 @@ export class AppointmentsController {
     ];
   }
 
+  private extractTrustedTenantContext(req: Request): TrustedAppointmentCommandContext {
+    const reqUser = (req as unknown as { user?: AuthenticatedUserContext }).user;
+    const tenantId = typeof reqUser?.tenantId === 'string' ? reqUser.tenantId.trim() : '';
+    if (!tenantId) {
+      throw new UnauthorizedException('Authenticated tenant context is required.');
+    }
+    return { tenantId };
+  }
+
   private async resolveExpectedVersion(
     appointmentId: string,
     providedVersion: unknown,
+    trustedContext: TrustedAppointmentCommandContext,
   ): Promise<number> {
     if (typeof providedVersion === 'number') {
       return providedVersion;
     }
     const existingResult = await this.getAppointmentByIdHandler.execute(
-      new GetAppointmentByIdQuery({ appointmentId }),
+      new GetAppointmentByIdQuery({ appointmentId }, undefined, undefined, trustedContext),
     );
     if (!existingResult.isSuccess) {
       throw new NotFoundException(existingResult.getError());

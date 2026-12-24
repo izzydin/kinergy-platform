@@ -1,24 +1,36 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaClient, Prisma } from '@prisma/client';
+import {
+  PrismaClient,
+  Prisma,
+  LegacyOwnershipStatus as PrismaLegacyOwnershipStatus,
+} from '@prisma/client';
 import { Appointment } from '../../../../domain/appointment/appointment.aggregate';
 import { AppointmentId } from '../../../../domain/appointment/appointment-id.vo';
 import { TimeRange } from '../../../../domain/value-objects/time-range.vo';
 import {
   AppointmentRepository,
   FindAppointmentsOptions,
+  SeriesScopedAppointmentRepository,
 } from '../../../../domain/repositories/appointment.repository';
 import { PrismaAppointmentMapper } from '../mappers/prisma-appointment.mapper';
 import { OptimisticLockException } from '../../../../domain/exceptions/optimistic-lock.exception';
+import { PrismaSchedulingUnitOfWork } from '../services/prisma-scheduling-unit-of-work';
 
 interface PrismaClientProvider {
   getClient?: () => PrismaClient;
 }
 
 @Injectable()
-export class PrismaAppointmentRepository implements AppointmentRepository {
+export class PrismaAppointmentRepository
+  implements AppointmentRepository, SeriesScopedAppointmentRepository
+{
   constructor(private readonly prisma: PrismaClient) {}
 
   private get db(): PrismaClient {
+    const activeTx = PrismaSchedulingUnitOfWork.getCurrentTransactionClient();
+    if (activeTx) {
+      return activeTx as PrismaClient;
+    }
     const provider = this.prisma as unknown as PrismaClientProvider;
     if (typeof provider.getClient === 'function') {
       return provider.getClient() as PrismaClient;
@@ -30,6 +42,30 @@ export class PrismaAppointmentRepository implements AppointmentRepository {
     const key = typeof id === 'string' ? id : id.getValue();
     const raw = await this.db.appointment.findUnique({
       where: { id: key },
+      include: { notes: true },
+    });
+
+    if (!raw) return null;
+    return PrismaAppointmentMapper.toDomain(raw);
+  }
+
+  public async findByIdForTenant(
+    id: AppointmentId | string,
+    tenantId: string,
+  ): Promise<Appointment | null> {
+    const normalizedTenant = tenantId.trim();
+    if (!normalizedTenant) {
+      return null;
+    }
+    const key = typeof id === 'string' ? id : id.getValue();
+    const raw = await this.db.appointment.findFirst({
+      where: {
+        id: key,
+        tenantId: normalizedTenant,
+        ownershipStatus: {
+          in: [PrismaLegacyOwnershipStatus.VERIFIED, PrismaLegacyOwnershipStatus.RECONCILED],
+        },
+      },
       include: { notes: true },
     });
 
@@ -119,6 +155,41 @@ export class PrismaAppointmentRepository implements AppointmentRepository {
     return rawList.map((raw) => PrismaAppointmentMapper.toDomain(raw));
   }
 
+  public async findAppointmentsByRangeForTenant(
+    range: TimeRange,
+    tenantId: string,
+    options?: FindAppointmentsOptions,
+  ): Promise<Appointment[]> {
+    const normalizedTenant = tenantId.trim();
+    if (!normalizedTenant) {
+      return [];
+    }
+
+    const where: Prisma.AppointmentWhereInput = {
+      tenantId: normalizedTenant,
+      ownershipStatus: {
+        in: [PrismaLegacyOwnershipStatus.VERIFIED, PrismaLegacyOwnershipStatus.RECONCILED],
+      },
+      startTime: { lt: range.end },
+      endTime: { gt: range.start },
+    };
+
+    if (options?.therapistId) where.therapistId = options.therapistId;
+    if (options?.roomId) where.roomId = options.roomId;
+    if (options?.clientId) where.clientId = options.clientId;
+    if (options?.seriesId) where.seriesId = options.seriesId;
+    if (options?.status)
+      where.status = options.status as Prisma.EnumAppointmentStatusFilter<'Appointment'>;
+
+    const rawList = await this.db.appointment.findMany({
+      where,
+      include: { notes: true },
+      orderBy: { startTime: 'asc' },
+    });
+
+    return rawList.map((raw) => PrismaAppointmentMapper.toDomain(raw));
+  }
+
   public async findAppointmentsByRange(
     range: TimeRange,
     options?: FindAppointmentsOptions,
@@ -169,6 +240,8 @@ export class PrismaAppointmentRepository implements AppointmentRepository {
         where: {
           id: appointment.id.getValue(),
           version: priorVersion,
+          ownershipStatus: appointment.ownershipStatus as unknown as PrismaLegacyOwnershipStatus,
+          ...(appointment.tenantId ? { tenantId: appointment.tenantId } : {}),
         },
         data,
       });

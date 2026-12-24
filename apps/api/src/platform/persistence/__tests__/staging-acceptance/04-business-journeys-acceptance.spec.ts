@@ -247,6 +247,7 @@ describe('Milestone 10.7 — Phase 4: Full Business Acceptance Journeys Against 
     const appointment = await prisma.appointment.create({
       data: {
         id: apptId,
+        tenantId: `${testNamespace}_tenant`,
         clientId: client.id,
         therapistId,
         roomId: room.id,

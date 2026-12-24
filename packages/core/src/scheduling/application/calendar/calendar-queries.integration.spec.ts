@@ -181,6 +181,7 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
       expect(slots[2]!.endTime.toISOString()).toContain('10:30');
 
       const apptSpanning = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_span',
         therapistId: 'therapist_span',
         roomId: 'room_span',
@@ -222,6 +223,7 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
   describe('2. Multi-Resource Filtering Test', () => {
     it('excludes unassigned appointments when filtering by therapistId or roomId', async () => {
       const appt1 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'c1',
         therapistId: 'therapist_A',
         roomId: 'room_101',
@@ -233,6 +235,7 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
       });
 
       const appt2 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'c2',
         therapistId: 'therapist_B',
         roomId: 'room_101',
@@ -244,6 +247,7 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
       });
 
       const appt3 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'c3',
         therapistId: 'therapist_A',
         roomId: 'room_102',
@@ -259,10 +263,15 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
       await apptRepo.save(appt3);
 
       const dailyHandler = new GetDailyAgendaHandler(undefined, apptRepo, testClock);
-      const queryTherapistA = new GetDailyAgendaQuery({
-        date: '2026-08-15',
-        therapistId: 'therapist_A',
-      });
+      const queryTherapistA = new GetDailyAgendaQuery(
+        {
+          date: '2026-08-15',
+          therapistId: 'therapist_A',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const resultTherapistA = await dailyHandler.execute(queryTherapistA);
       expect(resultTherapistA.isSuccess).toBe(true);
@@ -271,11 +280,16 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
       expect(agendaA.slots.find((s) => s.therapistId === 'therapist_B')).toBeUndefined();
 
       const roomHandler = new GetRoomCalendarHandler(undefined, apptRepo, roomRepo, testClock);
-      const queryRoom102 = new GetRoomCalendarQuery({
-        roomId: 'room_102',
-        startTime: '2026-08-15T00:00:00.000Z',
-        endTime: '2026-08-15T23:59:59.000Z',
-      });
+      const queryRoom102 = new GetRoomCalendarQuery(
+        {
+          roomId: 'room_102',
+          startTime: '2026-08-15T00:00:00.000Z',
+          endTime: '2026-08-15T23:59:59.000Z',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const resultRoom102 = await roomHandler.execute(queryRoom102);
       expect(resultRoom102.isSuccess).toBe(true);
@@ -288,6 +302,7 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
   describe('3. Timezone Boundary Test', () => {
     it('correctly projects agendas when requested with explicit timezone parameters', async () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'c_tz',
         therapistId: 't_tz',
         roomId: 'r_tz',
@@ -300,10 +315,15 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
       await apptRepo.save(appt);
 
       const handler = new GetDailyAgendaHandler(undefined, apptRepo, testClock);
-      const query = new GetDailyAgendaQuery({
-        date: '2026-08-15',
-        timezone: 'America/La_Paz',
-      });
+      const query = new GetDailyAgendaQuery(
+        {
+          date: '2026-08-15',
+          timezone: 'America/La_Paz',
+        },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
       expect(result.isSuccess).toBe(true);
@@ -318,6 +338,7 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
       // Clock is fixed at 10:00 UTC
       // Appt 1: 09:45 - 10:45 (Overdue check-in by 15 mins)
       const apptOverdue = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_overdue',
         therapistId: 't_rec',
         roomId: 'r_rec',
@@ -330,6 +351,7 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
 
       // Appt 2: 10:10 - 11:10 (Starts in 10 mins, pending check-in)
       const apptUpcoming = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_soon',
         therapistId: 't_rec',
         roomId: 'r_rec',
@@ -342,6 +364,7 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
 
       // Appt 3: 15:00 - 16:00 (Starts in 5 hours, non-urgent)
       const apptLater = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_later',
         therapistId: 't_rec',
         roomId: 'r_rec',
@@ -370,7 +393,9 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
         testClock,
       );
 
-      const query = new GetReceptionDashboardQuery({ date: '2026-08-15' });
+      const query = new GetReceptionDashboardQuery({ date: '2026-08-15' }, undefined, undefined, {
+        tenantId: 'tenant-1',
+      });
       const result = await receptionHandler.execute(query);
 
       expect(result.isSuccess).toBe(true);
@@ -386,6 +411,7 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
   describe('5. Full CQRS Read Pipeline & Zero Side-Effect Verification', () => {
     it('executes all 8 query handlers without mutating repository state', async () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_cqrs',
         therapistId: 'therapist_cqrs',
         roomId: 'room_cqrs',
@@ -433,31 +459,57 @@ describe('Calendar Read-Model Integration Tests (CQRS Query Side)', () => {
       const hUpcoming = new GetUpcomingAppointmentsHandler(apptRepo, testClock);
       const hClient = new GetClientHistoryHandler(undefined, apptRepo, testClock);
 
-      const resToday = await hToday.execute(new GetTodaysAppointmentsQuery());
-      const resDaily = await hDaily.execute(new GetDailyAgendaQuery({ date: '2026-08-15' }));
+      const resToday = await hToday.execute(
+        new GetTodaysAppointmentsQuery({}, undefined, undefined, { tenantId: 'tenant-1' }),
+      );
+      const resDaily = await hDaily.execute(
+        new GetDailyAgendaQuery({ date: '2026-08-15' }, undefined, undefined, {
+          tenantId: 'tenant-1',
+        }),
+      );
       const resWeekly = await hWeekly.execute(
-        new GetWeeklyAgendaQuery({ startDate: '2026-08-15' }),
+        new GetWeeklyAgendaQuery({ startDate: '2026-08-15' }, undefined, undefined, {
+          tenantId: 'tenant-1',
+        }),
       );
       const resTherapist = await hTherapist.execute(
-        new GetTherapistCalendarQuery({
-          therapistId: 'therapist_cqrs',
-          startTime: '2026-08-15T00:00:00.000Z',
-          endTime: '2026-08-15T23:59:59.000Z',
-        }),
+        new GetTherapistCalendarQuery(
+          {
+            therapistId: 'therapist_cqrs',
+            startTime: '2026-08-15T00:00:00.000Z',
+            endTime: '2026-08-15T23:59:59.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const resRoom = await hRoom.execute(
-        new GetRoomCalendarQuery({
-          roomId: room.id.getValue(),
-          startTime: '2026-08-15T00:00:00.000Z',
-          endTime: '2026-08-15T23:59:59.000Z',
-        }),
+        new GetRoomCalendarQuery(
+          {
+            roomId: room.id.getValue(),
+            startTime: '2026-08-15T00:00:00.000Z',
+            endTime: '2026-08-15T23:59:59.000Z',
+          },
+          undefined,
+          undefined,
+          { tenantId: 'tenant-1' },
+        ),
       );
       const resReception = await hReception.execute(
-        new GetReceptionDashboardQuery({ date: '2026-08-15' }),
+        new GetReceptionDashboardQuery({ date: '2026-08-15' }, undefined, undefined, {
+          tenantId: 'tenant-1',
+        }),
       );
-      const resUpcoming = await hUpcoming.execute(new GetUpcomingAppointmentsQuery({ limit: 5 }));
+      const resUpcoming = await hUpcoming.execute(
+        new GetUpcomingAppointmentsQuery({ limit: 5 }, undefined, undefined, {
+          tenantId: 'tenant-1',
+        }),
+      );
       const resClient = await hClient.execute(
-        new GetClientHistoryQuery({ clientId: 'client_cqrs' }),
+        new GetClientHistoryQuery({ clientId: 'client_cqrs' }, undefined, undefined, {
+          tenantId: 'tenant-1',
+        }),
       );
 
       expect(resToday.isSuccess).toBe(true);

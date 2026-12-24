@@ -147,6 +147,7 @@ describe('AI-13.7.5 Mutation Execution, Idempotency & Recovery (PostgreSQL)', ()
     const end = new Date(start.getTime() + 60 * 60 * 1000);
     const appt = Appointment.create(
       {
+        tenantId: 'tenant-mod-test',
         id: AppointmentId.create(id),
         clientId: 'client-mod-1',
         therapistId: 'therapist-mod-1',

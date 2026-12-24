@@ -1,5 +1,9 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentsByRangeForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { FindAppointmentsByRangeQuery } from '../queries/find-appointments-by-range.query';
 import { AppointmentDTO } from '../dtos/appointment.dto';
 import { AppointmentMapper } from '../mappers/appointment.mapper';
@@ -20,15 +24,25 @@ export class FindAppointmentsByRangeHandler implements QueryHandler<
     query: FindAppointmentsByRangeQuery,
   ): Promise<ApplicationResult<AppointmentDTO[]>> {
     try {
+      const tenantId = requireTrustedTenantId(query.trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required.');
+      }
+
       const { input } = query;
       const range = TimeRange.create(new Date(input.startTime), new Date(input.endTime));
 
-      const appointments = await this.appointmentRepository.findAppointmentsByRange(range, {
-        therapistId: input.therapistId,
-        roomId: input.roomId,
-        clientId: input.clientId,
-        status: input.status,
-      });
+      const appointments = await findAppointmentsByRangeForTrustedTenant(
+        this.appointmentRepository,
+        range,
+        tenantId,
+        {
+          therapistId: input.therapistId,
+          roomId: input.roomId,
+          clientId: input.clientId,
+          status: input.status,
+        },
+      );
 
       const dtos = appointments.map((appt) => AppointmentMapper.toDTO(appt));
       return ApplicationResult.ok(dtos);

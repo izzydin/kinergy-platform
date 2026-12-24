@@ -2,7 +2,7 @@ import { TherapistSchedule } from '../therapist-schedule/therapist-schedule.aggr
 import { Appointment } from '../appointment/appointment.aggregate';
 import { TimeRange } from '../value-objects/time-range.vo';
 import { TurnaroundBuffer } from '../value-objects/turnaround-buffer.vo';
-import { AppointmentStatus } from '../value-objects/appointment-status.enum';
+import { isTerminalAppointmentStatus } from '../value-objects/appointment-status.enum';
 
 /** Structured result returned by resource availability evaluators */
 export interface EvaluatorResult {
@@ -72,7 +72,7 @@ export class TherapistAvailabilityEvaluator {
       if (excludeAppointmentId && appt.id.toString() === excludeAppointmentId) {
         continue;
       }
-      if (this.isTerminal(appt.status)) {
+      if (isTerminalAppointmentStatus(appt.status)) {
         continue;
       }
 
@@ -86,13 +86,5 @@ export class TherapistAvailabilityEvaluator {
     }
 
     return { isAvailable: true };
-  }
-
-  private isTerminal(status: AppointmentStatus): boolean {
-    return (
-      status === AppointmentStatus.COMPLETED ||
-      status === AppointmentStatus.CANCELLED ||
-      status === AppointmentStatus.NO_SHOW
-    );
   }
 }

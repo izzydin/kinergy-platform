@@ -1,5 +1,9 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentsByRangeForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { CalendarReadRepository } from '../repositories/calendar-read.repository';
 import { RoomCalendarDTO } from '../dtos/room-calendar.dto';
 import { GetRoomCalendarQuery } from '../queries/get-room-calendar.query';
@@ -26,7 +30,12 @@ export class GetRoomCalendarHandler implements QueryHandler<
 
   public async execute(query: GetRoomCalendarQuery): Promise<ApplicationResult<RoomCalendarDTO>> {
     try {
-      const { input } = query;
+      const { input, trustedContext } = query;
+      const tenantId = requireTrustedTenantId(trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail('Trusted tenant context is required to query room calendar.');
+      }
+
       const startDate =
         typeof input.startTime === 'string' ? new Date(input.startTime) : input.startTime;
       const endDate = typeof input.endTime === 'string' ? new Date(input.endTime) : input.endTime;
@@ -54,9 +63,11 @@ export class GetRoomCalendarHandler implements QueryHandler<
       const range = TimeRange.create(startDate, endDate);
 
       // Fetch appointments assigned to room
-      const appointments = await this.appointmentRepository.findAppointmentsForRoom(
-        input.roomId,
+      const appointments = await findAppointmentsByRangeForTrustedTenant(
+        this.appointmentRepository,
         range,
+        tenantId,
+        { roomId: input.roomId },
       );
 
       const mappedAppointments = appointments.map((appt) =>

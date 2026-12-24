@@ -234,6 +234,7 @@ describe('Milestone 10.7 — Phase 3: Critical Domain Integrity Against PostgreS
     const appointment = await prisma.appointment.create({
       data: {
         id: `${testNamespace}_appt_1`,
+        tenantId: `${testNamespace}_tenant`,
         clientId,
         therapistId,
         roomId: room.id,

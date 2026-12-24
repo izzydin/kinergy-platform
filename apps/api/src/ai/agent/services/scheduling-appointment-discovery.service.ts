@@ -144,7 +144,9 @@ export class SchedulingAppointmentDiscoveryService implements ISchedulingAppoint
     }
 
     const result = await this.getAppointmentByIdHandler.execute(
-      new GetAppointmentByIdQuery({ appointmentId }),
+      new GetAppointmentByIdQuery({ appointmentId }, undefined, undefined, {
+        tenantId: trustedContext.tenantId,
+      }),
     );
     if (!result.isSuccess) {
       return {
@@ -258,12 +260,17 @@ export class SchedulingAppointmentDiscoveryService implements ISchedulingAppoint
     }
 
     const result = await this.findAppointmentsByRangeHandler.execute(
-      new FindAppointmentsByRangeQuery({
-        startTime: startIso,
-        endTime: endIso,
-        clientId: q.clientId,
-        therapistId: q.therapistId,
-      }),
+      new FindAppointmentsByRangeQuery(
+        {
+          startTime: startIso,
+          endTime: endIso,
+          clientId: q.clientId,
+          therapistId: q.therapistId,
+        },
+        undefined,
+        undefined,
+        { tenantId: trustedContext.tenantId },
+      ),
     );
 
     if (!result.isSuccess) {

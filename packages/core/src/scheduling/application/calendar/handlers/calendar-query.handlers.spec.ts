@@ -50,6 +50,7 @@ describe('Calendar CQRS Query Handlers', () => {
     it("fetches appointments for today's operational day using Clock.today() without state mutation", async () => {
       // Clock is set at 2026-08-15T10:15:00.000Z
       const appt1 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_1',
         therapistId: 'therapist_1',
         roomId: 'room_1',
@@ -61,6 +62,7 @@ describe('Calendar CQRS Query Handlers', () => {
       });
 
       const appt2 = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_2',
         therapistId: 'therapist_1',
         roomId: 'room_1',
@@ -74,7 +76,12 @@ describe('Calendar CQRS Query Handlers', () => {
       mockApptRepo.findAppointmentsByRange.mockResolvedValueOnce([appt1, appt2]);
 
       const handler = new GetTodaysAppointmentsHandler(mockApptRepo, testClock);
-      const query = new GetTodaysAppointmentsQuery({ therapistId: 'therapist_1' });
+      const query = new GetTodaysAppointmentsQuery(
+        { therapistId: 'therapist_1' },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-1' },
+      );
 
       const result = await handler.execute(query);
 
@@ -105,7 +112,9 @@ describe('Calendar CQRS Query Handlers', () => {
       mockReadRepo.getDailyAgenda.mockResolvedValueOnce(mockAgenda);
 
       const handler = new GetDailyAgendaHandler(mockReadRepo);
-      const query = new GetDailyAgendaQuery({ date: '2026-08-15' });
+      const query = new GetDailyAgendaQuery({ date: '2026-08-15' }, undefined, undefined, {
+        tenantId: 'tenant-1',
+      });
 
       const result = await handler.execute(query);
 
@@ -120,6 +129,7 @@ describe('Calendar CQRS Query Handlers', () => {
 
     it('falls back to AppointmentRepository + ProjectionService when read repo is omitted', async () => {
       const appt = Appointment.create({
+        tenantId: 'tenant-1',
         clientId: 'client_1',
         therapistId: 'therapist_1',
         roomId: 'room_1',
@@ -133,7 +143,9 @@ describe('Calendar CQRS Query Handlers', () => {
       mockApptRepo.findAppointmentsByRange.mockResolvedValueOnce([appt]);
 
       const handler = new GetDailyAgendaHandler(undefined, mockApptRepo, testClock);
-      const query = new GetDailyAgendaQuery({ date: '2026-08-15' });
+      const query = new GetDailyAgendaQuery({ date: '2026-08-15' }, undefined, undefined, {
+        tenantId: 'tenant-1',
+      });
 
       const result = await handler.execute(query);
 
@@ -168,7 +180,9 @@ describe('Calendar CQRS Query Handlers', () => {
       mockReadRepo.getWeeklyAgenda.mockResolvedValueOnce(mockWeekly);
 
       const handler = new GetWeeklyAgendaHandler(mockReadRepo);
-      const query = new GetWeeklyAgendaQuery({ startDate: '2026-08-19' }); // Wednesday input
+      const query = new GetWeeklyAgendaQuery({ startDate: '2026-08-19' }, undefined, undefined, {
+        tenantId: 'tenant-1',
+      }); // Wednesday input
 
       const result = await handler.execute(query);
 

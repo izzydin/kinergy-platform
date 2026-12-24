@@ -2,6 +2,7 @@ import {
   RecurrenceSeries as PrismaRecurrenceSeriesModel,
   RecurrenceException as PrismaRecurrenceExceptionModel,
   RecurrenceFrequency as PrismaRecurrenceFrequency,
+  RecurrenceOwnershipStatus as PrismaRecurrenceOwnershipStatus,
   SeriesStatus as PrismaSeriesStatus,
 } from '@prisma/client';
 import { RecurrenceSeries } from '../../../../domain/recurrence/recurrence-series.aggregate';
@@ -13,6 +14,7 @@ import {
   ExceptionType,
 } from '../../../../domain/recurrence/value-objects/recurrence-exception.vo';
 import { SeriesStatus } from '../../../../domain/recurrence/value-objects/series-status.enum';
+import { RecurrenceOwnershipStatus } from '../../../../domain/value-objects/recurrence-ownership-status.enum';
 
 export type PrismaRecurrenceSeriesWithRelations = PrismaRecurrenceSeriesModel & {
   exceptions?: PrismaRecurrenceExceptionModel[];
@@ -42,8 +44,18 @@ export class PrismaRecurrenceSeriesMapper {
       }),
     );
 
+    const rawOwnership = raw.ownershipStatus as unknown as RecurrenceOwnershipStatus | undefined;
+    if (!rawOwnership || !Object.values(RecurrenceOwnershipStatus).includes(rawOwnership)) {
+      throw new Error(
+        `Invalid or missing ownershipStatus '${String(raw.ownershipStatus)}' on RecurrenceSeries '${raw.id}'.`,
+      );
+    }
+
     return RecurrenceSeries.reconstitute({
       id: RecurrenceSeriesId.create(raw.id),
+      tenantId: raw.tenantId ?? null,
+      ownershipStatus: rawOwnership,
+      createdBy: raw.createdBy ?? null,
       clientId: raw.clientId,
       therapistId: raw.therapistId,
       roomId: raw.roomId,
@@ -65,6 +77,9 @@ export class PrismaRecurrenceSeriesMapper {
 
     return {
       id: series.id.toString(),
+      tenantId: series.tenantId,
+      ownershipStatus: series.ownershipStatus as unknown as PrismaRecurrenceOwnershipStatus,
+      createdBy: series.createdBy,
       clientId: series.clientId,
       therapistId: series.therapistId,
       roomId: series.roomId,

@@ -1,5 +1,9 @@
 import { QueryHandler } from '../../shared/query-handler.interface';
 import { ApplicationResult } from '../../shared/application-result';
+import {
+  findAppointmentsByRangeForTrustedTenant,
+  requireTrustedTenantId,
+} from '../../shared/tenant-appointment-lookup';
 import { CalendarReadRepository } from '../repositories/calendar-read.repository';
 import { TherapistCalendarDTO, TherapistTimeBlockDTO } from '../dtos/therapist-calendar.dto';
 import { GetTherapistCalendarQuery } from '../queries/get-therapist-calendar.query';
@@ -28,7 +32,14 @@ export class GetTherapistCalendarHandler implements QueryHandler<
     query: GetTherapistCalendarQuery,
   ): Promise<ApplicationResult<TherapistCalendarDTO>> {
     try {
-      const { input } = query;
+      const { input, trustedContext } = query;
+      const tenantId = requireTrustedTenantId(trustedContext);
+      if (!tenantId) {
+        return ApplicationResult.fail(
+          'Trusted tenant context is required to query therapist calendar.',
+        );
+      }
+
       const startDate =
         typeof input.startTime === 'string' ? new Date(input.startTime) : input.startTime;
       const endDate = typeof input.endTime === 'string' ? new Date(input.endTime) : input.endTime;
@@ -56,9 +67,11 @@ export class GetTherapistCalendarHandler implements QueryHandler<
       const range = TimeRange.create(startDate, endDate);
 
       // Fetch appointments assigned to therapist
-      const appointments = await this.appointmentRepository.findAppointmentsForTherapist(
-        input.therapistId,
+      const appointments = await findAppointmentsByRangeForTrustedTenant(
+        this.appointmentRepository,
         range,
+        tenantId,
+        { therapistId: input.therapistId },
       );
 
       const mappedAppointments = appointments.map((appt) =>

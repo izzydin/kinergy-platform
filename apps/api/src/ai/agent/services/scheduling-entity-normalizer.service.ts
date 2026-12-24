@@ -7,12 +7,15 @@ import type {
   ExtractedTimeField,
   MentionedAppointmentReferenceField,
   MentionedEntityField,
+  ProfessionalPreferenceRole,
+  SchedulingExtractionResult,
 } from '../contracts/scheduling-extraction.contract';
 import { SCHEDULING_INTENT_DEFINITIONS } from '../contracts/scheduling-intent.taxonomy';
 import type {
   NormalizationOverallStatus,
   NormalizationReasonCode,
   NormalizedFieldOutcome,
+  NormalizedProfessionalPreference,
   SchedulingNormalizationIssue,
   SchedulingNormalizationRequest,
   SchedulingNormalizationResult,
@@ -41,6 +44,23 @@ const BROAD_TIME_PATTERN = /\b(morning|afternoon|evening|night|mañana|tarde|noc
 
 const TIME_RANGE_PATTERN =
   /(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s*(?:-|to|until|a|hasta)\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i;
+
+const THERAPIST_ROLE_PATTERN =
+  /^(?:a|an|any|some|the|un|una|cualquier|el|la)?\s*(?:therapist|therapists|terapeuta|terapeutas|kinesiologist|kinesiologists|kines[ií]ologo|kines[ií]ologa|fisioterapeuta|fisio)\b$/i;
+
+const TRAINER_ROLE_PATTERN =
+  /^(?:a|an|any|some|the|un|una|cualquier|el|la)?\s*(?:(?:personal\s+)?trainer|trainers|entrenador|entrenadora|coach)\b$/i;
+
+const NO_PREFERENCE_PATTERN =
+  /^(?:any|anyone|anybody|any\s+(?:available\s+)?(?:professional|specialist|one)|anyone\s+available|anybody\s+available|no\s+preference|doesn['’]?t\s+matter|whoever(?:\s+is)?\s+available|cualquiera|cualquier\s+(?:profesional|disponible)|sin\s+preferencia|el\s+que\s+sea|quien\s+sea|me\s+da\s+igual)$/i;
+
+const ABSENT_NAME_OUTCOME: NormalizedFieldOutcome<string> = {
+  rawMention: null,
+  normalizedValue: null,
+  status: 'ABSENT',
+  reasonCode: null,
+  message: null,
+};
 
 /**
  * Deterministically normalizes and validates extracted scheduling candidates using an
@@ -76,9 +96,14 @@ export class SchedulingEntityNormalizerService {
       extraction.entities.beneficiary,
       issues,
     );
-    const professionalName = this.normalizeNameField(
+    const rawProfessionalOutcome = this.normalizeNameField(
       'professionalName',
       extraction.entities.assignedProfessional,
+      issues,
+    );
+    const { professionalName, professionalPreference } = this.normalizeProfessionalPreference(
+      extraction,
+      rawProfessionalOutcome,
       issues,
     );
     const appointmentDescription = this.normalizeReferenceField(
@@ -114,6 +139,7 @@ export class SchedulingEntityNormalizerService {
           requestedTime: requestedTime24h,
           appointmentReference: appointmentDescription,
         },
+        professionalPreference,
         issues,
       );
     }
@@ -127,6 +153,7 @@ export class SchedulingEntityNormalizerService {
       resolvedReferenceDateIso,
       beneficiaryName,
       professionalName,
+      professionalPreference,
       requestedDateIso,
       requestedTime24h,
       appointmentDescription,
@@ -767,10 +794,18 @@ export class SchedulingEntityNormalizerService {
   private checkRequiredSignalsForIntent(
     intent: keyof typeof SCHEDULING_INTENT_DEFINITIONS,
     outcomes: Record<string, NormalizedFieldOutcome<unknown>>,
+    professionalPreference: NormalizedProfessionalPreference,
     issues: SchedulingNormalizationIssue[],
   ): void {
     const def = SCHEDULING_INTENT_DEFINITIONS[intent];
     for (const signal of def.requiredSignals) {
+      if (
+        signal === 'assignedProfessional' &&
+        (professionalPreference.mode === 'ROLE_PREFERENCE' ||
+          professionalPreference.mode === 'NO_PREFERENCE')
+      ) {
+        continue;
+      }
       const outcome = outcomes[signal];
       if (!outcome || outcome.status === 'ABSENT') {
         issues.push({
@@ -780,6 +815,173 @@ export class SchedulingEntityNormalizerService {
           message: `Required field '${signal}' is missing for intent '${intent}'.`,
           rawMention: null,
         });
+      }
+    }
+  }
+
+  public detectRoleFromMention(raw: string): ProfessionalPreferenceRole | null {
+    const collapsed = raw.trim().replace(/\s+/g, ' ');
+    if (!collapsed) {
+      return null;
+    }
+    if (THERAPIST_ROLE_PATTERN.test(collapsed)) {
+      return 'THERAPIST';
+    }
+    if (TRAINER_ROLE_PATTERN.test(collapsed)) {
+      return 'TRAINER';
+    }
+    return null;
+  }
+
+  public isNoPreferenceMention(raw: string): boolean {
+    const collapsed = raw.trim().replace(/\s+/g, ' ');
+    if (!collapsed) {
+      return false;
+    }
+    return NO_PREFERENCE_PATTERN.test(collapsed);
+  }
+
+  private normalizeProfessionalPreference(
+    extraction: SchedulingExtractionResult,
+    rawProfessionalOutcome: NormalizedFieldOutcome<string>,
+    issues: SchedulingNormalizationIssue[],
+  ): {
+    professionalName: NormalizedFieldOutcome<string>;
+    professionalPreference: NormalizedProfessionalPreference;
+  } {
+    const extractedPref = extraction.entities.professionalPreference;
+    const rawMention = extractedPref?.rawMention ?? rawProfessionalOutcome.rawMention ?? null;
+
+    if (extractedPref) {
+      if (extractedPref.mode === 'ROLE_PREFERENCE') {
+        const detectedRole =
+          extractedPref.requestedRole ??
+          (rawMention ? this.detectRoleFromMention(rawMention) : null);
+        if (detectedRole) {
+          this.removeProfessionalAmbiguousIssueIfOverridden(issues);
+          return {
+            professionalName: ABSENT_NAME_OUTCOME,
+            professionalPreference: {
+              mode: 'ROLE_PREFERENCE',
+              requestedRole: detectedRole,
+              rawMention,
+              specificProfessionalName: null,
+            },
+          };
+        }
+        return {
+          professionalName: ABSENT_NAME_OUTCOME,
+          professionalPreference: {
+            mode: 'UNSPECIFIED',
+            requestedRole: null,
+            rawMention: null,
+            specificProfessionalName: null,
+          },
+        };
+      }
+
+      if (extractedPref.mode === 'NO_PREFERENCE') {
+        this.removeProfessionalAmbiguousIssueIfOverridden(issues);
+        return {
+          professionalName: ABSENT_NAME_OUTCOME,
+          professionalPreference: {
+            mode: 'NO_PREFERENCE',
+            requestedRole: null,
+            rawMention,
+            specificProfessionalName: null,
+          },
+        };
+      }
+
+      if (extractedPref.mode === 'UNSPECIFIED') {
+        if (
+          rawProfessionalOutcome.status === 'VALID' ||
+          rawProfessionalOutcome.status === 'AMBIGUOUS'
+        ) {
+          return this.classifyMentionedProfessional(rawProfessionalOutcome, issues);
+        }
+        return {
+          professionalName: ABSENT_NAME_OUTCOME,
+          professionalPreference: {
+            mode: 'UNSPECIFIED',
+            requestedRole: null,
+            rawMention: null,
+            specificProfessionalName: null,
+          },
+        };
+      }
+
+      // extractedPref.mode === 'SPECIFIC_PROFESSIONAL'
+      return this.classifyMentionedProfessional(rawProfessionalOutcome, issues);
+    }
+
+    return this.classifyMentionedProfessional(rawProfessionalOutcome, issues);
+  }
+
+  private classifyMentionedProfessional(
+    rawProfessionalOutcome: NormalizedFieldOutcome<string>,
+    issues: SchedulingNormalizationIssue[],
+  ): {
+    professionalName: NormalizedFieldOutcome<string>;
+    professionalPreference: NormalizedProfessionalPreference;
+  } {
+    const raw = rawProfessionalOutcome.rawMention;
+    if (rawProfessionalOutcome.status === 'ABSENT' || !raw) {
+      return {
+        professionalName: ABSENT_NAME_OUTCOME,
+        professionalPreference: {
+          mode: 'UNSPECIFIED',
+          requestedRole: null,
+          rawMention: null,
+          specificProfessionalName: null,
+        },
+      };
+    }
+
+    const detectedRole = this.detectRoleFromMention(raw);
+    if (detectedRole) {
+      this.removeProfessionalAmbiguousIssueIfOverridden(issues);
+      return {
+        professionalName: ABSENT_NAME_OUTCOME,
+        professionalPreference: {
+          mode: 'ROLE_PREFERENCE',
+          requestedRole: detectedRole,
+          rawMention: raw,
+          specificProfessionalName: null,
+        },
+      };
+    }
+
+    if (this.isNoPreferenceMention(raw)) {
+      this.removeProfessionalAmbiguousIssueIfOverridden(issues);
+      return {
+        professionalName: ABSENT_NAME_OUTCOME,
+        professionalPreference: {
+          mode: 'NO_PREFERENCE',
+          requestedRole: null,
+          rawMention: raw,
+          specificProfessionalName: null,
+        },
+      };
+    }
+
+    return {
+      professionalName: rawProfessionalOutcome,
+      professionalPreference: {
+        mode: 'SPECIFIC_PROFESSIONAL',
+        requestedRole: null,
+        rawMention: raw,
+        specificProfessionalName: rawProfessionalOutcome.normalizedValue,
+      },
+    };
+  }
+
+  private removeProfessionalAmbiguousIssueIfOverridden(
+    issues: SchedulingNormalizationIssue[],
+  ): void {
+    for (let idx = issues.length - 1; idx >= 0; idx -= 1) {
+      if (issues[idx]?.field === 'professionalName') {
+        issues.splice(idx, 1);
       }
     }
   }

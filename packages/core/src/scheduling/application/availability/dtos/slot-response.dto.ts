@@ -11,7 +11,8 @@ export interface SlotResponseDTO {
 /** Detail item for conflict check response */
 export interface ConflictCheckItemDTO {
   readonly category: string;
-  readonly conflictingEntityId: string;
+  readonly conflictType?: string;
+  readonly conflictingEntityId?: string;
   readonly reason: string;
 }
 
