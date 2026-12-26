@@ -29,6 +29,7 @@ import {
   GenerateRecurringOccurrencesHandler,
   SkipRecurrenceOccurrenceHandler,
   NOOP_SCHEDULING_UNIT_OF_WORK,
+  RecurrenceIdempotencyPort,
   SkipRecurrenceOccurrenceCommand,
   EditSingleOccurrenceHandler,
   EditSingleOccurrenceCommand,
@@ -295,6 +296,12 @@ describe('End-to-End Scheduling Business Workflow Architecture Suite', () => {
       generateOccurrencesHandler,
       clock,
       NOOP_SCHEDULING_UNIT_OF_WORK,
+      {
+        findByScope: jest.fn(),
+        createInProgress: jest.fn(),
+        retryFromFailed: jest.fn(),
+        markCompleted: jest.fn(),
+      } as unknown as RecurrenceIdempotencyPort,
     );
     skipOccurrenceHandler = new SkipRecurrenceOccurrenceHandler(
       seriesRepo,

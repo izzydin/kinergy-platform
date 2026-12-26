@@ -72,6 +72,54 @@ export class PrismaRecurrenceSeriesRepository implements RecurrenceSeriesReposit
     return PrismaRecurrenceSeriesMapper.toDomain(raw);
   }
 
+  public async findByIdForTenantForUpdate(
+    id: RecurrenceSeriesId | string,
+    tenantId: string,
+  ): Promise<RecurrenceSeries | null> {
+    const activeTx = PrismaSchedulingUnitOfWork.getCurrentTransactionClient();
+    if (!activeTx) {
+      throw new Error(
+        'findByIdForTenantForUpdate requires an active SchedulingUnitOfWork transaction. Refusing to lock against root Prisma client.',
+      );
+    }
+
+    const normalizedTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+    if (!normalizedTenantId) return null;
+
+    const key = typeof id === 'string' ? id : id.toString();
+    const txClient = activeTx as PrismaClient;
+
+    const lockedRows = await txClient.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "recurrence_series"
+      WHERE "id" = ${key}
+        AND "tenant_id" = ${normalizedTenantId}
+        AND "ownership_status" IN ('VERIFIED', 'RECONCILED')
+      FOR UPDATE
+    `;
+
+    if (lockedRows.length === 0) {
+      return null;
+    }
+
+    const raw = await txClient.recurrenceSeries.findFirst({
+      where: {
+        id: key,
+        tenantId: normalizedTenantId,
+        ownershipStatus: {
+          in: [
+            PrismaRecurrenceOwnershipStatus.VERIFIED,
+            PrismaRecurrenceOwnershipStatus.RECONCILED,
+          ],
+        },
+      },
+      include: { exceptions: true },
+    });
+
+    if (!raw) return null;
+    return PrismaRecurrenceSeriesMapper.toDomain(raw);
+  }
+
   /**
    * @deprecated Internal/administrative use only. Use findByClientIdForTenant for tenant-scoped access.
    */

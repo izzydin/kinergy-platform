@@ -6,10 +6,14 @@ import {
   EditSingleOccurrenceHandler,
   GenerateRecurringOccurrencesHandler,
   NOOP_SCHEDULING_UNIT_OF_WORK,
+  RECURRENCE_IDEMPOTENCY_PORT,
   SCHEDULING_UNIT_OF_WORK,
   SkipRecurrenceOccurrenceHandler,
 } from '@kinergy-platform/core';
-import { PrismaSchedulingUnitOfWork } from '@kinergy-platform/core/server';
+import {
+  PrismaRecurrenceIdempotencyAdapter,
+  PrismaSchedulingUnitOfWork,
+} from '@kinergy-platform/core/server';
 import { SchedulingModule } from '../scheduling.module';
 import { PrismaService } from '../../platform/persistence/prisma/prisma.service';
 import { AuthenticationGuard } from '../../platform/identity/guards/authentication.guard';
@@ -36,6 +40,9 @@ describe('SchedulingModule Unit-of-Work DI Safety (NestJS TestingModule)', () =>
     const uow = moduleRef.get(SCHEDULING_UNIT_OF_WORK);
     expect(uow).toBeInstanceOf(PrismaSchedulingUnitOfWork);
     expect(uow).not.toBe(NOOP_SCHEDULING_UNIT_OF_WORK);
+
+    const idemAdapter = moduleRef.get(RECURRENCE_IDEMPOTENCY_PORT);
+    expect(idemAdapter).toBeInstanceOf(PrismaRecurrenceIdempotencyAdapter);
 
     const handlers = [
       moduleRef.get(GenerateRecurringOccurrencesHandler),

@@ -17,6 +17,7 @@ import { SeriesStatus } from '../../../../domain/recurrence/value-objects/series
 import { RecurrenceOwnershipStatus } from '../../../../domain/value-objects/recurrence-ownership-status.enum';
 import { TestClock } from '../../../../domain/shared/clock';
 import { OptimisticLockException } from '../../../../domain/exceptions/optimistic-lock.exception';
+import { DuplicateOccurrenceException } from '../../../../domain/exceptions/duplicate-occurrence.exception';
 
 describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
   let mockPrisma: jest.Mocked<PrismaClient>;
@@ -94,7 +95,7 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
       );
     });
 
-    it('rejects concurrent duplicate generation when database raises unique constraint error P2002', async () => {
+    it('translates actual occurrence unique constraint P2002 into DuplicateOccurrenceException with metadata and cause', async () => {
       const appt = Appointment.create(
         {
           tenantId: 'tenant-1',
@@ -113,18 +114,82 @@ describe('Prisma Scheduling Persistence & Concurrency Guarantees', () => {
       );
 
       const p2002Error = new Prisma.PrismaClientKnownRequestError(
-        'Unique constraint failed on the fields: (series_id, occurrence_index)',
+        'Unique constraint failed on the fields: (`series_id`,`occurrence_index`)',
         {
           code: 'P2002',
           clientVersion: '6.19.3',
+          meta: { target: ['series_id', 'occurrence_index'] },
         },
       );
 
       (mockPrisma.appointment.upsert as jest.Mock).mockRejectedValueOnce(p2002Error);
 
-      await expect(apptRepo.save(appt)).rejects.toThrow(
-        /Database constraint violation: duplicate occurrence '2' for series 'series_race_1'/,
+      let caught: unknown;
+      try {
+        await apptRepo.save(appt);
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(caught).toBeInstanceOf(DuplicateOccurrenceException);
+      const dupErr = caught as DuplicateOccurrenceException;
+      expect(dupErr.code).toBe('DUPLICATE_RECURRENCE_OCCURRENCE');
+      expect(dupErr.seriesId).toBe('series_race_1');
+      expect(dupErr.occurrenceIndex).toBe(2);
+      expect((dupErr as Error & { cause?: unknown }).cause).toBe(p2002Error);
+    });
+
+    it('does not misclassify primary-key, unrelated unique, or non-P2002 Prisma errors as DuplicateOccurrenceException', async () => {
+      const appt = Appointment.create(
+        {
+          tenantId: 'tenant-1',
+          clientId: 'c1',
+          therapistId: 't1',
+          roomId: 'r1',
+          type: AppointmentType.create(AppointmentTypeEnum.TREATMENT),
+          timeRange: TimeRange.create(
+            new Date('2026-08-01T10:00:00.000Z'),
+            new Date('2026-08-01T11:00:00.000Z'),
+          ),
+          seriesId: 'series_race_1',
+          occurrenceIndex: 2,
+        },
+        testClock,
       );
+
+      const pkP2002 = new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint failed on the fields: (`id`)',
+        { code: 'P2002', clientVersion: '6.19.3', meta: { target: ['id'] } },
+      );
+      (mockPrisma.appointment.upsert as jest.Mock).mockRejectedValueOnce(pkP2002);
+      await expect(apptRepo.save(appt)).rejects.toBe(pkP2002);
+
+      const otherP2002 = new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint failed on the fields: (`external_ref`)',
+        { code: 'P2002', clientVersion: '6.19.3', meta: { target: ['external_ref'] } },
+      );
+      (mockPrisma.appointment.upsert as jest.Mock).mockRejectedValueOnce(otherP2002);
+      await expect(apptRepo.save(appt)).rejects.toBe(otherP2002);
+
+      const fkP2003 = new Prisma.PrismaClientKnownRequestError('Foreign key constraint failed', {
+        code: 'P2003',
+        clientVersion: '6.19.3',
+        meta: { field_name: 'appointments_series_id_fkey' },
+      });
+      (mockPrisma.appointment.upsert as jest.Mock).mockRejectedValueOnce(fkP2003);
+      await expect(apptRepo.save(appt)).rejects.toBe(fkP2003);
+    });
+
+    it('findBySeriesId queries all persisted appointments for a series including CANCELLED and detached rows', async () => {
+      (mockPrisma.appointment.findMany as jest.Mock).mockResolvedValueOnce([]);
+
+      await apptRepo.findBySeriesId('series_occ_all');
+
+      expect(mockPrisma.appointment.findMany).toHaveBeenCalledWith({
+        where: { seriesId: 'series_occ_all' },
+        include: { notes: true },
+        orderBy: { startTime: 'asc' },
+      });
     });
   });
 

@@ -4,6 +4,7 @@ import {
   IsEnum,
   IsISO8601,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Max,
@@ -15,21 +16,20 @@ import { LocalStartTimeDto } from './create-recurrence-series.dto';
 
 export class EditFutureOccurrencesRequestDto {
   @ApiProperty({
-    description: 'ISO 8601 cutoff date from which future modifications take effect',
-    example: '2026-10-01T00:00:00.000Z',
-  })
-  @IsISO8601()
-  cutoffDate!: string;
-
-  @ApiPropertyOptional({
-    description: 'Optional occurrence index cutoff (defaults to 0 if not specified)',
+    description: 'Zero-based occurrence index from which future modifications take effect',
     example: 3,
     minimum: 0,
   })
-  @IsOptional()
   @IsInt()
   @Min(0)
-  fromOccurrenceIndex?: number;
+  fromOccurrenceIndex!: number;
+
+  @ApiProperty({
+    description: 'ISO 8601 cutoff date aligned with fromOccurrenceIndex',
+    example: '2026-10-01T00:00:00.000Z',
+  })
+  @IsISO8601()
+  fromDate!: string;
 
   @ApiPropertyOptional({
     description: 'Updated recurrence frequency for future occurrences',
@@ -67,6 +67,7 @@ export class EditFutureOccurrencesRequestDto {
   })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   newTherapistId?: string;
 
   @ApiPropertyOptional({
@@ -75,7 +76,17 @@ export class EditFutureOccurrencesRequestDto {
   })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   newRoomId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Updated service / appointment type for the new series branch',
+    example: 'TREATMENT',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  newServiceType?: string;
 
   @ApiPropertyOptional({
     description: 'Updated termination date for the new series branch',
@@ -96,22 +107,10 @@ export class EditFutureOccurrencesRequestDto {
   newMaxOccurrences?: number;
 
   @ApiPropertyOptional({
-    description: 'Updated IANA timezone identifier',
-    example: 'America/New_York',
+    description: 'Clinical or administrative reason for editing future occurrences',
+    example: 'Schedule shifted to afternoon',
   })
   @IsOptional()
   @IsString()
-  newTimezone?: string;
-
-  @ApiPropertyOptional({
-    description:
-      'Rolling horizon in days to generate for the new series branch (default: 60, max: 90)',
-    example: 60,
-    default: 60,
-  })
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(90)
-  horizonDays?: number;
+  reason?: string;
 }

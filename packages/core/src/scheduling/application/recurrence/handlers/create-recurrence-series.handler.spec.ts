@@ -7,6 +7,7 @@ import { SeriesScopedAppointmentRepository } from '../../../domain/repositories/
 import { ConflictDetectionService } from '../../../domain/services/conflict-detection.service';
 import { TestClock } from '../../../domain/shared/clock';
 import { NOOP_SCHEDULING_UNIT_OF_WORK } from '../../shared/scheduling-unit-of-work.port';
+import { RecurrenceIdempotencyPort } from '../../shared/recurrence-idempotency.port';
 
 describe('CreateRecurrenceSeriesHandler (Disabled Until Tenant Ownership)', () => {
   it('fails closed and does not persist a RecurrenceSeries', async () => {
@@ -40,6 +41,12 @@ describe('CreateRecurrenceSeriesHandler (Disabled Until Tenant Ownership)', () =
       genHandler,
       clock,
       NOOP_SCHEDULING_UNIT_OF_WORK,
+      {
+        findByScope: jest.fn(),
+        createInProgress: jest.fn(),
+        retryFromFailed: jest.fn(),
+        markCompleted: jest.fn(),
+      } as unknown as RecurrenceIdempotencyPort,
     );
 
     const result = await createHandler.execute(

@@ -5,7 +5,7 @@ import {
   SchedulingUnitOfWork,
 } from '../../shared/scheduling-unit-of-work.port';
 import {
-  findSeriesForTrustedTenant,
+  findSeriesForTrustedTenantLocked,
   requireTrustedTenantId,
   toOpaqueSchedulingConflict,
 } from '../../shared/tenant-appointment-lookup';
@@ -22,12 +22,18 @@ import { ConflictDetectionService } from '../../../domain/services/conflict-dete
 import { RecurrenceCalculationEngine } from '../../../domain/recurrence/services/recurrence-calculation.engine';
 import { SeriesStatus } from '../../../domain/recurrence/value-objects/series-status.enum';
 import { AppointmentType } from '../../../domain/value-objects/appointment-type.vo';
-import { AppointmentStatus } from '../../../domain/value-objects/appointment-status.enum';
 import { LegacyOwnershipStatus } from '../../../domain/value-objects/legacy-ownership-status.enum';
 import { RecurrenceOwnershipStatus } from '../../../domain/value-objects/recurrence-ownership-status.enum';
 import { TimeRange } from '../../../domain/value-objects/time-range.vo';
 import { Appointment } from '../../../domain/appointment/appointment.aggregate';
 import { Clock, SystemClock } from '../../../domain/shared/clock';
+import { failRecurrence, toRecurrenceApplicationFailure } from '../recurrence-application-error';
+import {
+  NOOP_RECURRENCE_OBSERVABILITY,
+  RecurrenceObservabilityPort,
+  mapErrorCategoryToOutcome,
+  safeEmitRecurrenceEvent,
+} from '../recurrence-observability.port';
 
 const RECURRENCE_DISABLED_ERROR =
   'Recurrence series operations are temporarily disabled until tenant ownership is established on RecurrenceSeries.';
@@ -45,6 +51,7 @@ export class GenerateRecurringOccurrencesHandler implements CommandHandler<
     private readonly conflictDetectionService: ConflictDetectionService,
     private readonly clock: Clock = new SystemClock(),
     private readonly unitOfWork: SchedulingUnitOfWork,
+    private readonly observability: RecurrenceObservabilityPort = NOOP_RECURRENCE_OBSERVABILITY,
   ) {
     if (!unitOfWork || typeof unitOfWork.executeInTransaction !== 'function') {
       throw new Error('SchedulingUnitOfWork is required for GenerateRecurringOccurrencesHandler.');
@@ -52,9 +59,25 @@ export class GenerateRecurringOccurrencesHandler implements CommandHandler<
   }
 
   public async execute(
-    _command: GenerateRecurringOccurrencesCommand,
+    command: GenerateRecurringOccurrencesCommand,
   ): Promise<ApplicationResult<OccurrenceGenerationResultDTO>> {
-    return ApplicationResult.fail(RECURRENCE_DISABLED_ERROR);
+    safeEmitRecurrenceEvent(this.observability, {
+      eventName: 'recurrence.operation.failed',
+      operationType: 'GENERATE_RECURRING_OCCURRENCES',
+      outcome: 'UNAUTHORIZED',
+      tenantId: command.trustedContext?.tenantId,
+      actorId: command.trustedContext?.actorId,
+      seriesId: command.input.seriesId,
+      correlationId: command.trustedContext?.correlationId,
+      errorCode: 'RECURRENCE_DISABLED',
+      durationMs: 0,
+      timestamp: this.clock.now().toISOString(),
+    });
+    return failRecurrence({
+      code: 'RECURRENCE_DISABLED',
+      message: RECURRENCE_DISABLED_ERROR,
+      category: 'AUTHORIZATION',
+    });
   }
 
   /**
@@ -63,43 +86,116 @@ export class GenerateRecurringOccurrencesHandler implements CommandHandler<
   public async executeTransactional(
     command: GenerateRecurringOccurrencesCommand,
   ): Promise<ApplicationResult<OccurrenceGenerationResultDTO>> {
+    const startedAt = Date.now();
+    const { input, trustedContext, parentOperationType } = command;
+    const trustedTenantId = requireTrustedTenantId(trustedContext);
+    const actorId = trustedContext?.actorId;
+    const correlationId = trustedContext?.correlationId;
+    const isNested = parentOperationType !== undefined;
+
+    if (!isNested) {
+      safeEmitRecurrenceEvent(this.observability, {
+        eventName: 'recurrence.operation.started',
+        operationType: 'GENERATE_RECURRING_OCCURRENCES',
+        outcome: 'STARTED',
+        tenantId: trustedTenantId ?? undefined,
+        actorId,
+        seriesId: input.seriesId,
+        correlationId,
+        durationMs: 0,
+        timestamp: this.clock.now().toISOString(),
+      });
+    }
+
+    const emitFailure = (res: ApplicationResult<OccurrenceGenerationResultDTO>) => {
+      if (!isNested) {
+        const details = res.getErrorDetails();
+        safeEmitRecurrenceEvent(this.observability, {
+          eventName: 'recurrence.operation.failed',
+          operationType: 'GENERATE_RECURRING_OCCURRENCES',
+          outcome: mapErrorCategoryToOutcome(details?.category),
+          tenantId: trustedTenantId ?? undefined,
+          actorId,
+          seriesId: input.seriesId,
+          correlationId,
+          errorCode: details?.code ?? 'RECURRENCE_INFRASTRUCTURE_ERROR',
+          durationMs: Date.now() - startedAt,
+          timestamp: this.clock.now().toISOString(),
+        });
+      }
+      return res;
+    };
+
     try {
       if (!this.unitOfWork || this.unitOfWork === NOOP_SCHEDULING_UNIT_OF_WORK) {
-        return ApplicationResult.fail(
-          'A transactional SchedulingUnitOfWork is required to generate appointment occurrences.',
+        return emitFailure(
+          failRecurrence({
+            code: 'RECURRENCE_INFRASTRUCTURE_ERROR',
+            message:
+              'A transactional SchedulingUnitOfWork is required to generate appointment occurrences.',
+            category: 'INFRASTRUCTURE',
+          }),
         );
       }
 
-      const { input, trustedContext } = command;
-      const trustedTenantId = requireTrustedTenantId(trustedContext);
       if (!trustedTenantId) {
-        return ApplicationResult.fail(
-          'Trusted tenant context is required to generate appointment occurrences.',
+        return emitFailure(
+          failRecurrence({
+            code: 'TRUSTED_CONTEXT_REQUIRED',
+            message: 'Trusted tenant context is required to generate appointment occurrences.',
+            category: 'AUTHENTICATION',
+          }),
         );
       }
 
-      return await this.unitOfWork.executeInTransaction(async () => {
-        const series = await findSeriesForTrustedTenant(
+      const txResult = await this.unitOfWork.executeInTransaction<
+        ApplicationResult<OccurrenceGenerationResultDTO>
+      >(async () => {
+        const lockStartMs = Date.now();
+        const series = await findSeriesForTrustedTenantLocked(
           this.recurrenceSeriesRepository,
           input.seriesId,
           trustedTenantId,
         );
         if (!series) {
-          return ApplicationResult.fail(`Recurrence series '${input.seriesId}' was not found.`);
+          return failRecurrence<OccurrenceGenerationResultDTO>({
+            code: 'RECURRENCE_SERIES_NOT_FOUND',
+            message: `Recurrence series '${input.seriesId}' was not found.`,
+            category: 'NOT_FOUND',
+          });
         }
+        safeEmitRecurrenceEvent(this.observability, {
+          eventName: 'recurrence.series_lock.acquired',
+          operationType: 'GENERATE_RECURRING_OCCURRENCES',
+          outcome: 'STARTED',
+          tenantId: trustedTenantId,
+          actorId,
+          seriesId: series.id.toString(),
+          correlationId,
+          parentOperationType,
+          lockWaitMs: Date.now() - lockStartMs,
+          durationMs: Date.now() - startedAt,
+          timestamp: this.clock.now().toISOString(),
+        });
 
         if (
           series.tenantId !== trustedTenantId ||
           (series.ownershipStatus !== RecurrenceOwnershipStatus.VERIFIED &&
             series.ownershipStatus !== RecurrenceOwnershipStatus.RECONCILED)
         ) {
-          return ApplicationResult.fail(`Recurrence series '${input.seriesId}' was not found.`);
+          return failRecurrence({
+            code: 'RECURRENCE_SERIES_NOT_FOUND',
+            message: `Recurrence series '${input.seriesId}' was not found.`,
+            category: 'NOT_FOUND',
+          });
         }
 
         if (series.status !== SeriesStatus.ACTIVE) {
-          return ApplicationResult.fail(
-            `Cannot generate occurrences for non-active recurrence series (Status: '${series.status}').`,
-          );
+          return failRecurrence({
+            code: 'RECURRENCE_LIFECYCLE_CONFLICT',
+            message: `Cannot generate occurrences for non-active recurrence series (Status: '${series.status}').`,
+            category: 'UNPROCESSABLE',
+          });
         }
 
         const now = this.clock.now();
@@ -126,9 +222,12 @@ export class GenerateRecurringOccurrencesHandler implements CommandHandler<
         });
 
         if (typeof this.appointmentRepository.findBySeriesId !== 'function') {
-          return ApplicationResult.fail(
-            'AppointmentRepository.findBySeriesId is required to verify series child ownership.',
-          );
+          return failRecurrence({
+            code: 'RECURRENCE_INFRASTRUCTURE_ERROR',
+            message:
+              'AppointmentRepository.findBySeriesId is required to verify series child ownership.',
+            category: 'INFRASTRUCTURE',
+          });
         }
 
         const allSeriesAppts = await this.appointmentRepository.findBySeriesId(
@@ -141,9 +240,11 @@ export class GenerateRecurringOccurrencesHandler implements CommandHandler<
               appt.tenantId !== trustedTenantId),
         );
         if (unsafeChild) {
-          return ApplicationResult.fail(
-            `Cannot generate occurrences for series '${series.id.toString()}' because it contains unresolved or cross-tenant child appointments.`,
-          );
+          return failRecurrence({
+            code: 'RECURRENCE_UNSAFE_OWNERSHIP',
+            message: `Cannot generate occurrences for series '${series.id.toString()}' because it contains unresolved or cross-tenant child appointments.`,
+            category: 'CONFLICT',
+          });
         }
         const existingAppointments = allSeriesAppts.filter(
           (appt) =>
@@ -155,9 +256,7 @@ export class GenerateRecurringOccurrencesHandler implements CommandHandler<
           existingAppointments
             .filter(
               (appt) =>
-                appt.seriesId === series.id.toString() &&
-                appt.status !== AppointmentStatus.CANCELLED &&
-                appt.occurrenceIndex !== undefined,
+                appt.seriesId === series.id.toString() && appt.occurrenceIndex !== undefined,
             )
             .map((appt) => appt.occurrenceIndex!),
         );
@@ -245,9 +344,29 @@ export class GenerateRecurringOccurrencesHandler implements CommandHandler<
           conflictingOccurrences,
         });
       });
+
+      if (!txResult.isSuccess) {
+        return emitFailure(txResult);
+      }
+
+      safeEmitRecurrenceEvent(this.observability, {
+        eventName: isNested
+          ? 'recurrence.nested_generation.completed'
+          : 'recurrence.operation.succeeded',
+        operationType: 'GENERATE_RECURRING_OCCURRENCES',
+        outcome: 'SUCCEEDED',
+        tenantId: trustedTenantId,
+        actorId,
+        seriesId: input.seriesId,
+        correlationId,
+        parentOperationType,
+        durationMs: Date.now() - startedAt,
+        timestamp: this.clock.now().toISOString(),
+      });
+
+      return txResult;
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      return ApplicationResult.fail(message);
+      return emitFailure(toRecurrenceApplicationFailure(error));
     }
   }
 }

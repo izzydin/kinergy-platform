@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaModule } from '../platform/persistence/prisma/prisma.module';
 import { IdentityModule } from '../platform/identity/identity.module';
 import { PrismaService } from '../platform/persistence/prisma/prisma.service';
@@ -7,6 +8,7 @@ import {
   PrismaRecurrenceSeriesRepository,
   PrismaRoomRepository,
   PrismaSchedulingUnitOfWork,
+  PrismaRecurrenceIdempotencyAdapter,
 } from '@kinergy-platform/core/server';
 import {
   ConflictDetectionService,
@@ -43,6 +45,10 @@ import {
   SystemClock,
   SCHEDULING_UNIT_OF_WORK,
   SchedulingUnitOfWork,
+  RECURRENCE_IDEMPOTENCY_PORT,
+  RecurrenceIdempotencyPort,
+  RECURRENCE_OBSERVABILITY_PORT,
+  RecurrenceObservabilityPort,
   CreateRoomHandler,
   EditRoomHandler,
   ActivateRoomHandler,
@@ -55,10 +61,13 @@ import {
 } from '@kinergy-platform/core';
 import {
   AppointmentsController,
+  RECURRENCE_API_CONFIG,
+  RecurrenceApiConfig,
   RecurringAppointmentsController,
   RoomsController,
   SCHEDULING_CLOCK_TOKEN,
 } from './controllers';
+import { NestJsRecurrenceObservabilityAdapter } from './observability/nestjs-recurrence-observability.adapter';
 
 export const THERAPIST_SCHEDULE_REPOSITORY_TOKEN = 'THERAPIST_SCHEDULE_REPOSITORY_TOKEN';
 
@@ -92,6 +101,15 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
     {
       provide: SCHEDULING_CLOCK_TOKEN,
       useFactory: () => new SystemClock(),
+    },
+    {
+      provide: RECURRENCE_API_CONFIG,
+      useFactory: (configService?: ConfigService): RecurrenceApiConfig => ({
+        enabled: configService
+          ? configService.get<boolean>('RECURRENCE_API_ENABLED', false) === true
+          : process.env.RECURRENCE_API_ENABLED === 'true',
+      }),
+      inject: [{ token: ConfigService, optional: true }],
     },
     {
       provide: BusinessCalendarService,
@@ -282,6 +300,21 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
       useExisting: SCHEDULING_UNIT_OF_WORK,
     },
     {
+      provide: RECURRENCE_IDEMPOTENCY_PORT,
+      useFactory: (prisma: PrismaService) =>
+        new PrismaRecurrenceIdempotencyAdapter(prisma as unknown as never),
+      inject: [PrismaService],
+    },
+    {
+      provide: PrismaRecurrenceIdempotencyAdapter,
+      useExisting: RECURRENCE_IDEMPOTENCY_PORT,
+    },
+    NestJsRecurrenceObservabilityAdapter,
+    {
+      provide: RECURRENCE_OBSERVABILITY_PORT,
+      useExisting: NestJsRecurrenceObservabilityAdapter,
+    },
+    {
       provide: GenerateRecurringOccurrencesHandler,
       useFactory: (
         seriesRepo: PrismaRecurrenceSeriesRepository,
@@ -289,14 +322,23 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
         conflictService: ConflictDetectionService,
         clock: Clock,
         uow: SchedulingUnitOfWork,
+        observability: RecurrenceObservabilityPort,
       ) =>
-        new GenerateRecurringOccurrencesHandler(seriesRepo, apptRepo, conflictService, clock, uow),
+        new GenerateRecurringOccurrencesHandler(
+          seriesRepo,
+          apptRepo,
+          conflictService,
+          clock,
+          uow,
+          observability,
+        ),
       inject: [
         PrismaRecurrenceSeriesRepository,
         PrismaAppointmentRepository,
         ConflictDetectionService,
         SCHEDULING_CLOCK_TOKEN,
         SCHEDULING_UNIT_OF_WORK,
+        RECURRENCE_OBSERVABILITY_PORT,
       ],
     },
     {
@@ -306,12 +348,24 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
         genHandler: GenerateRecurringOccurrencesHandler,
         clock: Clock,
         uow: SchedulingUnitOfWork,
-      ) => new CreateRecurrenceSeriesHandler(seriesRepo, genHandler, clock, uow),
+        idempotencyPort: RecurrenceIdempotencyPort,
+        observability: RecurrenceObservabilityPort,
+      ) =>
+        new CreateRecurrenceSeriesHandler(
+          seriesRepo,
+          genHandler,
+          clock,
+          uow,
+          idempotencyPort,
+          observability,
+        ),
       inject: [
         PrismaRecurrenceSeriesRepository,
         GenerateRecurringOccurrencesHandler,
         SCHEDULING_CLOCK_TOKEN,
         SCHEDULING_UNIT_OF_WORK,
+        RECURRENCE_IDEMPOTENCY_PORT,
+        RECURRENCE_OBSERVABILITY_PORT,
       ],
     },
     {
@@ -321,12 +375,14 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
         apptRepo: PrismaAppointmentRepository,
         clock: Clock,
         uow: SchedulingUnitOfWork,
-      ) => new SkipRecurrenceOccurrenceHandler(seriesRepo, apptRepo, clock, uow),
+        observability: RecurrenceObservabilityPort,
+      ) => new SkipRecurrenceOccurrenceHandler(seriesRepo, apptRepo, clock, uow, observability),
       inject: [
         PrismaRecurrenceSeriesRepository,
         PrismaAppointmentRepository,
         SCHEDULING_CLOCK_TOKEN,
         SCHEDULING_UNIT_OF_WORK,
+        RECURRENCE_OBSERVABILITY_PORT,
       ],
     },
     {
@@ -337,13 +393,23 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
         conflictService: ConflictDetectionService,
         clock: Clock,
         uow: SchedulingUnitOfWork,
-      ) => new EditSingleOccurrenceHandler(apptRepo, seriesRepo, conflictService, clock, uow),
+        observability: RecurrenceObservabilityPort,
+      ) =>
+        new EditSingleOccurrenceHandler(
+          apptRepo,
+          seriesRepo,
+          conflictService,
+          clock,
+          uow,
+          observability,
+        ),
       inject: [
         PrismaAppointmentRepository,
         PrismaRecurrenceSeriesRepository,
         ConflictDetectionService,
         SCHEDULING_CLOCK_TOKEN,
         SCHEDULING_UNIT_OF_WORK,
+        RECURRENCE_OBSERVABILITY_PORT,
       ],
     },
     {
@@ -354,13 +420,26 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
         genHandler: GenerateRecurringOccurrencesHandler,
         clock: Clock,
         uow: SchedulingUnitOfWork,
-      ) => new EditFutureOccurrencesHandler(seriesRepo, apptRepo, genHandler, clock, uow),
+        idempotencyPort: RecurrenceIdempotencyPort,
+        observability: RecurrenceObservabilityPort,
+      ) =>
+        new EditFutureOccurrencesHandler(
+          seriesRepo,
+          apptRepo,
+          genHandler,
+          clock,
+          uow,
+          idempotencyPort,
+          observability,
+        ),
       inject: [
         PrismaRecurrenceSeriesRepository,
         PrismaAppointmentRepository,
         GenerateRecurringOccurrencesHandler,
         SCHEDULING_CLOCK_TOKEN,
         SCHEDULING_UNIT_OF_WORK,
+        RECURRENCE_IDEMPOTENCY_PORT,
+        RECURRENCE_OBSERVABILITY_PORT,
       ],
     },
     {
@@ -370,12 +449,14 @@ export class DefaultTherapistScheduleRepository implements TherapistScheduleRepo
         apptRepo: PrismaAppointmentRepository,
         clock: Clock,
         uow: SchedulingUnitOfWork,
-      ) => new CancelRecurrenceSeriesHandler(seriesRepo, apptRepo, clock, uow),
+        observability: RecurrenceObservabilityPort,
+      ) => new CancelRecurrenceSeriesHandler(seriesRepo, apptRepo, clock, uow, observability),
       inject: [
         PrismaRecurrenceSeriesRepository,
         PrismaAppointmentRepository,
         SCHEDULING_CLOCK_TOKEN,
         SCHEDULING_UNIT_OF_WORK,
+        RECURRENCE_OBSERVABILITY_PORT,
       ],
     },
     {

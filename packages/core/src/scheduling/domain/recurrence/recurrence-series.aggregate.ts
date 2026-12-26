@@ -6,6 +6,7 @@ import { RecurrencePattern } from './value-objects/recurrence-pattern.vo';
 import { RecurrenceException } from './value-objects/recurrence-exception.vo';
 import { SeriesStatus } from './value-objects/series-status.enum';
 import { RecurrenceOwnershipStatus } from '../value-objects/recurrence-ownership-status.enum';
+import { OccurrenceAlreadyModifiedException } from '../exceptions/recurrence-occurrence-conflict.exception';
 import { RecurringAppointmentCreatedEvent } from '../events/recurring-appointment-created.event';
 import { RecurringSeriesCancelledEvent } from '../events/recurring-series-cancelled.event';
 import { OccurrenceSkippedEvent } from '../events/occurrence-skipped.event';
@@ -303,10 +304,13 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
 
     const existingIndex = this._exceptions.findIndex((e) => e.occurrenceIndex === occurrenceIndex);
     if (existingIndex !== -1) {
-      if (this._exceptions[existingIndex]!.type === 'SKIPPED') {
+      const existing = this._exceptions[existingIndex]!;
+      if (existing.type === 'SKIPPED') {
         return false; // Idempotent skip
       }
-      // Replace existing non-skip exception
+      if (existing.type === 'MODIFIED') {
+        throw new OccurrenceAlreadyModifiedException(this._id.toString(), occurrenceIndex);
+      }
       this._exceptions.splice(existingIndex, 1);
     }
 
@@ -332,25 +336,35 @@ export class RecurrenceSeries implements AggregateRoot<RecurrenceSeriesId> {
 
   /**
    * Records a modified occurrence exception so future recurrence generation does not overwrite manual edits.
+   * Returns true if aggregate state changed, false if no-op (non-active series or identical exception).
    */
   public recordModifiedException(
     occurrenceIndex: number,
     date: Date,
     reason?: string,
     clock?: Clock,
-  ): void {
+  ): boolean {
     this.assertMutableOwnership('record modified exception');
     if (this._status !== SeriesStatus.ACTIVE) {
-      return;
+      return false;
     }
 
     const existingIndex = this._exceptions.findIndex((e) => e.occurrenceIndex === occurrenceIndex);
     if (existingIndex !== -1) {
+      const existing = this._exceptions[existingIndex]!;
+      if (
+        existing.type === 'MODIFIED' &&
+        existing.date.getTime() === date.getTime() &&
+        existing.reason === reason
+      ) {
+        return false;
+      }
       this._exceptions.splice(existingIndex, 1);
     }
 
     this._exceptions.push(RecurrenceException.createModified(occurrenceIndex, date, reason));
     this.touch(clock);
+    return true;
   }
 
   /**

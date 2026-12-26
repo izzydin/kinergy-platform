@@ -152,6 +152,10 @@ export class CancelRecurrenceSeriesResponseDto {
   @ApiProperty({ example: 6 })
   cancelledFutureAppointmentsCount!: number;
 
-  @ApiProperty({ example: 3 })
-  preservedCompletedCount!: number;
+  @ApiPropertyOptional({
+    example: 3,
+    description:
+      'Number of completed appointments preserved when cancelFutureMaterialized inspection ran',
+  })
+  preservedCompletedCount?: number;
 }

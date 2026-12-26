@@ -14,7 +14,44 @@ import {
 } from '../../../../domain/repositories/appointment.repository';
 import { PrismaAppointmentMapper } from '../mappers/prisma-appointment.mapper';
 import { OptimisticLockException } from '../../../../domain/exceptions/optimistic-lock.exception';
+import { DuplicateOccurrenceException } from '../../../../domain/exceptions/duplicate-occurrence.exception';
 import { PrismaSchedulingUnitOfWork } from '../services/prisma-scheduling-unit-of-work';
+
+function isOccurrenceUniquenessViolation(error: Prisma.PrismaClientKnownRequestError): boolean {
+  const meta = error.meta as { target?: unknown; constraint?: unknown } | undefined;
+  const rawConstraint = typeof meta?.constraint === 'string' ? meta.constraint : '';
+  if (
+    rawConstraint === 'appointments_series_id_occurrence_index_key' ||
+    rawConstraint === 'unique_series_occurrence_appointment'
+  ) {
+    return true;
+  }
+
+  const target = meta?.target;
+  if (Array.isArray(target)) {
+    const normalized = target.map((entry) => String(entry).trim());
+    if (
+      normalized.includes('appointments_series_id_occurrence_index_key') ||
+      normalized.includes('unique_series_occurrence_appointment')
+    ) {
+      return true;
+    }
+    const hasSeries = normalized.includes('series_id') || normalized.includes('seriesId');
+    const hasOccurrence =
+      normalized.includes('occurrence_index') || normalized.includes('occurrenceIndex');
+    return hasSeries && hasOccurrence && normalized.length === 2;
+  }
+
+  if (typeof target === 'string') {
+    const trimmed = target.trim();
+    return (
+      trimmed === 'appointments_series_id_occurrence_index_key' ||
+      trimmed === 'unique_series_occurrence_appointment'
+    );
+  }
+
+  return false;
+}
 
 interface PrismaClientProvider {
   getClient?: () => PrismaClient;
@@ -77,7 +114,6 @@ export class PrismaAppointmentRepository
     const rawList = await this.db.appointment.findMany({
       where: {
         seriesId,
-        status: { not: 'CANCELLED' },
       },
       include: { notes: true },
       orderBy: { startTime: 'asc' },
@@ -226,10 +262,15 @@ export class PrismaAppointmentRepository
           update: data,
         });
       } catch (error: unknown) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-          throw new Error(
-            `Database constraint violation: duplicate occurrence '${appointment.occurrenceIndex}' for series '${appointment.seriesId}'.`,
-            { cause: error },
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002' &&
+          isOccurrenceUniquenessViolation(error)
+        ) {
+          throw new DuplicateOccurrenceException(
+            appointment.seriesId,
+            appointment.occurrenceIndex,
+            error,
           );
         }
         throw error;

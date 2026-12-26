@@ -33,6 +33,7 @@ import {
   GetDailyAgendaHandler,
   GetDailyAgendaQuery,
   NOOP_SCHEDULING_UNIT_OF_WORK,
+  RecurrenceIdempotencyPort,
 } from '../../application';
 
 class PerformanceStore {
@@ -462,6 +463,12 @@ describe('Senior Performance & Operational Scalability Benchmark Suite', () => {
         generateHandler,
         clock,
         NOOP_SCHEDULING_UNIT_OF_WORK,
+        {
+          findByScope: jest.fn(),
+          createInProgress: jest.fn(),
+          retryFromFailed: jest.fn(),
+          markCompleted: jest.fn(),
+        } as unknown as RecurrenceIdempotencyPort,
       );
 
       const start = performance.now();

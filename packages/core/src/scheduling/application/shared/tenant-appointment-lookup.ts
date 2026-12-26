@@ -70,6 +70,19 @@ export async function findSeriesForTrustedTenant(
   return null;
 }
 
+export async function findSeriesForTrustedTenantLocked(
+  repo: RecurrenceSeriesRepository,
+  seriesId: RecurrenceSeriesId | string,
+  tenantId: string,
+): Promise<RecurrenceSeries | null> {
+  if (typeof repo.findByIdForTenantForUpdate !== 'function') {
+    throw new Error(
+      'RecurrenceSeriesRepository.findByIdForTenantForUpdate is required for concurrency-safe series locking.',
+    );
+  }
+  return repo.findByIdForTenantForUpdate(seriesId, tenantId);
+}
+
 const OPAQUE_CONFLICT_REASONS: Readonly<Record<string, string>> = {
   ROOM: 'Requested room is unavailable for the selected time range.',
   CLIENT: 'Client is unavailable for the selected time range.',

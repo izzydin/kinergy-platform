@@ -12,6 +12,7 @@ import { SeriesScopedAppointmentRepository } from '../../domain/repositories/app
 import { ConflictDetectionService } from '../../domain/services/conflict-detection.service';
 import { TestClock } from '../../domain/shared/clock';
 import { NOOP_SCHEDULING_UNIT_OF_WORK } from '../shared/scheduling-unit-of-work.port';
+import { RecurrenceIdempotencyPort } from '../shared/recurrence-idempotency.port';
 
 describe('Recurring Appointment Exception Handlers (Disabled Until Tenant Ownership)', () => {
   const clock = new TestClock(new Date('2026-08-01T08:00:00.000Z'));
@@ -78,6 +79,12 @@ describe('Recurring Appointment Exception Handlers (Disabled Until Tenant Owners
       genHandler,
       clock,
       NOOP_SCHEDULING_UNIT_OF_WORK,
+      {
+        findByScope: jest.fn(),
+        createInProgress: jest.fn(),
+        retryFromFailed: jest.fn(),
+        markCompleted: jest.fn(),
+      } as unknown as RecurrenceIdempotencyPort,
     );
     const res = await handler.execute(
       new EditFutureOccurrencesCommand({

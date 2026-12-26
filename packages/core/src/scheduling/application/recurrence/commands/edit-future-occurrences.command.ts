@@ -15,6 +15,7 @@ export interface EditFutureOccurrencesInput {
   readonly newEndDate?: Date | string;
   readonly newMaxOccurrences?: number;
   readonly reason?: string;
+  readonly idempotencyKey?: string;
 }
 
 export class EditFutureOccurrencesCommand implements Command {

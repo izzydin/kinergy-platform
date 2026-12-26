@@ -8,6 +8,7 @@ import { SeriesScopedAppointmentRepository } from '../../domain/repositories/app
 import { ConflictDetectionService } from '../../domain/services/conflict-detection.service';
 import { TestClock } from '../../domain/shared/clock';
 import { NOOP_SCHEDULING_UNIT_OF_WORK } from '../shared/scheduling-unit-of-work.port';
+import { RecurrenceIdempotencyPort } from '../shared/recurrence-idempotency.port';
 
 describe('Recurrence Pipeline QA Integration (Disabled Until Tenant Ownership)', () => {
   it('blocks both series creation and background occurrence generation without touching repositories', async () => {
@@ -38,6 +39,12 @@ describe('Recurrence Pipeline QA Integration (Disabled Until Tenant Ownership)',
       genHandler,
       clock,
       NOOP_SCHEDULING_UNIT_OF_WORK,
+      {
+        findByScope: jest.fn(),
+        createInProgress: jest.fn(),
+        retryFromFailed: jest.fn(),
+        markCompleted: jest.fn(),
+      } as unknown as RecurrenceIdempotencyPort,
     );
 
     const createRes = await createHandler.execute(

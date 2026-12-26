@@ -1,3 +1,21 @@
+export type ApplicationErrorCategory =
+  | 'VALIDATION'
+  | 'AUTHENTICATION'
+  | 'AUTHORIZATION'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'UNPROCESSABLE'
+  | 'RECONCILIATION_REQUIRED'
+  | 'INFRASTRUCTURE';
+
+export interface ApplicationErrorDetails {
+  readonly code: string;
+  readonly message: string;
+  readonly category: ApplicationErrorCategory;
+  readonly metadata?: Readonly<Record<string, string | number | boolean>>;
+  readonly cause?: unknown;
+}
+
 /**
  * Functional Result container for explicit application layer responses.
  * Encapsulates success (value) and failure (error) branches without throwing exceptions for expected business errors.
@@ -7,12 +25,19 @@ export class ApplicationResult<T, E = string> {
   public readonly isFailure: boolean;
   private readonly _value?: T;
   private readonly _error?: E;
+  private readonly _errorDetails?: ApplicationErrorDetails;
 
-  private constructor(isSuccess: boolean, value?: T, error?: E) {
+  private constructor(
+    isSuccess: boolean,
+    value?: T,
+    error?: E,
+    errorDetails?: ApplicationErrorDetails,
+  ) {
     this.isSuccess = isSuccess;
     this.isFailure = !isSuccess;
     this._value = value;
     this._error = error;
+    this._errorDetails = errorDetails;
     Object.freeze(this);
   }
 
@@ -22,16 +47,20 @@ export class ApplicationResult<T, E = string> {
    * @param value Success result payload
    */
   public static ok<T, E = string>(value: T): ApplicationResult<T, E> {
-    return new ApplicationResult<T, E>(true, value, undefined);
+    return new ApplicationResult<T, E>(true, value, undefined, undefined);
   }
 
   /**
    * Factory method constructing a failed ApplicationResult carrying an error payload.
    *
    * @param error Error description or failure object
+   * @param errorDetails Optional structured, transport-agnostic error metadata
    */
-  public static fail<T, E = string>(error: E): ApplicationResult<T, E> {
-    return new ApplicationResult<T, E>(false, undefined, error);
+  public static fail<T, E = string>(
+    error: E,
+    errorDetails?: ApplicationErrorDetails,
+  ): ApplicationResult<T, E> {
+    return new ApplicationResult<T, E>(false, undefined, error, errorDetails);
   }
 
   /**
@@ -52,5 +81,15 @@ export class ApplicationResult<T, E = string> {
       throw new Error('Cannot retrieve error from a successful ApplicationResult.');
     }
     return this._error;
+  }
+
+  /**
+   * Retrieves optional structured error details when provided on a failed result.
+   */
+  public getErrorDetails(): ApplicationErrorDetails | undefined {
+    if (this.isSuccess) {
+      throw new Error('Cannot retrieve error details from a successful ApplicationResult.');
+    }
+    return this._errorDetails;
   }
 }

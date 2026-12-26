@@ -12,6 +12,7 @@ import { Appointment } from '../appointment/appointment.aggregate';
 import { AppointmentId } from '../appointment/appointment-id.vo';
 import { AppointmentStatus } from '../value-objects/appointment-status.enum';
 import { TestClock } from '../shared/clock';
+import { DuplicateOccurrenceException } from '../exceptions/duplicate-occurrence.exception';
 import {
   AppointmentRepository,
   FindAppointmentsOptions,
@@ -457,17 +458,16 @@ describe('Resource Conflict Detection Hardening & Concurrency Protection', () =>
 
       // Simulate PostgreSQL unique constraint collision P2002
       const prismaError = new Prisma.PrismaClientKnownRequestError(
-        'Unique constraint failed on the fields: (series_id, occurrence_index)',
+        'Unique constraint failed on the fields: (`series_id`,`occurrence_index`)',
         {
           code: 'P2002',
-          clientVersion: '5.x',
+          clientVersion: '6.19.3',
+          meta: { target: ['series_id', 'occurrence_index'] },
         },
       );
       (mockPrisma.appointment.upsert as jest.Mock).mockRejectedValueOnce(prismaError);
 
-      await expect(prismaRepo.save(appt)).rejects.toThrow(
-        /Database constraint violation: duplicate occurrence '2' for series 'series_race_100'/,
-      );
+      await expect(prismaRepo.save(appt)).rejects.toThrow(DuplicateOccurrenceException);
     });
   });
 });

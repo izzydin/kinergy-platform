@@ -18,6 +18,7 @@ export interface CreateRecurrenceSeriesInput {
   readonly durationMinutes: number;
   readonly timezone?: string;
   readonly horizonDays?: number;
+  readonly idempotencyKey?: string;
 }
 
 export class CreateRecurrenceSeriesCommand implements Command {

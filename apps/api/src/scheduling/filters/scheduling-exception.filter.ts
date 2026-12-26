@@ -12,13 +12,54 @@ import {
   InvalidTimeRangeException,
   WorkingHoursViolationException,
   BookingWindowViolationException,
+  IdempotencyKeyRequiredException,
+  IdempotencyKeyReuseException,
+  IdempotencyOperationInProgressException,
+  IdempotencyReconciliationRequiredException,
+  DuplicateOccurrenceException,
+  OccurrenceAlreadyModifiedException,
+  RecurrenceApplicationException,
 } from '@kinergy-platform/core';
+import { mapErrorDetailsToHttpException } from './recurrence-http-error.mapper';
 
 @Catch()
 export class SchedulingExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
+
+    if (exception instanceof RecurrenceApplicationException) {
+      const httpEx = mapErrorDetailsToHttpException(exception.details);
+      response.status(httpEx.getStatus()).json(httpEx.getResponse());
+      return;
+    }
+
+    if (
+      exception instanceof IdempotencyKeyReuseException ||
+      exception instanceof IdempotencyOperationInProgressException ||
+      exception instanceof IdempotencyReconciliationRequiredException ||
+      exception instanceof DuplicateOccurrenceException ||
+      exception instanceof OccurrenceAlreadyModifiedException
+    ) {
+      const conflictEx = exception as SchedulingDomainException;
+      response.status(HttpStatus.CONFLICT).json({
+        statusCode: HttpStatus.CONFLICT,
+        error: 'Conflict',
+        code: conflictEx.code,
+        message: conflictEx.message,
+      });
+      return;
+    }
+
+    if (exception instanceof IdempotencyKeyRequiredException) {
+      response.status(HttpStatus.BAD_REQUEST).json({
+        statusCode: HttpStatus.BAD_REQUEST,
+        error: 'Bad Request',
+        code: exception.code,
+        message: exception.message,
+      });
+      return;
+    }
 
     if (exception instanceof OptimisticLockException) {
       response.status(HttpStatus.CONFLICT).json({

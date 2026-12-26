@@ -12,6 +12,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { RecurrenceFrequency } from '@kinergy-platform/core';
+import { IsDateAfter } from './date-order.validator';
+import { IsIanaTimezone } from './iana-timezone.validator';
 
 export class LocalStartTimeDto {
   @ApiProperty({
@@ -91,6 +93,7 @@ export class CreateRecurrenceSeriesRequestDto {
   })
   @IsOptional()
   @IsISO8601()
+  @IsDateAfter('startDate', { message: 'endDate must be strictly after startDate.' })
   endDate?: string;
 
   @ApiPropertyOptional({
@@ -128,7 +131,7 @@ export class CreateRecurrenceSeriesRequestDto {
     default: 'UTC',
   })
   @IsOptional()
-  @IsString()
+  @IsIanaTimezone()
   timezone?: string;
 
   @ApiPropertyOptional({

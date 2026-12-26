@@ -39,6 +39,14 @@ export class EditSingleOccurrenceRequestDto {
   newRoomId?: string;
 
   @ApiPropertyOptional({
+    description: 'Optional appointment note added during single-occurrence edit',
+    example: 'Client confirmed afternoon change by phone',
+  })
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiPropertyOptional({
     description: 'Clinical / administrative reason for modifying this specific occurrence',
     example: 'Client requested later afternoon slot',
   })

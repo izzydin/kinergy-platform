@@ -82,7 +82,8 @@ describe('RecurringAppointmentsController Unit & Flow Tests', () => {
   it('fails closed with ForbiddenException on editFutureOccurrences until RecurrenceSeries has tenant ownership', async () => {
     await expect(
       controller.editFutureOccurrences('series_1', {
-        cutoffDate: '2026-09-01T00:00:00.000Z',
+        fromOccurrenceIndex: 0,
+        fromDate: '2026-09-01T00:00:00.000Z',
         newLocalStartTime: { hour: 14, minute: 0 },
       }),
     ).rejects.toThrow(ForbiddenException);

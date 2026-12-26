@@ -18,6 +18,7 @@ export interface CreateAppointmentCommandInput {
 export interface TrustedAppointmentCommandContext {
   readonly tenantId: string;
   readonly actorId?: string;
+  readonly correlationId?: string;
 }
 
 /**

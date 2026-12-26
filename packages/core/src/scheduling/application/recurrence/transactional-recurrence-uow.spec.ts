@@ -6,6 +6,7 @@ import {
   AppointmentType,
   AppointmentTypeEnum,
   ConflictDetectionService,
+  DuplicateOccurrenceException,
   LegacyOwnershipStatus,
   OptimisticLockException,
   RecurrenceFrequency,
@@ -27,6 +28,13 @@ import {
   NOOP_SCHEDULING_UNIT_OF_WORK,
   SchedulingUnitOfWork,
 } from '../shared/scheduling-unit-of-work.port';
+import {
+  IdempotencyRecordConflictError,
+  RecurrenceCommandIdempotencyStatus,
+  RecurrenceCommandOperationType,
+  RecurrenceIdempotencyPort,
+  RecurrenceIdempotencyRecord,
+} from '../shared/recurrence-idempotency.port';
 import { CancelRecurrenceSeriesCommand } from './commands/cancel-recurrence-series.command';
 import { CreateRecurrenceSeriesCommand } from './commands/create-recurrence-series.command';
 import { EditFutureOccurrencesCommand } from './commands/edit-future-occurrences.command';
@@ -46,6 +54,7 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
   const createInMemoryStore = () => {
     const seriesMap = new Map<string, RecurrenceSeries>();
     const apptMap = new Map<string, Appointment>();
+    const idempotencyMap = new Map<string, RecurrenceIdempotencyRecord>();
 
     const cloneSeries = (s: RecurrenceSeries): RecurrenceSeries =>
       RecurrenceSeries.reconstitute({
@@ -71,6 +80,7 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
           Array.from(seriesMap.entries()).map(([k, v]) => [k, cloneSeries(v)]),
         );
         const apptSnapshot = new Map(apptMap);
+        const idemSnapshot = new Map(idempotencyMap);
         try {
           return await work();
         } catch (err) {
@@ -78,9 +88,81 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
           seriesSnapshot.forEach((v, k) => seriesMap.set(k, v));
           apptMap.clear();
           apptSnapshot.forEach((v, k) => apptMap.set(k, v));
+          idempotencyMap.clear();
+          idemSnapshot.forEach((v, k) => idempotencyMap.set(k, v));
           throw err;
         }
       },
+    };
+
+    const scopeKey = (
+      tenantId: string,
+      operationType: RecurrenceCommandOperationType,
+      idempotencyKey: string,
+    ) => `${tenantId}::${operationType}::${idempotencyKey}`;
+
+    const idempotencyPort: RecurrenceIdempotencyPort = {
+      findByScope: jest.fn(async (tenantId, operationType, idempotencyKey) => {
+        return (
+          (idempotencyMap.get(scopeKey(tenantId, operationType, idempotencyKey)) as
+            RecurrenceIdempotencyRecord<never> | undefined) ?? null
+        );
+      }),
+      createInProgress: jest.fn(async (params) => {
+        const k = scopeKey(params.tenantId, params.operationType, params.idempotencyKey);
+        if (idempotencyMap.has(k)) {
+          throw new IdempotencyRecordConflictError(
+            params.tenantId,
+            params.operationType,
+            params.idempotencyKey,
+          );
+        }
+        const rec: RecurrenceIdempotencyRecord = {
+          id: `idem_${idempotencyMap.size + 1}`,
+          tenantId: params.tenantId,
+          operationType: params.operationType,
+          idempotencyKey: params.idempotencyKey,
+          requestFingerprint: params.requestFingerprint,
+          status: RecurrenceCommandIdempotencyStatus.IN_PROGRESS,
+          resultJson: null,
+          errorCode: null,
+          errorMessage: null,
+        };
+        idempotencyMap.set(k, rec);
+        return rec;
+      }),
+      retryFromFailed: jest.fn(async (params) => {
+        const k = scopeKey(params.tenantId, params.operationType, params.idempotencyKey);
+        const existing = idempotencyMap.get(k);
+        if (
+          !existing ||
+          existing.status !== RecurrenceCommandIdempotencyStatus.FAILED ||
+          existing.requestFingerprint !== params.requestFingerprint
+        ) {
+          return false;
+        }
+        idempotencyMap.set(k, {
+          ...existing,
+          status: RecurrenceCommandIdempotencyStatus.IN_PROGRESS,
+          errorCode: null,
+          errorMessage: null,
+        });
+        return true;
+      }),
+      markCompleted: jest.fn(async (params) => {
+        const k = scopeKey(params.tenantId, params.operationType, params.idempotencyKey);
+        const existing = idempotencyMap.get(k);
+        if (!existing) {
+          throw new Error('Missing idempotency record');
+        }
+        idempotencyMap.set(k, {
+          ...existing,
+          status: RecurrenceCommandIdempotencyStatus.COMPLETED,
+          resultJson: params.resultJson,
+          errorCode: null,
+          errorMessage: null,
+        });
+      }),
     };
 
     const findByIdUnscoped = jest.fn(async (id: RecurrenceSeriesId | string) => {
@@ -103,6 +185,10 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
         }
         return found;
       }),
+      findByIdForTenantForUpdate: jest.fn(
+        async (id: RecurrenceSeriesId | string, tenantId: string) =>
+          seriesRepo.findByIdForTenant!(id, tenantId),
+      ),
       findByClientId: jest.fn(async () => []),
       findByClientIdForTenant: jest.fn(async (clientId: string, tenantId: string) =>
         Array.from(seriesMap.values()).filter(
@@ -157,7 +243,17 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
       detectConflicts: jest.fn(async () => []),
     } as unknown as ConflictDetectionService;
 
-    return { seriesMap, apptMap, uow, seriesRepo, apptRepo, conflictService, findByIdUnscoped };
+    return {
+      seriesMap,
+      apptMap,
+      idempotencyMap,
+      uow,
+      idempotencyPort,
+      seriesRepo,
+      apptRepo,
+      conflictService,
+      findByIdUnscoped,
+    };
   };
 
   it('PrismaSchedulingUnitOfWork shares one transaction client across repositories without nested transactions', async () => {
@@ -191,8 +287,15 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
   });
 
   it('enforces trusted tenant context, never calls unscoped findById, and keeps public execute() disabled', async () => {
-    const { seriesMap, uow, seriesRepo, apptRepo, conflictService, findByIdUnscoped } =
-      createInMemoryStore();
+    const {
+      seriesMap,
+      uow,
+      idempotencyPort,
+      seriesRepo,
+      apptRepo,
+      conflictService,
+      findByIdUnscoped,
+    } = createInMemoryStore();
 
     const crossTenantSeries = RecurrenceSeries.create(
       {
@@ -221,7 +324,13 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
       clock,
       uow,
     );
-    const createHandler = new CreateRecurrenceSeriesHandler(seriesRepo, genHandler, clock, uow);
+    const createHandler = new CreateRecurrenceSeriesHandler(
+      seriesRepo,
+      genHandler,
+      clock,
+      uow,
+      idempotencyPort,
+    );
     const skipHandler = new SkipRecurrenceOccurrenceHandler(seriesRepo, apptRepo, clock, uow);
     const editSingleHandler = new EditSingleOccurrenceHandler(
       apptRepo,
@@ -236,6 +345,7 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
       genHandler,
       clock,
       uow,
+      idempotencyPort,
     );
     const cancelHandler = new CancelRecurrenceSeriesHandler(seriesRepo, apptRepo, clock, uow);
 
@@ -333,7 +443,7 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
   });
 
   it('commits atomic Create+Generate, Skip, EditSingle, EditFuture, and Cancel, and rolls back on partial failure', async () => {
-    const { seriesMap, apptMap, uow, seriesRepo, apptRepo, conflictService } =
+    const { seriesMap, apptMap, uow, idempotencyPort, seriesRepo, apptRepo, conflictService } =
       createInMemoryStore();
 
     const genHandler = new GenerateRecurringOccurrencesHandler(
@@ -343,7 +453,13 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
       clock,
       uow,
     );
-    const createHandler = new CreateRecurrenceSeriesHandler(seriesRepo, genHandler, clock, uow);
+    const createHandler = new CreateRecurrenceSeriesHandler(
+      seriesRepo,
+      genHandler,
+      clock,
+      uow,
+      idempotencyPort,
+    );
     const skipHandler = new SkipRecurrenceOccurrenceHandler(seriesRepo, apptRepo, clock, uow);
     const editSingleHandler = new EditSingleOccurrenceHandler(
       apptRepo,
@@ -358,6 +474,7 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
       genHandler,
       clock,
       uow,
+      idempotencyPort,
     );
     const cancelHandler = new CancelRecurrenceSeriesHandler(seriesRepo, apptRepo, clock, uow);
 
@@ -377,6 +494,7 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
           durationMinutes: 60,
           maxOccurrences: 3,
           horizonDays: 30,
+          idempotencyKey: 'idem-uow-create-1',
         },
         undefined,
         undefined,
@@ -449,6 +567,7 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
           fromOccurrenceIndex: 2,
           fromDate: new Date('2026-08-17T00:00:00.000Z'),
           newLocalStartTime: { hour: 15, minute: 0 },
+          idempotencyKey: 'idem-uow-edit-future-1',
         },
         undefined,
         undefined,
@@ -625,7 +744,8 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
   });
 
   it('requires explicit UoW construction, rejects NOOP_SCHEDULING_UNIT_OF_WORK in executeTransactional, and fails closed if findBySeriesId is missing', async () => {
-    const { seriesMap, seriesRepo, apptRepo, conflictService } = createInMemoryStore();
+    const { seriesMap, seriesRepo, apptRepo, conflictService, idempotencyPort } =
+      createInMemoryStore();
 
     const genNoop = new GenerateRecurringOccurrencesHandler(
       seriesRepo,
@@ -639,6 +759,7 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
       genNoop,
       clock,
       NOOP_SCHEDULING_UNIT_OF_WORK,
+      idempotencyPort,
     );
     const skipNoop = new SkipRecurrenceOccurrenceHandler(
       seriesRepo,
@@ -659,6 +780,7 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
       genNoop,
       clock,
       NOOP_SCHEDULING_UNIT_OF_WORK,
+      idempotencyPort,
     );
     const cancelNoop = new CancelRecurrenceSeriesHandler(
       seriesRepo,
@@ -794,5 +916,286 @@ describe('PRO-05B.4.3 Transactional Recurrence & Unit of Work Suite', () => {
     expect(missingCapRes.isSuccess).toBe(false);
     expect(missingCapRes.getError()).toContain('findBySeriesId is required');
     expect(seriesRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('preserves occurrence identity across active, cancelled, detached, cancelled-detached, skipped, modified, new, and multi-series slots', async () => {
+    const { seriesMap, apptMap, uow, seriesRepo, apptRepo, conflictService } =
+      createInMemoryStore();
+
+    // Series 1: 7 weekly occurrences (0..6)
+    const series1 = RecurrenceSeries.create(
+      {
+        tenantId: 'tenant-a',
+        pattern: RecurrencePattern.create({
+          frequency: RecurrenceFrequency.WEEKLY,
+          startDate: new Date('2026-08-03T10:00:00.000Z'),
+          localStartTime: { hour: 10, minute: 0 },
+          durationMinutes: 60,
+          maxOccurrences: 7,
+        }),
+        clientId: 'c1',
+        therapistId: 't1',
+        roomId: 'r1',
+        serviceType: 'TREATMENT',
+      },
+      clock,
+    );
+    // Index 4: explicitly SKIPPED
+    series1.skipOccurrence(4, new Date('2026-08-31T10:00:00.000Z'), 'Holiday skip', clock);
+    // Index 5: MODIFIED exception (represented by detached appointment below)
+    series1.recordModifiedException(
+      5,
+      new Date('2026-09-07T10:00:00.000Z'),
+      'Moved occurrence 5',
+      clock,
+    );
+    seriesMap.set(series1.id.toString(), series1);
+
+    const makeAppt = (
+      id: string,
+      seriesId: string,
+      occurrenceIndex: number,
+      status: AppointmentStatus,
+      isDetachedFromSeries: boolean,
+    ): Appointment =>
+      Appointment.reconstitute({
+        id: AppointmentId.create(id),
+        tenantId: 'tenant-a',
+        ownershipStatus: LegacyOwnershipStatus.VERIFIED,
+        legacyPractitionerLabel: null,
+        clientId: 'c1',
+        therapistId: 't1',
+        roomId: 'r1',
+        type: AppointmentType.create(AppointmentTypeEnum.TREATMENT),
+        status,
+        timeRange: TimeRange.create(
+          new Date(Date.UTC(2026, 7, 3 + occurrenceIndex * 7, 10, 0)),
+          new Date(Date.UTC(2026, 7, 3 + occurrenceIndex * 7, 11, 0)),
+        ),
+        seriesId,
+        occurrenceIndex,
+        isDetachedFromSeries,
+        notes: [],
+        version: 1,
+        createdAt: clock.now(),
+        updatedAt: clock.now(),
+      });
+
+    // 0: Active
+    apptMap.set(
+      'occ_0_active',
+      makeAppt('occ_0_active', series1.id.toString(), 0, AppointmentStatus.SCHEDULED, false),
+    );
+    // 1: Cancelled (non-detached)
+    apptMap.set(
+      'occ_1_cancelled',
+      makeAppt('occ_1_cancelled', series1.id.toString(), 1, AppointmentStatus.CANCELLED, false),
+    );
+    // 2: Detached (active)
+    apptMap.set(
+      'occ_2_detached',
+      makeAppt('occ_2_detached', series1.id.toString(), 2, AppointmentStatus.SCHEDULED, true),
+    );
+    // 3: Cancelled + Detached
+    apptMap.set(
+      'occ_3_cancelled_detached',
+      makeAppt(
+        'occ_3_cancelled_detached',
+        series1.id.toString(),
+        3,
+        AppointmentStatus.CANCELLED,
+        true,
+      ),
+    );
+    // 5: Modified + Detached
+    apptMap.set(
+      'occ_5_modified_detached',
+      makeAppt(
+        'occ_5_modified_detached',
+        series1.id.toString(),
+        5,
+        AppointmentStatus.SCHEDULED,
+        true,
+      ),
+    );
+    // 6: Genuinely new (not yet persisted)
+
+    // Series 2: independent series with occurrenceIndex 0..1
+    const series2 = RecurrenceSeries.create(
+      {
+        tenantId: 'tenant-a',
+        pattern: RecurrencePattern.create({
+          frequency: RecurrenceFrequency.WEEKLY,
+          startDate: new Date('2026-08-03T12:00:00.000Z'),
+          localStartTime: { hour: 12, minute: 0 },
+          durationMinutes: 60,
+          maxOccurrences: 2,
+        }),
+        clientId: 'c2',
+        therapistId: 't1',
+        roomId: 'r1',
+        serviceType: 'TREATMENT',
+      },
+      clock,
+    );
+    seriesMap.set(series2.id.toString(), series2);
+
+    const genHandler = new GenerateRecurringOccurrencesHandler(
+      seriesRepo,
+      apptRepo,
+      conflictService,
+      clock,
+      uow,
+    );
+
+    const res1 = await genHandler.executeTransactional(
+      new GenerateRecurringOccurrencesCommand(
+        { seriesId: series1.id.toString(), horizonDays: 60 },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-a' },
+      ),
+    );
+    expect(res1.isSuccess).toBe(true);
+    const val1 = res1.getValue();
+    // Only index 6 should be generated; 4 is skipped; 0,1,2,3,5 already exist
+    expect(val1.generatedCount).toBe(1);
+    expect(val1.skippedCount).toBe(1);
+    expect(val1.existingCount).toBe(5);
+    expect(val1.generatedAppointments).toHaveLength(1);
+    expect(val1.generatedAppointments[0]!.occurrenceIndex).toBe(6);
+
+    // Existing cancelled/detached rows remain untouched
+    expect(apptMap.get('occ_1_cancelled')?.status).toBe(AppointmentStatus.CANCELLED);
+    expect(apptMap.get('occ_3_cancelled_detached')?.status).toBe(AppointmentStatus.CANCELLED);
+    expect(apptMap.get('occ_2_detached')?.isDetachedFromSeries).toBe(true);
+
+    // Series 2 generates its own occurrenceIndex 0 and 1 independently
+    const res2 = await genHandler.executeTransactional(
+      new GenerateRecurringOccurrencesCommand(
+        { seriesId: series2.id.toString(), horizonDays: 30 },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-a' },
+      ),
+    );
+    expect(res2.isSuccess).toBe(true);
+    expect(res2.getValue().generatedCount).toBe(2);
+    expect(res2.getValue().generatedAppointments.map((a) => a.occurrenceIndex)).toEqual([0, 1]);
+
+    // Cancelled non-detached UNRESOLVED child still blocks generation
+    const series3 = RecurrenceSeries.create(
+      {
+        tenantId: 'tenant-a',
+        pattern: RecurrencePattern.create({
+          frequency: RecurrenceFrequency.WEEKLY,
+          startDate: new Date('2026-08-03T14:00:00.000Z'),
+          localStartTime: { hour: 14, minute: 0 },
+          durationMinutes: 60,
+          maxOccurrences: 2,
+        }),
+        clientId: 'c3',
+        therapistId: 't1',
+        roomId: 'r1',
+        serviceType: 'TREATMENT',
+      },
+      clock,
+    );
+    seriesMap.set(series3.id.toString(), series3);
+    apptMap.set(
+      'occ_unresolved_cancelled',
+      Appointment.reconstitute({
+        id: AppointmentId.create('occ_unresolved_cancelled'),
+        tenantId: null,
+        ownershipStatus: LegacyOwnershipStatus.UNRESOLVED,
+        legacyPractitionerLabel: 'Gio',
+        clientId: 'c3',
+        therapistId: 'Gio',
+        roomId: 'r1',
+        type: AppointmentType.create(AppointmentTypeEnum.TREATMENT),
+        status: AppointmentStatus.CANCELLED,
+        timeRange: TimeRange.create(
+          new Date('2026-08-03T14:00:00.000Z'),
+          new Date('2026-08-03T15:00:00.000Z'),
+        ),
+        seriesId: series3.id.toString(),
+        occurrenceIndex: 0,
+        isDetachedFromSeries: false,
+        notes: [],
+        version: 1,
+        createdAt: clock.now(),
+        updatedAt: clock.now(),
+      }),
+    );
+
+    const res3 = await genHandler.executeTransactional(
+      new GenerateRecurringOccurrencesCommand(
+        { seriesId: series3.id.toString(), horizonDays: 30 },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-a' },
+      ),
+    );
+    expect(res3.isSuccess).toBe(false);
+    expect(res3.getError()).toContain('unresolved or cross-tenant child appointments');
+  });
+
+  it('rolls back enclosing UoW transaction when DuplicateOccurrenceException is thrown mid-generation', async () => {
+    const { seriesMap, apptMap, uow, seriesRepo, apptRepo, conflictService } =
+      createInMemoryStore();
+
+    const series = RecurrenceSeries.create(
+      {
+        tenantId: 'tenant-a',
+        pattern: RecurrencePattern.create({
+          frequency: RecurrenceFrequency.WEEKLY,
+          startDate: new Date('2026-08-03T10:00:00.000Z'),
+          localStartTime: { hour: 10, minute: 0 },
+          durationMinutes: 60,
+          maxOccurrences: 3,
+        }),
+        clientId: 'c1',
+        therapistId: 't1',
+        roomId: 'r1',
+        serviceType: 'TREATMENT',
+      },
+      clock,
+    );
+    seriesMap.set(series.id.toString(), series);
+
+    const genHandler = new GenerateRecurringOccurrencesHandler(
+      seriesRepo,
+      apptRepo,
+      conflictService,
+      clock,
+      uow,
+    );
+
+    // 1st occurrence saves, 2nd throws DuplicateOccurrenceException -> entire batch rolls back
+    let saveCalls = 0;
+    (apptRepo.save as jest.Mock).mockImplementation(async (appt: Appointment) => {
+      saveCalls++;
+      if (saveCalls === 1) {
+        apptMap.set(appt.id.getValue(), appt);
+        return;
+      }
+      throw new DuplicateOccurrenceException(appt.seriesId, appt.occurrenceIndex);
+    });
+
+    const res = await genHandler.executeTransactional(
+      new GenerateRecurringOccurrencesCommand(
+        { seriesId: series.id.toString(), horizonDays: 30 },
+        undefined,
+        undefined,
+        { tenantId: 'tenant-a' },
+      ),
+    );
+
+    expect(saveCalls).toBe(2);
+    expect(res.isSuccess).toBe(false);
+    expect(res.getError()).toContain(
+      `Duplicate recurrence occurrence '1' for series '${series.id.toString()}'`,
+    );
+    expect(apptMap.size).toBe(0);
   });
 });

@@ -107,7 +107,7 @@ describe('RecurringAppointments API Integration Tests (HTTP Flow)', () => {
   it('POST /api/v1/scheduling/recurring-appointments/:seriesId/edit-future fails closed with 403 Forbidden', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/scheduling/recurring-appointments/series_1/edit-future')
-      .send({ cutoffDate: '2026-09-01T00:00:00.000Z' });
+      .send({ fromOccurrenceIndex: 0, fromDate: '2026-09-01T00:00:00.000Z' });
 
     expect(res.status).toBe(403);
     expect(mockEditFutureHandler.execute).not.toHaveBeenCalled();

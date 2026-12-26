@@ -9,6 +9,10 @@ export interface RecurrenceSeriesRepository {
     id: RecurrenceSeriesId | string,
     tenantId: string,
   ): Promise<RecurrenceSeries | null>;
+  findByIdForTenantForUpdate?(
+    id: RecurrenceSeriesId | string,
+    tenantId: string,
+  ): Promise<RecurrenceSeries | null>;
   /**
    * @deprecated Internal/administrative use only. Tenant-facing operations must use findByClientIdForTenant.
    */
