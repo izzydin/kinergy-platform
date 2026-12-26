@@ -6,6 +6,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CalendarStatusBadge, ConflictBadge } from '../calendar-status-badge';
 import { AppointmentCard } from '../appointment-card';
 import { AppointmentDetailDrawer } from '../appointment-detail-drawer';
+import { WeekViewGrid } from '../week-view-grid';
+import { DayViewGrid } from '../day-view-grid';
+import { MonthViewGrid } from '../month-view-grid';
+import { getMonthRange, getWeekRange } from '../../utils/calendar-date.utils';
 import type { AppointmentModel } from '../../types/scheduling.types';
 
 // Mock notification provider
@@ -222,7 +226,7 @@ describe('Calendar Components', () => {
 
       expect(screen.getByText('Appointment Details')).toBeInTheDocument();
       expect(screen.getByText('Physiotherapy Assessment')).toBeInTheDocument();
-      expect(screen.getByText(/America\/New_York/i)).toBeInTheDocument();
+      expect(screen.getByText(/America\/La_Paz/i)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Confirm appointment/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Check in client/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Cancel appointment/i })).toBeInTheDocument();
@@ -347,6 +351,49 @@ describe('Calendar Components', () => {
       );
 
       expect(screen.getByRole('button', { name: /^Start Treatment$/i })).toBeInTheDocument();
+    });
+  });
+
+  describe('WeekViewGrid, DayViewGrid, and MonthViewGrid Timezone Consistency (America/La_Paz)', () => {
+    it('renders a December 10:00 AM Cochabamba appointment (14:00Z) consistently across week, day, and month views', () => {
+      const decAppointment: AppointmentModel = {
+        ...mockAppointment,
+        id: 'appt_dec_10am',
+        startTime: '2026-12-26T14:00:00.000Z', // 10:00 AM America/La_Paz (UTC-4)
+        endTime: '2026-12-26T15:00:00.000Z',
+      };
+
+      const week = getWeekRange('2026-12-26');
+      const { unmount: unmountWeek } = render(
+        <WeekViewGrid
+          days={week.days}
+          appointments={[decAppointment]}
+          onSelectAppointment={jest.fn()}
+        />,
+      );
+      expect(screen.getByText('10:00 AM – 11:00 AM')).toBeInTheDocument();
+      unmountWeek();
+
+      const { unmount: unmountDay } = render(
+        <DayViewGrid
+          dateString="2026-12-26"
+          appointments={[decAppointment]}
+          onSelectAppointment={jest.fn()}
+        />,
+      );
+      expect(screen.getByText('10:00 AM – 11:00 AM')).toBeInTheDocument();
+      unmountDay();
+
+      const month = getMonthRange('2026-12-26');
+      render(
+        <MonthViewGrid
+          days={month.monthGridDays}
+          appointments={[decAppointment]}
+          onSelectAppointment={jest.fn()}
+          onSelectDate={jest.fn()}
+        />,
+      );
+      expect(screen.getByText(/10:00 AM/i)).toBeInTheDocument();
     });
   });
 });

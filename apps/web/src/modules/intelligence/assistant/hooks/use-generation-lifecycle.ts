@@ -18,8 +18,29 @@ import type {
   RAGSourceCitationDto,
 } from '../types/assistant.types';
 import type { MessageHistoryResponse, MessageResponse } from '../types/conversation-contract.types';
-import type { SchedulingTurnActionMetadata } from '../types/scheduling-interaction.types';
+import type {
+  SchedulingOperationOutcomeCode,
+  SchedulingTurnActionMetadata,
+} from '../types/scheduling-interaction.types';
+import { schedulingQueryKeys } from '../../../scheduling/api/scheduling-query-keys';
 import { normalizeApiError } from '../../../../shared/api/api-error';
+
+const MUTATING_SCHEDULING_OUTCOMES: ReadonlySet<SchedulingOperationOutcomeCode> = new Set([
+  'CREATED',
+  'RESCHEDULED',
+  'CANCELLED',
+]);
+
+function hasMutatingSchedulingOutcome(message: MessageResponse | undefined): boolean {
+  const rawInteraction = message?.metadata?.schedulingInteraction as
+    { kind?: unknown; outcome?: unknown } | undefined;
+  return Boolean(
+    rawInteraction &&
+    rawInteraction.kind === 'OPERATION_RESULT' &&
+    typeof rawInteraction.outcome === 'string' &&
+    MUTATING_SCHEDULING_OUTCOMES.has(rawInteraction.outcome as SchedulingOperationOutcomeCode),
+  );
+}
 
 export interface UseGenerationLifecycleOptions {
   readonly tenantId: string;
@@ -90,6 +111,20 @@ export function useGenerationLifecycle({
   const activeTurnIdRef = useRef<string | null>(null);
   const activeAsstIdRef = useRef<string | null>(null);
   const activeCreatedAtRef = useRef<string | null>(null);
+  const invalidatedSchedulingMessageIdsRef = useRef<Set<string>>(new Set());
+
+  const invalidateSchedulingCachesIfMutated = async (
+    message: MessageResponse | undefined,
+  ): Promise<void> => {
+    if (!message || !hasMutatingSchedulingOutcome(message)) {
+      return;
+    }
+    if (invalidatedSchedulingMessageIdsRef.current.has(message.id)) {
+      return;
+    }
+    invalidatedSchedulingMessageIdsRef.current.add(message.id);
+    await queryClient.invalidateQueries({ queryKey: schedulingQueryKeys.all });
+  };
 
   // Keep ref synchronized with current active conversation ID
   useEffect(() => {
@@ -309,7 +344,14 @@ export function useGenerationLifecycle({
               );
             }
           } else if (targetTurn.status === 'COMPLETED') {
-            await conversationApi.getMessageHistory(targetConvId, undefined, { signal });
+            const history = await conversationApi.getMessageHistory(targetConvId, undefined, {
+              signal,
+            });
+            const completedMsg =
+              history.messages.find((m) => m.id === assistantMessageId) ??
+              [...history.messages]
+                .reverse()
+                .find((m) => m.turnId === turnId && m.role === 'ASSISTANT');
             await Promise.all([
               conversationCachePolicies.invalidateEntireConversation(queryClient, targetConvId, {
                 tenantId,
@@ -319,6 +361,7 @@ export function useGenerationLifecycle({
                 tenantId,
                 userId,
               }),
+              invalidateSchedulingCachesIfMutated(completedMsg),
             ]);
             dispatch({ type: 'COMPLETE' });
             return;
@@ -366,6 +409,7 @@ export function useGenerationLifecycle({
                 tenantId,
                 userId,
               }),
+              invalidateSchedulingCachesIfMutated(targetMsg),
             ]);
             dispatch({ type: 'COMPLETE' });
             return;
@@ -402,6 +446,7 @@ export function useGenerationLifecycle({
                 tenantId,
                 userId,
               }),
+              invalidateSchedulingCachesIfMutated(targetMsg),
             ]);
             dispatch({ type: 'COMPLETE' });
             return;
@@ -1249,10 +1294,13 @@ export function useGenerationLifecycle({
           );
         }
 
-        await conversationCachePolicies.invalidateEntireConversation(queryClient, activeConvId, {
-          tenantId,
-          userId,
-        });
+        await Promise.all([
+          conversationCachePolicies.invalidateEntireConversation(queryClient, activeConvId, {
+            tenantId,
+            userId,
+          }),
+          invalidateSchedulingCachesIfMutated(latestAssistant),
+        ]);
 
         dispatch({ type: 'COMPLETE' });
         return true;

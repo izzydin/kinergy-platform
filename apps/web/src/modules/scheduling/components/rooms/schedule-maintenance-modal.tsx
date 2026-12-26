@@ -60,7 +60,7 @@ export const ScheduleMaintenanceModal: React.FC<ScheduleMaintenanceModalProps> =
       return;
     }
 
-    // Authoritative conversion from facility local timezone (America/New_York) to UTC ISO
+    // Authoritative conversion from facility local timezone (America/La_Paz) to UTC ISO
     const startUtcIso = facilityDateTimeToUtcIso(date, startTime);
     const endUtcIso = facilityDateTimeToUtcIso(date, endTime);
 

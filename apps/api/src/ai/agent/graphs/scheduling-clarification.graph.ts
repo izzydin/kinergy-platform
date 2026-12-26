@@ -49,6 +49,7 @@ import { SchedulingEntityNormalizerService } from '../services/scheduling-entity
 import { SchedulingIdentityResolverService } from '../services/scheduling-identity-resolver.service';
 import { SchedulingModificationOperationLifecycle } from '../services/scheduling-modification-operation.lifecycle';
 import { SchedulingModificationPresenter } from '../services/scheduling-modification-presenter';
+import { SchedulingSlotSelectionResolver } from '../services/scheduling-slot-selection.resolver';
 import { SchedulingToolBoundaryService } from '../services/scheduling-tool-boundary.service';
 import {
   schedulingTurnActionMetadataSchema,
@@ -120,6 +121,7 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
   private readonly modificationLifecycle = new SchedulingModificationOperationLifecycle();
   private readonly modificationPresenter = new SchedulingModificationPresenter();
   private readonly confirmationRecognizer = new SchedulingConfirmationRecognizer();
+  private readonly slotSelectionResolver = new SchedulingSlotSelectionResolver();
   private readonly reschedulePolicy = new ReschedulePolicy();
   private readonly transientByExecution = new Map<string, TransientTurnArtifacts>();
 
@@ -528,6 +530,74 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       return this.handleStructuredActionExtract(state, execKey, turnInput);
     }
 
+    if (
+      state.phase !== 'AWAITING_CONFIRMATION' &&
+      !state.validatedState.bookingOperation &&
+      state.validatedState.availabilityResult?.status === 'AVAILABLE' &&
+      state.validatedState.availabilityResult.slots.length > 0 &&
+      !turnInput.preExtractedOutcome
+    ) {
+      const slotResolution = this.slotSelectionResolver.resolve({
+        utterance: turnInput.currentMessage,
+        availabilityResult: state.validatedState.availabilityResult,
+        facilityTimeZone: turnInput.facilityTimeZone?.trim() || 'America/La_Paz',
+        referenceNow: turnInput.referenceInstantIso
+          ? new Date(turnInput.referenceInstantIso)
+          : undefined,
+      });
+
+      if (slotResolution.kind === 'MATCHED') {
+        const slot = slotResolution.slot;
+        const selected = this.handleStructuredActionExtract(state, execKey, {
+          ...turnInput,
+          schedulingAction: {
+            actionType: 'SELECT_SLOT',
+            slotId: `${slot.roomId}::${slot.startTimeIso}`,
+            startTimeIso: slot.startTimeIso,
+            endTimeIso: slot.endTimeIso,
+            roomId: slot.roomId,
+          },
+        });
+        return {
+          ...selected,
+          ...(selected.validatedState
+            ? {
+                validatedState: {
+                  ...selected.validatedState,
+                  availabilityResult: null,
+                  availabilityQuerySignature: null,
+                },
+              }
+            : {}),
+        };
+      }
+
+      if (slotResolution.kind === 'AMBIGUOUS' || slotResolution.kind === 'NO_MATCH') {
+        this.transientByExecution.delete(execKey);
+        const isExpired =
+          slotResolution.kind === 'NO_MATCH' && slotResolution.reason === 'EXPIRED_SLOTS';
+        return {
+          phase: 'NEEDS_CLARIFICATION',
+          validatedState: {
+            ...state.validatedState,
+            ...(isExpired
+              ? {
+                  availabilityResult: null,
+                  availabilityQuerySignature: null,
+                }
+              : {}),
+            clarification: {
+              field: isExpired ? 'requestedDate' : 'requestedSlot',
+              prompt: slotResolution.prompt,
+              candidateOptions: [],
+            },
+            responseMessage: slotResolution.prompt,
+          },
+          error: null,
+        };
+      }
+    }
+
     if (turnInput.preExtractedFailure) {
       return this.handleExtractionFailure(
         state,
@@ -869,7 +939,9 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
     }
     if (
       (state.phase === 'NEEDS_CLARIFICATION' || state.phase === 'AWAITING_CONFIRMATION') &&
-      state.error?.recoverable
+      (state.error?.recoverable ||
+        state.validatedState.clarification?.field === 'requestedSlot' ||
+        state.validatedState.clarification?.field === 'requestedDate')
     ) {
       return 'clarify';
     }
@@ -3661,6 +3733,17 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       (state.error.code === 'INVALID_CANDIDATE_SELECTION' ||
         state.error.code === 'INVALID_SLOT_SELECTION' ||
         state.error.code === 'AMBIGUOUS_PENDING_OPERATION')
+    ) {
+      return {
+        phase: 'NEEDS_CLARIFICATION',
+      };
+    }
+
+    if (
+      !state.error &&
+      state.phase === 'NEEDS_CLARIFICATION' &&
+      (state.validatedState.clarification?.field === 'requestedSlot' ||
+        state.validatedState.clarification?.field === 'requestedDate')
     ) {
       return {
         phase: 'NEEDS_CLARIFICATION',

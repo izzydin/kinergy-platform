@@ -480,7 +480,7 @@ describe('Recurrence Management & Occurrence Exceptions', () => {
             maxOccurrences: 8,
             localStartTime: '10:00',
             durationMinutes: 60,
-            timezone: 'America/New_York',
+            timezone: 'America/La_Paz',
           },
           exceptions: [],
           version: 1,
@@ -562,7 +562,7 @@ describe('Recurrence Management & Occurrence Exceptions', () => {
             frequency: 'WEEKLY',
             localStartTime: '10:00',
             durationMinutes: 60,
-            timezone: 'America/New_York',
+            timezone: 'America/La_Paz',
           }),
         );
       });

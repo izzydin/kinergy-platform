@@ -13,6 +13,7 @@ import {
   type SchedulingExtractionOutcome,
 } from '../ports/scheduling-extraction.port';
 import { SchedulingConfirmationRecognizer } from './scheduling-confirmation.recognizer';
+import { SchedulingSlotSelectionResolver } from './scheduling-slot-selection.resolver';
 
 export interface ClassifyRoutingTurnInput {
   readonly currentMessage: string;
@@ -62,6 +63,7 @@ const ACTIVE_FOLLOWUP_PHASES = new Set([
 @Injectable()
 export class SchedulingRoutingClassifierService {
   private readonly confirmationRecognizer = new SchedulingConfirmationRecognizer();
+  private readonly slotSelectionResolver = new SchedulingSlotSelectionResolver();
 
   constructor(
     @Optional()
@@ -107,6 +109,25 @@ export class SchedulingRoutingClassifierService {
           hasMixedClinicalSignal: false,
         };
       }
+    }
+
+    // 1b. In an active availability workflow, deterministic slot-selection utterances
+    // route directly to scheduling without an extra LLM extraction call.
+    if (
+      input.hasActiveWorkflow &&
+      (input.activePhase === 'COMPLETED' || input.activePhase === 'NEEDS_CLARIFICATION') &&
+      !this.isDeterministicInformationalFallback(normalizedInput) &&
+      this.slotSelectionResolver.looksLikeSlotSelection(trimmed)
+    ) {
+      return {
+        category: 'SCHEDULING',
+        intent: 'UNKNOWN',
+        source: 'ACTIVE_WORKFLOW',
+        isClear: true,
+        needsClarification: false,
+        ambiguityReason: null,
+        hasMixedClinicalSignal: false,
+      };
     }
 
     if (!this.extractor) {

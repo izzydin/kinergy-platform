@@ -2,12 +2,27 @@
  * Authoritative Calendar Date & Facility Timezone Utilities
  *
  * Implements ADR-005: Time and Timezone Strategy:
- * - Authoritative Facility Timezone: "America/New_York"
+ * - Authoritative Facility Timezone: "America/La_Paz"
  * - Prevents DST drift and browser-local time bleeding.
  * - Safely handles midnight-crossing, day boundaries, and month clamping.
  */
 
-export const FACILITY_TIMEZONE = 'America/New_York';
+export const FACILITY_TIMEZONE = 'America/La_Paz';
+
+/**
+ * Maps a UTC ISO timestamp to "YYYY-MM-DD" in the authoritative facility timezone.
+ */
+export function getFacilityDateString(isoString: string): string {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  if (isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: FACILITY_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
 
 /**
  * Returns today's date formatted as "YYYY-MM-DD" in the facility timezone.
@@ -64,7 +79,7 @@ export function formatFacilityDate(
 
 /**
  * Converts a facility-local Date ("YYYY-MM-DD") and local Time ("HH:mm") into a UTC ISO string.
- * Anchored to FACILITY_TIMEZONE ("America/New_York") to prevent browser local timezone drift.
+ * Anchored to FACILITY_TIMEZONE ("America/La_Paz") to prevent browser local timezone drift.
  */
 export function facilityDateTimeToUtcIso(dateStr: string, timeStr: string): string {
   if (!dateStr || !timeStr) return '';

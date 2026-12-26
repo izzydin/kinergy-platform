@@ -3,6 +3,7 @@ import {
   type DayDescriptor,
   calculateSlotPosition,
   formatFacilityDate,
+  getFacilityDateString,
 } from '../utils/calendar-date.utils';
 import { AppointmentCard } from './appointment-card';
 import type { AppointmentModel, CalendarSlotDTO } from '../types/scheduling.types';
@@ -24,19 +25,6 @@ export const WeekViewGrid: React.FC<WeekViewGridProps> = ({
   startHour = 8,
   endHour = 20,
 }) => {
-  // Helper to map UTC ISO string to facility YYYY-MM-DD
-  const getAppointmentFacilityDate = (isoString: string): string => {
-    if (!isoString) return '';
-    const date = new Date(isoString);
-    if (isNaN(date.getTime())) return '';
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(date);
-  };
-
   // Group appointments by day dateString in facility timezone
   const appointmentsByDay = React.useMemo(() => {
     const map = new Map<string, (AppointmentModel | CalendarSlotDTO)[]>();
@@ -45,7 +33,7 @@ export const WeekViewGrid: React.FC<WeekViewGridProps> = ({
     }
 
     for (const appt of appointments) {
-      const apptDateStr = getAppointmentFacilityDate(appt.startTime);
+      const apptDateStr = getFacilityDateString(appt.startTime);
       const list = map.get(apptDateStr);
       if (list) {
         list.push(appt);

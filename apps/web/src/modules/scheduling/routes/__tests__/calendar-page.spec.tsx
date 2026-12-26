@@ -147,7 +147,7 @@ describe('CalendarPage Route Integration', () => {
     expect(screen.getByText('John Connor')).toBeInTheDocument();
     expect(screen.queryByText('Kinesiology Consultation')).toBeNull();
     expect(screen.queryByText('Massage Therapy')).toBeNull();
-    expect(screen.getByText(/America\/New_York/i)).toBeInTheDocument();
+    expect(screen.getByText(/America\/La_Paz/i)).toBeInTheDocument();
   });
 
   it('renders error state and retry button on fetch failure', async () => {

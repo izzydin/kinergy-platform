@@ -149,8 +149,8 @@ describe('Milestone 4: Scheduling Reliability and Cross-Feature Hardening', () =
   });
 
   describe('1. Timezone & Facility Boundary Invariants (ADR-005)', () => {
-    it('anchors all queries to America/New_York regardless of browser locale or UTC offsets', () => {
-      expect(FACILITY_TIMEZONE).toBe('America/New_York');
+    it('anchors all queries to America/La_Paz regardless of browser locale or UTC offsets', () => {
+      expect(FACILITY_TIMEZONE).toBe('America/La_Paz');
 
       // Date: 2026-10-24 (EDT, UTC-4)
       const dayStart = facilityDayStartToUtcIso('2026-10-24');
@@ -184,23 +184,23 @@ describe('Milestone 4: Scheduling Reliability and Cross-Feature Hardening', () =
       expect(pos.topPercent + pos.heightPercent).toBeLessThanOrEqual(100);
     });
 
-    it('preserves wall-clock local booking time across DST transition (Spring Forward & Fall Back)', () => {
-      // Prior to Spring Forward: Mar 7, 2026 (EST, UTC-5)
-      const springBefore = facilityDateTimeToUtcIso('2026-03-07', '10:00'); // 10:00 AM EST -> 15:00Z
-      expect(springBefore).toBe('2026-03-07T15:00:00.000Z');
+    it('preserves wall-clock local booking time across year-round UTC-4 (no DST drift in America/La_Paz)', () => {
+      // March 7, 2026 (America/La_Paz, UTC-4)
+      const springBefore = facilityDateTimeToUtcIso('2026-03-07', '10:00'); // 10:00 AM BOT -> 14:00Z
+      expect(springBefore).toBe('2026-03-07T14:00:00.000Z');
 
-      // On Spring Forward day: Mar 8, 2026 (clock advanced at 2:00 AM -> 10:00 AM EDT, UTC-4 -> 14:00Z)
+      // March 8, 2026 (America/La_Paz has no DST transition, remains UTC-4 -> 14:00Z)
       const springStart = facilityDateTimeToUtcIso('2026-03-08', '10:00');
       expect(springStart).toBe('2026-03-08T14:00:00.000Z');
 
-      // Next day after Spring Forward: Mar 9, 2026 (EDT, UTC-4 -> 14:00Z)
-      const springAfter = facilityDateTimeToUtcIso('2026-03-09', '10:00');
-      expect(springAfter).toBe('2026-03-09T14:00:00.000Z');
+      // December 26, 2026 (Cochabamba summer, remains UTC-4 -> 14:00Z)
+      const decBooking = facilityDateTimeToUtcIso('2026-12-26', '10:00');
+      expect(decBooking).toBe('2026-12-26T14:00:00.000Z');
 
       // All format back to exactly 10:00 AM local facility time
       expect(formatFacilityTime(springBefore)).toBe('10:00 AM');
       expect(formatFacilityTime(springStart)).toBe('10:00 AM');
-      expect(formatFacilityTime(springAfter)).toBe('10:00 AM');
+      expect(formatFacilityTime(decBooking)).toBe('10:00 AM');
     });
   });
 

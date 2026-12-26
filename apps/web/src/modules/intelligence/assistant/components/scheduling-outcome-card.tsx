@@ -1,5 +1,6 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
+import { AlertTriangle, Calendar, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import { Button } from '@kinergy-platform/ui';
 import type {
   OperationErrorInteraction,
@@ -32,6 +33,24 @@ const ERROR_GUIDANCE: Readonly<Record<SchedulingOperationErrorCode, string>> = {
   VALIDATION_FAILED: 'Los datos de la operación no superaron la validación del servidor.',
 };
 
+const CalendarNavigationButton: React.FC = () => {
+  const navigate = useNavigate();
+  return (
+    <div className="mt-2 flex gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => navigate('/scheduling')}
+        className="h-7 text-xs"
+      >
+        <Calendar className="mr-1 h-3 w-3" aria-hidden="true" />
+        Ver en calendario
+      </Button>
+    </div>
+  );
+};
+
 /**
  * Authoritative outcome & reconciliation card for scheduling mutations.
  *
@@ -43,6 +62,8 @@ export const SchedulingOutcomeCard: React.FC<SchedulingOutcomeCardProps> = ({
   isSubmittingAction = false,
   onReconcile,
 }) => {
+  const inRouterContext = useInRouterContext();
+
   if (interaction.kind === 'OPERATION_RESULT') {
     return (
       <section
@@ -56,6 +77,7 @@ export const SchedulingOutcomeCard: React.FC<SchedulingOutcomeCardProps> = ({
           <span>{RESULT_LABELS[interaction.outcome]}</span>
         </div>
         <p className="break-words leading-relaxed text-foreground">{interaction.summary}</p>
+        {inRouterContext && interaction.outcome === 'CREATED' && <CalendarNavigationButton />}
       </section>
     );
   }

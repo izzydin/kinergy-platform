@@ -3,6 +3,7 @@ import {
   calculateSlotPosition,
   formatFacilityDate,
   formatFacilityTime,
+  getFacilityDateString,
   facilityDateTimeToUtcIso,
   facilityDayStartToUtcIso,
   facilityDayEndToUtcIso,
@@ -17,11 +18,12 @@ import {
   parseLocalTimeString,
   generateOccurrencePreviewDates,
 } from '../calendar-date.utils';
+import { formatFacilityTime as formatAvailabilitySlotTime } from '../../../intelligence/assistant/components/availability-slot-selector';
 
 describe('Calendar Date & Facility Timezone Utilities', () => {
   describe('Facility Timezone Constants', () => {
-    it('uses America/New_York as authoritative facility timezone', () => {
-      expect(FACILITY_TIMEZONE).toBe('America/New_York');
+    it('uses America/La_Paz as authoritative facility timezone', () => {
+      expect(FACILITY_TIMEZONE).toBe('America/La_Paz');
     });
 
     it('returns today as a valid YYYY-MM-DD string', () => {
@@ -73,11 +75,19 @@ describe('Calendar Date & Facility Timezone Utilities', () => {
       expect(formatFacilityTime(utcIso)).toBe('10:00 AM');
     });
 
-    it('converts facility-local date and time to UTC ISO string in EST (UTC-5 in January)', () => {
-      // 10:00 AM EST on Jan 15, 2026 is 15:00:00 UTC
+    it('converts facility-local date and time to UTC ISO string in January (UTC-4 in America/La_Paz)', () => {
+      // 10:00 AM BOT on Jan 15, 2026 is 14:00:00 UTC
       const utcIso = facilityDateTimeToUtcIso('2026-01-15', '10:00');
-      expect(utcIso).toBe('2026-01-15T15:00:00.000Z');
+      expect(utcIso).toBe('2026-01-15T14:00:00.000Z');
       expect(formatFacilityTime(utcIso)).toBe('10:00 AM');
+    });
+
+    it('converts December 2026 Cochabamba local time (10:00) to UTC and back consistently with availability formatting', () => {
+      const utcIso = facilityDateTimeToUtcIso('2026-12-26', '10:00');
+      expect(utcIso).toBe('2026-12-26T14:00:00.000Z');
+      expect(formatFacilityTime(utcIso)).toBe('10:00 AM');
+      expect(formatAvailabilitySlotTime(utcIso, 'America/La_Paz', '10:00')).toBe('10:00');
+      expect(getFacilityDateString(utcIso)).toBe('2026-12-26');
     });
 
     it('adds minutes accurately to UTC ISO string', () => {
@@ -119,45 +129,35 @@ describe('Calendar Date & Facility Timezone Utilities', () => {
       expect(formatFacilityTime(end)).toBe('11:59 PM');
     });
 
-    it('converts facility-local day boundaries to UTC ISO in EST (UTC-5 in winter)', () => {
-      // Jan 15, 2026 in America/New_York (EST)
+    it('converts facility-local day boundaries to UTC ISO in January and December (UTC-4 year-round)', () => {
+      // Jan 15, 2026 in America/La_Paz (UTC-4)
       const start = facilityDayStartToUtcIso('2026-01-15');
       const end = facilityDayEndToUtcIso('2026-01-15');
 
-      expect(start).toBe('2026-01-15T05:00:00.000Z'); // 00:00 EST = 05:00 UTC
-      expect(end).toBe('2026-01-16T04:59:59.999Z'); // 23:59:59.999 EST = 04:59:59.999 UTC
+      expect(start).toBe('2026-01-15T04:00:00.000Z'); // 00:00 BOT = 04:00 UTC
+      expect(end).toBe('2026-01-16T03:59:59.999Z'); // 23:59:59.999 BOT = 03:59:59.999 UTC
       expect(formatFacilityDate(start)).toContain('Jan 15, 2026');
       expect(formatFacilityDate(end)).toContain('Jan 15, 2026');
+
+      // Dec 26, 2026 in America/La_Paz (UTC-4)
+      expect(facilityDayStartToUtcIso('2026-12-26')).toBe('2026-12-26T04:00:00.000Z');
+      expect(facilityDayEndToUtcIso('2026-12-26')).toBe('2026-12-27T03:59:59.999Z');
+      // 23:30 local on Dec 26 (03:30Z on Dec 27) must map to local calendar day 2026-12-26
+      expect(getFacilityDateString('2026-12-27T03:30:00.000Z')).toBe('2026-12-26');
     });
 
-    it('handles Fall Back DST transition accurately (25-hour day on Nov 1, 2026)', () => {
-      // Nov 1, 2026: clocks fall back 02:00 -> 01:00 in America/New_York
-      const start = facilityDayStartToUtcIso('2026-11-01');
-      const end = facilityDayEndToUtcIso('2026-11-01');
+    it('keeps 24-hour days year-round in America/La_Paz (Nov 1 and Mar 8 have no DST transitions)', () => {
+      const novStart = facilityDayStartToUtcIso('2026-11-01');
+      const novEnd = facilityDayEndToUtcIso('2026-11-01');
+      expect(novStart).toBe('2026-11-01T04:00:00.000Z');
+      expect(novEnd).toBe('2026-11-02T03:59:59.999Z');
+      expect((new Date(novEnd).getTime() - new Date(novStart).getTime() + 1) / 3600000).toBe(24);
 
-      // Nov 1 00:00 is EDT (UTC-4) -> 04:00 UTC
-      expect(start).toBe('2026-11-01T04:00:00.000Z');
-      // Nov 2 00:00 is EST (UTC-5) -> 05:00 UTC
-      expect(end).toBe('2026-11-02T04:59:59.999Z');
-
-      const dayDurationMs = new Date(end).getTime() - new Date(start).getTime() + 1;
-      const hours = dayDurationMs / (1000 * 60 * 60);
-      expect(hours).toBe(25); // Exactly 25 hours
-    });
-
-    it('handles Spring Forward DST transition accurately (23-hour day on Mar 8, 2026)', () => {
-      // Mar 8, 2026: clocks spring forward 02:00 -> 03:00 in America/New_York
-      const start = facilityDayStartToUtcIso('2026-03-08');
-      const end = facilityDayEndToUtcIso('2026-03-08');
-
-      // Mar 8 00:00 is EST (UTC-5) -> 05:00 UTC
-      expect(start).toBe('2026-03-08T05:00:00.000Z');
-      // Mar 9 00:00 is EDT (UTC-4) -> 04:00 UTC
-      expect(end).toBe('2026-03-09T03:59:59.999Z');
-
-      const dayDurationMs = new Date(end).getTime() - new Date(start).getTime() + 1;
-      const hours = dayDurationMs / (1000 * 60 * 60);
-      expect(hours).toBe(23); // Exactly 23 hours
+      const marStart = facilityDayStartToUtcIso('2026-03-08');
+      const marEnd = facilityDayEndToUtcIso('2026-03-08');
+      expect(marStart).toBe('2026-03-08T04:00:00.000Z');
+      expect(marEnd).toBe('2026-03-09T03:59:59.999Z');
+      expect((new Date(marEnd).getTime() - new Date(marStart).getTime() + 1) / 3600000).toBe(24);
     });
   });
 
@@ -196,8 +196,8 @@ describe('Calendar Date & Facility Timezone Utilities', () => {
       expect(month.monthGridDays[0]!.dayName).toBe('Mon');
       // Last day of grid is Sunday
       expect(month.monthGridDays[month.monthGridDays.length - 1]!.dayName).toBe('Sun');
-      expect(month.startDate).toBe('2026-09-28T04:00:00.000Z'); // Starts on Monday Sep 28 EDT
-      expect(month.endDate).toBe('2026-11-02T04:59:59.999Z'); // Ends on Sunday Nov 1 EST (clocks fell back)
+      expect(month.startDate).toBe('2026-09-28T04:00:00.000Z'); // Starts on Monday Sep 28 BOT
+      expect(month.endDate).toBe('2026-11-02T03:59:59.999Z'); // Ends on Sunday Nov 1 BOT (UTC-4)
     });
   });
 

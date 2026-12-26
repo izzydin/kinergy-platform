@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
   SchedulingInteractionRenderer,
   SchedulingOutcomeCard,
@@ -352,6 +353,68 @@ describe('AI-13.10.5 — Confirmation and Mutation Interaction Lifecycle', () =>
       );
       fireEvent.click(screen.getByRole('button', { name: 'Verificar estado' }));
       expect(onReconcile).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders "Ver en calendario" only for CREATED outcomes and navigates to /scheduling', () => {
+      const createdResult: OperationResultInteraction = {
+        kind: 'OPERATION_RESULT',
+        schemaVersion: SCHEDULING_UI_INTERACTION_SCHEMA_VERSION,
+        operationType: 'BOOK',
+        operationId: 'op-book-nav',
+        outcome: 'CREATED',
+        appointmentId: 'appt-nav-1',
+        summary: 'Cita creada correctamente.',
+      };
+
+      render(
+        <MemoryRouter initialEntries={['/intelligence/chat/conv-1']}>
+          <Routes>
+            <Route
+              path="/intelligence/chat/:id"
+              element={<SchedulingOutcomeCard interaction={createdResult} />}
+            />
+            <Route
+              path="/scheduling"
+              element={<div data-testid="calendar-destination">Calendario</div>}
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      const navButton = screen.getByRole('button', { name: /Ver en calendario/i });
+      expect(navButton).toBeInTheDocument();
+      fireEvent.click(navButton);
+      expect(screen.getByTestId('calendar-destination')).toBeInTheDocument();
+    });
+
+    it('does not render "Ver en calendario" for failed or rescheduled outcomes', () => {
+      const err: OperationErrorInteraction = {
+        kind: 'OPERATION_ERROR',
+        schemaVersion: SCHEDULING_UI_INTERACTION_SCHEMA_VERSION,
+        operationType: 'BOOK',
+        errorCode: 'SLOT_CONFLICT',
+        message: 'Conflicto de horario.',
+        retryable: true,
+        reconcilable: false,
+      };
+      const rescheduled: OperationResultInteraction = {
+        kind: 'OPERATION_RESULT',
+        schemaVersion: SCHEDULING_UI_INTERACTION_SCHEMA_VERSION,
+        operationType: 'RESCHEDULE',
+        operationId: 'op-resched-nav',
+        outcome: 'RESCHEDULED',
+        appointmentId: 'appt-nav-2',
+        summary: 'Cita reprogramada.',
+      };
+
+      render(
+        <MemoryRouter>
+          <SchedulingOutcomeCard interaction={err} />
+          <SchedulingOutcomeCard interaction={rescheduled} />
+        </MemoryRouter>,
+      );
+
+      expect(screen.queryByRole('button', { name: /Ver en calendario/i })).toBeNull();
     });
   });
 });

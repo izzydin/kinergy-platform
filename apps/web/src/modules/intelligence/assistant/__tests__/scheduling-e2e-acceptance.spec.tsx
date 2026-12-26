@@ -1,7 +1,9 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { schedulingQueryKeys } from '../../../scheduling/api/scheduling-query-keys';
+import { conversationQueryKeys } from '../api/conversation-query-keys';
 import { ChatMessageFeed } from '../components/chat-message-feed';
 import { toDomainChatMessage } from '../adapters/conversation-status.adapter';
 import { useGenerationLifecycle } from '../hooks/use-generation-lifecycle';
@@ -395,4 +397,212 @@ describe('AI-13.10.7 — End-to-End Frontend Evaluation and Acceptance', () => {
     expect(screen.getByRole('button', { name: 'Confirmar cancelación' })).toBeInTheDocument();
     expect(screen.getByTestId('scheduling-interaction-invalid')).toBeInTheDocument();
   });
+});
+
+describe('DEMO-05.2 — Scheduling Query Cache Invalidation on OPERATION_RESULT', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.localStorage.clear();
+  });
+
+  function setupTurnMocks(interaction: Record<string, unknown>, messageId = 'msg-asst-sched') {
+    mockedConvApi.reserveTurn.mockResolvedValue({
+      conversationId: 'conv-cache-1',
+      turnId: 'turn-cache-1',
+      clientTurnId: 'client-turn-1',
+      turnIndex: 1,
+      userMessageId: 'msg-user-1',
+      assistantAttemptId: messageId,
+      turnStatus: 'PENDING',
+      isIdempotentReplay: false,
+      idempotencyOutcome: 'CREATED',
+      createdAt: '2026-12-26T14:00:00.000Z',
+    });
+
+    mockedConvApi.getConversation.mockResolvedValue({
+      id: 'conv-cache-1',
+      title: 'Agenda',
+      turnCounter: 1,
+      messageCounter: 2,
+      lastActivityAt: '2026-12-26T14:00:01.000Z',
+      createdAt: '2026-12-26T14:00:00.000Z',
+      updatedAt: '2026-12-26T14:00:01.000Z',
+      isArchived: false,
+      activeTurnId: null,
+      turns: [
+        {
+          id: 'turn-cache-1',
+          turnIndex: 1,
+          status: 'COMPLETED',
+          clientTurnId: 'client-turn-1',
+          activeAttemptId: messageId,
+          activeAttemptNumber: 1,
+          createdAt: '2026-12-26T14:00:00.000Z',
+          completedAt: '2026-12-26T14:00:01.000Z',
+        },
+      ],
+    });
+
+    mockedConvApi.getMessageHistory.mockResolvedValue({
+      messages: [
+        makeBackendMessage({
+          id: messageId,
+          turnId: 'turn-cache-1',
+          metadata: { schedulingInteraction: interaction },
+        }),
+      ],
+      nextCursor: null,
+      hasMore: false,
+    });
+  }
+
+  it.each(['CREATED', 'RESCHEDULED', 'CANCELLED'] as const)(
+    'invalidates schedulingQueryKeys.all and preserves conversation invalidation for %s outcome',
+    async (outcome) => {
+      const { queryClient, Wrapper } = createWrapper();
+      const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+      setupTurnMocks(
+        {
+          kind: 'OPERATION_RESULT',
+          schemaVersion: SCHEDULING_UI_INTERACTION_SCHEMA_VERSION,
+          operationType:
+            outcome === 'CREATED' ? 'BOOK' : outcome === 'RESCHEDULED' ? 'RESCHEDULE' : 'CANCEL',
+          operationId: `op-${outcome.toLowerCase()}`,
+          outcome,
+          appointmentId: 'appt-123',
+          summary: `Operación ${outcome} completada.`,
+        },
+        `msg-${outcome.toLowerCase()}`,
+      );
+
+      const { result } = renderHook(
+        () =>
+          useGenerationLifecycle({
+            tenantId: 'tenant-1',
+            userId: 'user-staff-1',
+            conversationId: 'conv-cache-1',
+          }),
+        { wrapper: Wrapper },
+      );
+
+      await act(async () => {
+        await result.current.submitMessage({ prompt: 'Sí, confirmo la operación.' });
+      });
+
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: schedulingQueryKeys.all });
+      expect(invalidateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          queryKey: conversationQueryKeys.detail('conv-cache-1', {
+            tenantId: 'tenant-1',
+            userId: 'user-staff-1',
+          }),
+        }),
+      );
+      expect(invalidateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          queryKey: conversationQueryKeys.lists({
+            tenantId: 'tenant-1',
+            userId: 'user-staff-1',
+          }),
+        }),
+      );
+
+      // Duplicate reconciliation for the same message ID must not re-invalidate scheduling queries
+      const schedCallsBefore = invalidateSpy.mock.calls.filter(
+        ([arg]) => JSON.stringify(arg?.queryKey) === JSON.stringify(schedulingQueryKeys.all),
+      ).length;
+      expect(schedCallsBefore).toBe(1);
+
+      await act(async () => {
+        await result.current.reconcileGeneration('conv-cache-1');
+      });
+
+      const schedCallsAfter = invalidateSpy.mock.calls.filter(
+        ([arg]) => JSON.stringify(arg?.queryKey) === JSON.stringify(schedulingQueryKeys.all),
+      ).length;
+      expect(schedCallsAfter).toBe(1);
+    },
+  );
+
+  it.each([
+    [
+      'AVAILABILITY_SLOTS',
+      {
+        kind: 'AVAILABILITY_SLOTS',
+        schemaVersion: SCHEDULING_UI_INTERACTION_SCHEMA_VERSION,
+        therapistLabel: 'Therapist Demo',
+        dateIso: '2026-12-28',
+        facilityTimeZone: 'America/La_Paz',
+        slots: [],
+        notice: 'Point-in-time.',
+      },
+    ],
+    [
+      'PROPOSAL_CONFIRMATION (AWAITING_CONFIRMATION)',
+      {
+        kind: 'PROPOSAL_CONFIRMATION',
+        schemaVersion: SCHEDULING_UI_INTERACTION_SCHEMA_VERSION,
+        operationType: 'BOOK',
+        operationId: 'op-await',
+        proposalHash: 'hash-await',
+        expiresAtIso: '2099-12-28T14:00:00.000Z',
+        summary: 'Confirmar cita.',
+        status: 'AWAITING_CONFIRMATION',
+      },
+    ],
+    [
+      'PROPOSAL_CONFIRMATION (REJECTED)',
+      {
+        kind: 'PROPOSAL_CONFIRMATION',
+        schemaVersion: SCHEDULING_UI_INTERACTION_SCHEMA_VERSION,
+        operationType: 'BOOK',
+        operationId: 'op-rej',
+        proposalHash: 'hash-rej',
+        expiresAtIso: '2099-12-28T14:00:00.000Z',
+        summary: 'Operación rechazada.',
+        status: 'REJECTED',
+      },
+    ],
+    [
+      'OPERATION_ERROR',
+      {
+        kind: 'OPERATION_ERROR',
+        schemaVersion: SCHEDULING_UI_INTERACTION_SCHEMA_VERSION,
+        operationType: 'BOOK',
+        operationId: 'op-err',
+        errorCode: 'SLOT_CONFLICT',
+        message: 'Conflicto de horario.',
+        retryable: true,
+        reconcilable: false,
+      },
+    ],
+  ] as const)(
+    'does NOT invalidate schedulingQueryKeys.all for non-mutating interaction: %s',
+    async (label, interaction) => {
+      const { queryClient, Wrapper } = createWrapper();
+      const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+      setupTurnMocks(interaction, `msg-non-mut-${label.replace(/\W+/g, '-')}`);
+
+      const { result } = renderHook(
+        () =>
+          useGenerationLifecycle({
+            tenantId: 'tenant-1',
+            userId: 'user-staff-1',
+            conversationId: 'conv-cache-1',
+          }),
+        { wrapper: Wrapper },
+      );
+
+      await act(async () => {
+        await result.current.submitMessage({ prompt: 'Consulta de disponibilidad.' });
+      });
+
+      const schedCalls = invalidateSpy.mock.calls.filter(
+        ([arg]) => JSON.stringify(arg?.queryKey) === JSON.stringify(schedulingQueryKeys.all),
+      );
+      expect(schedCalls).toHaveLength(0);
+    },
+  );
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import type { DayDescriptor } from '../utils/calendar-date.utils';
+import { type DayDescriptor, getFacilityDateString } from '../utils/calendar-date.utils';
 import { AppointmentCard } from './appointment-card';
 import type { AppointmentModel, CalendarSlotDTO } from '../types/scheduling.types';
 
@@ -18,19 +18,6 @@ export const MonthViewGrid: React.FC<MonthViewGridProps> = ({
   onSelectAppointment,
   onSelectDate,
 }) => {
-  // Helper to map UTC ISO string to facility YYYY-MM-DD
-  const getAppointmentFacilityDate = (isoString: string): string => {
-    if (!isoString) return '';
-    const date = new Date(isoString);
-    if (isNaN(date.getTime())) return '';
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(date);
-  };
-
   // Group appointments by day
   const appointmentsByDay = React.useMemo(() => {
     const map = new Map<string, (AppointmentModel | CalendarSlotDTO)[]>();
@@ -39,7 +26,7 @@ export const MonthViewGrid: React.FC<MonthViewGridProps> = ({
     }
 
     for (const appt of appointments) {
-      const apptDateStr = getAppointmentFacilityDate(appt.startTime);
+      const apptDateStr = getFacilityDateString(appt.startTime);
       const list = map.get(apptDateStr);
       if (list) {
         list.push(appt);
