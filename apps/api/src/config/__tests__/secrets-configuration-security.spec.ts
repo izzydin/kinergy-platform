@@ -7,7 +7,8 @@ import { AiConfigurationInvalidException } from '@kinergy-platform/core';
 describe('AI-10.6-03 — Secrets Management & Provider Configuration Security', () => {
   const validProdBase = {
     NODE_ENV: 'production',
-    DATABASE_URL: 'postgresql://kinergy_app:StrongProdPass99!@db.internal:5432/kinergy_prod',
+    DATABASE_URL:
+      'postgresql://kinergy_app:StrongProdPass99!@db.internal:5432/kinergy_prod?sslmode=require',
     CORS_ORIGINS: 'https://app.kinergy.cl',
     SWAGGER_ENABLED: 'false',
     JWT_ACCESS_SECRET: 'prod-access-secret-value-at-least-32-characters-long!',

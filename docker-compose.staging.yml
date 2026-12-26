@@ -10,8 +10,11 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${STAGING_POSTGRES_ADMIN_USER:-kinergy_staging_admin}
-      POSTGRES_PASSWORD: ${STAGING_POSTGRES_ADMIN_PASSWORD:-kinergy_staging_admin_password}
+      POSTGRES_PASSWORD: ${STAGING_POSTGRES_ADMIN_PASSWORD:?STAGING_POSTGRES_ADMIN_PASSWORD is required}
       POSTGRES_DB: ${STAGING_POSTGRES_DB:-kinergy_staging}
+      STAGING_MIGRATOR_DB_PASSWORD: ${STAGING_MIGRATOR_DB_PASSWORD:?STAGING_MIGRATOR_DB_PASSWORD is required}
+      STAGING_APP_DB_PASSWORD: ${STAGING_APP_DB_PASSWORD:?STAGING_APP_DB_PASSWORD is required}
+      STAGING_TEST_DB_PASSWORD: ${STAGING_TEST_DB_PASSWORD:?STAGING_TEST_DB_PASSWORD is required}
     ports:
       - '127.0.0.1:${STAGING_POSTGRES_PORT:-5434}:5432'
     volumes:
@@ -40,14 +43,15 @@ services:
       PORT: 3000
       API_PREFIX: api/v1
       # Runtime connects as least-privilege 'kinergy_app' (DML only, no DDL)
-      DATABASE_URL: postgresql://kinergy_app:${STAGING_APP_DB_PASSWORD:-kinergy_app_secure_password}@staging-postgres:5432/${STAGING_POSTGRES_DB:-kinergy_staging}?schema=public&connection_limit=10&pool_timeout=20
-      JWT_ACCESS_SECRET: ${STAGING_JWT_ACCESS_SECRET:-kinergy-staging-access-token-secret-minimum-32-chars!}
-      JWT_REFRESH_SECRET: ${STAGING_JWT_REFRESH_SECRET:-kinergy-staging-refresh-token-secret-minimum-32-chars!}
+      DATABASE_URL: postgresql://kinergy_app:${STAGING_APP_DB_PASSWORD:?STAGING_APP_DB_PASSWORD is required}@staging-postgres:5432/${STAGING_POSTGRES_DB:-kinergy_staging}?schema=public&connection_limit=10&pool_timeout=20
+      JWT_ACCESS_SECRET: ${STAGING_JWT_ACCESS_SECRET:?STAGING_JWT_ACCESS_SECRET is required}
+      JWT_REFRESH_SECRET: ${STAGING_JWT_REFRESH_SECRET:?STAGING_JWT_REFRESH_SECRET is required}
       JWT_ACCESS_EXPIRES_IN: 15m
       JWT_REFRESH_EXPIRES_IN: 7d
       CORS_ORIGINS: ${STAGING_CORS_ORIGINS:-http://localhost:8081,http://127.0.0.1:8081}
       CORS_ALLOW_CREDENTIALS: 'true'
       SWAGGER_ENABLED: 'false'
+      RECURRENCE_API_ENABLED: ${RECURRENCE_API_ENABLED:-false}
       STORAGE_PROVIDER: ${STAGING_STORAGE_PROVIDER:-local}
     ports:
       - '127.0.0.1:3001:3000'

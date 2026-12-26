@@ -10,14 +10,33 @@ CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 CREATE EXTENSION IF NOT EXISTS "vector";
 
 -- 2. Define Least-Privilege Database Roles
--- Note: In managed production environments, rotate passwords immediately via
--- the secret manager / ALTER ROLE before opening application traffic.
+-- Passwords MUST be injected via MIGRATOR_DB_PASSWORD and APP_DB_PASSWORD.
+\getenv migrator_db_password MIGRATOR_DB_PASSWORD
+\if :{?migrator_db_password}
+\else
+  \echo 'ERROR: MIGRATOR_DB_PASSWORD environment variable is required.'
+  \quit 1
+\endif
+\getenv app_db_password APP_DB_PASSWORD
+\if :{?app_db_password}
+\else
+  \echo 'ERROR: APP_DB_PASSWORD environment variable is required.'
+  \quit 1
+\endif
+SELECT set_config('kinergy.migrator_password', :'migrator_db_password', false);
+SELECT set_config('kinergy.app_password', :'app_db_password', false);
 
 -- Migration Execution Identity (DDL + DML)
 DO $$
+DECLARE
+  migrator_pwd text := current_setting('kinergy.migrator_password', true);
 BEGIN
+  IF migrator_pwd IS NULL OR length(trim(migrator_pwd)) = 0 THEN
+    RAISE EXCEPTION 'MIGRATOR_DB_PASSWORD must be provided to initialize kinergy_migrator.';
+  END IF;
   IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'kinergy_migrator') THEN
-    CREATE ROLE kinergy_migrator WITH LOGIN PASSWORD 'kinergy_migrator_prod_secret';
+    -- CREATE ROLE kinergy_migrator
+    EXECUTE format('CREATE ROLE kinergy_migrator WITH LOGIN PASSWORD %L', migrator_pwd);
   END IF;
 END
 $$;
@@ -26,9 +45,15 @@ GRANT kinergy_migrator TO CURRENT_USER;
 -- Application Runtime Identity (DML ONLY - Least Privilege)
 -- Used exclusively by the NestJS API server runtime. No table create/drop/alter permissions.
 DO $$
+DECLARE
+  app_pwd text := current_setting('kinergy.app_password', true);
 BEGIN
+  IF app_pwd IS NULL OR length(trim(app_pwd)) = 0 THEN
+    RAISE EXCEPTION 'APP_DB_PASSWORD must be provided to initialize kinergy_app.';
+  END IF;
   IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'kinergy_app') THEN
-    CREATE ROLE kinergy_app WITH LOGIN PASSWORD 'kinergy_app_prod_secret';
+    -- CREATE ROLE kinergy_app
+    EXECUTE format('CREATE ROLE kinergy_app WITH LOGIN PASSWORD %L', app_pwd);
   END IF;
 END
 $$;

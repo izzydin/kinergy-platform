@@ -13,7 +13,8 @@ import { SchedulingTurnRouterService } from '../services/scheduling-turn-router.
 describe('AI-14.4.2 — Canary Isolation & Rollout Controls', () => {
   const validProdBaseEnv = {
     NODE_ENV: 'production',
-    DATABASE_URL: 'postgresql://kinergy_app:prod_secret_val@db.internal:5432/kinergy_prod',
+    DATABASE_URL:
+      'postgresql://kinergy_app:prod_secret_val@db.internal:5432/kinergy_prod?sslmode=require',
     JWT_ACCESS_SECRET: 'custom-prod-access-secret-minimum-32-chars-val!',
     JWT_REFRESH_SECRET: 'custom-prod-refresh-secret-minimum-32-chars-val!',
     CORS_ORIGINS: 'https://app.kinergy.example',
@@ -26,6 +27,13 @@ describe('AI-14.4.2 — Canary Isolation & Rollout Controls', () => {
   it('defaults AI_LANGGRAPH_ENABLED to false and rejects unsafe production checkpointer or wildcard allowlists', () => {
     const parsed = validateEnv(validProdBaseEnv);
     expect(parsed.AI_LANGGRAPH_ENABLED).toBe(false);
+
+    expect(() =>
+      validateEnv({
+        ...validProdBaseEnv,
+        DATABASE_URL: 'postgresql://kinergy_app:prod_secret_val@db.internal:5432/kinergy_prod',
+      }),
+    ).toThrow(/sslmode=require/i);
 
     expect(() =>
       validateEnv({ ...validProdBaseEnv, LANGGRAPH_CHECKPOINTER_PROVIDER: 'memory' }),

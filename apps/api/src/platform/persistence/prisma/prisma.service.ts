@@ -6,6 +6,29 @@ import { AsyncLocalStorage } from 'async_hooks';
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly asyncLocalStorage = new AsyncLocalStorage<Prisma.TransactionClient>();
 
+  constructor() {
+    const dbUrl = process.env.DATABASE_URL;
+    if (process.env.DATABASE_SSL === 'true' || process.env.NODE_ENV === 'production') {
+      if (process.env.NODE_ENV === 'production' && process.env.DATABASE_SSL === 'false') {
+        throw new Error(
+          'PrismaService refused to initialize: DATABASE_SSL cannot be disabled in production.',
+        );
+      }
+      let sslMode: string | undefined;
+      try {
+        sslMode = dbUrl ? new URL(dbUrl).searchParams.get('sslmode')?.toLowerCase() : undefined;
+      } catch {
+        sslMode = undefined;
+      }
+      if (!sslMode || !['require', 'verify-ca', 'verify-full'].includes(sslMode)) {
+        throw new Error(
+          'PrismaService refused to initialize without TLS sslmode=require|verify-ca|verify-full in DATABASE_URL.',
+        );
+      }
+    }
+    super(dbUrl ? { datasources: { db: { url: dbUrl } } } : undefined);
+  }
+
   async onModuleInit(): Promise<void> {
     await this.$connect();
   }

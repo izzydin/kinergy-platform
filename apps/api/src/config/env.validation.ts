@@ -9,6 +9,7 @@ export const envSchema = z
       .string()
       .min(1, 'DATABASE_URL is required')
       .default('postgresql://postgres:postgres@localhost:5432/kinergy_db?schema=public'),
+    DATABASE_SSL: z.enum(['true', 'false']).optional(),
     CORS_ORIGINS: z.string().default('http://localhost:4200'),
     CORS_ALLOWED_METHODS: z.string().default('GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS'),
     CORS_ALLOWED_HEADERS: z
@@ -132,6 +133,10 @@ export const envSchema = z
     AI_ALERT_WEBHOOK_URL: z.string().url().optional(),
     AI_ALERT_WEBHOOK_SECRET: z.string().min(16).optional(),
     AI_ALERT_DASHBOARD_PATH: z.string().default('/admin/ai-operations'),
+    RECURRENCE_API_ENABLED: z
+      .union([z.boolean(), z.enum(['true', 'false'])])
+      .default('false')
+      .transform((v) => v === true || v === 'true'),
     AI_RESOURCE_TELEMETRY_ENABLED: z
       .enum(['true', 'false'])
       .default('true')
@@ -183,16 +188,39 @@ export const envSchema = z
         'kinergy_prod_secure_password',
         'kinergy_staging_admin_password',
         'kinergy_app_secure_password',
+        'kinergy_app_prod_secret',
+        'kinergy_migrator_prod_secret',
+        'kinergy_migrator_secure_password',
       ];
+      const ALLOWED_PROD_RUNTIME_DB_USER = 'kinergy_app';
       const defaultDevDatabaseUrl =
         'postgresql://postgres:postgres@localhost:5432/kinergy_db?schema=public';
+
+      let parsedDbUrl: URL | null;
+      try {
+        parsedDbUrl = new URL(data.DATABASE_URL);
+      } catch {
+        parsedDbUrl = null;
+      }
+
+      let decodedDbUser = '';
+      let hasMalformedDbUser = false;
+      if (parsedDbUrl) {
+        try {
+          decodedDbUser = decodeURIComponent(parsedDbUrl.username);
+        } catch {
+          hasMalformedDbUser = true;
+        }
+      }
 
       if (
         !data.DATABASE_URL ||
         data.DATABASE_URL.trim() === '' ||
+        !parsedDbUrl ||
         data.DATABASE_URL === defaultDevDatabaseUrl ||
-        data.DATABASE_URL.includes('localhost') ||
-        data.DATABASE_URL.includes('127.0.0.1') ||
+        parsedDbUrl.hostname.toLowerCase() === 'localhost' ||
+        parsedDbUrl.hostname === '127.0.0.1' ||
+        parsedDbUrl.hostname === '::1' ||
         forbiddenDbPasswordMarkers.some((marker) => data.DATABASE_URL.includes(marker))
       ) {
         ctx.addIssue({
@@ -201,6 +229,48 @@ export const envSchema = z
             'DATABASE_URL must be explicitly configured with a non-localhost remote database host and non-default credentials when NODE_ENV is "production".',
           path: ['DATABASE_URL'],
         });
+      }
+
+      if (parsedDbUrl && hasMalformedDbUser) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'DATABASE_URL contains a malformed percent-encoded database username.',
+          path: ['DATABASE_URL'],
+        });
+      } else if (parsedDbUrl && !decodedDbUser) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'DATABASE_URL must include the restricted kinergy_app runtime database username in production.',
+          path: ['DATABASE_URL'],
+        });
+      } else if (decodedDbUser && decodedDbUser !== ALLOWED_PROD_RUNTIME_DB_USER) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'DATABASE_URL in production must use the restricted kinergy_app runtime identity; privileged or unrecognized identities are prohibited.',
+          path: ['DATABASE_URL'],
+        });
+      }
+
+      if (data.DATABASE_SSL === 'false') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'DATABASE_SSL cannot be disabled when NODE_ENV is "production".',
+          path: ['DATABASE_SSL'],
+        });
+      }
+
+      if (parsedDbUrl) {
+        const sslMode = parsedDbUrl.searchParams.get('sslmode')?.toLowerCase();
+        if (!sslMode || !['require', 'verify-ca', 'verify-full'].includes(sslMode)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              'DATABASE_URL must enforce TLS via sslmode=require, verify-ca, or verify-full when NODE_ENV is "production".',
+            path: ['DATABASE_URL'],
+          });
+        }
       }
 
       if (
@@ -262,6 +332,24 @@ export const envSchema = z
           message:
             'STORAGE_S3_BUCKET, STORAGE_S3_ACCESS_KEY_ID, and STORAGE_S3_SECRET_ACCESS_KEY are required in production when STORAGE_PROVIDER is "s3".',
           path: ['STORAGE_PROVIDER'],
+        });
+      }
+    }
+
+    if (data.DATABASE_SSL === 'true' && data.NODE_ENV !== 'production') {
+      let nonProdDbUrl: URL | null;
+      try {
+        nonProdDbUrl = new URL(data.DATABASE_URL);
+      } catch {
+        nonProdDbUrl = null;
+      }
+      const sslMode = nonProdDbUrl?.searchParams.get('sslmode')?.toLowerCase();
+      if (!nonProdDbUrl || !sslMode || !['require', 'verify-ca', 'verify-full'].includes(sslMode)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'DATABASE_URL must enforce TLS via sslmode=require, verify-ca, or verify-full when DATABASE_SSL is "true".',
+          path: ['DATABASE_URL'],
         });
       }
     }

@@ -1,0 +1,41 @@
+# ==============================================================================
+# Kinergy Platform - Local Production-Image TLS Verification Override
+# Usage:
+#   1. ./infrastructure/scripts/generate-local-pg-tls.sh
+#   2. docker compose -f docker-compose.production.yml -f docker-compose.production.local.yml up --build
+#
+# Uses local-only self-signed TLS certificates (gitignored under
+# infrastructure/docker/.local-tls/) so local verification enforces
+# sslmode=require without any application-level TLS bypass.
+# Never use this file in remote staging or production deployments.
+# ==============================================================================
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+    volumes:
+      - prod_postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/init-prod-roles.sql:/docker-entrypoint-initdb.d/01-init-prod-roles.sql:ro
+      - ./infrastructure/docker/.local-tls:/etc/postgresql/tls:ro
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kinergy_prod_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kinergy_local_verify_admin_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-kinergy_prod}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:-kinergy_local_verify_migrator_pass}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-kinergy_local_verify_app_pass}
+
+  api:
+    environment:
+      DATABASE_URL: postgresql://kinergy_app:${APP_DB_PASSWORD:-kinergy_local_verify_app_pass}@postgres:5432/${POSTGRES_DB:-kinergy_prod}?schema=public&sslmode=require&connection_limit=10&pool_timeout=20
+      DATABASE_SSL: 'true'
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-verify-only-access-secret-min-32-chars!}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local-verify-only-refresh-secret-min-32-chars!}
+      CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
+      RECURRENCE_API_ENABLED: 'false'

@@ -1,0 +1,58 @@
+# ==============================================================================
+# Kinergy Platform - Dedicated Verification Compose Isolation Override
+# Usage:
+#   docker compose -p kinergy-verify-pro05b \
+#     -f docker-compose.production.yml \
+#     -f docker-compose.production.local.yml \
+#     -f docker-compose.production.verify.yml \
+#     up -d
+#
+# Isolates all verification containers, volumes, and networks from any
+# pre-existing kinergy_prod_* or kinergy-prod-* resources while preserving
+# local TLS, role initialization, and default-OFF recurrence/AI settings.
+# ==============================================================================
+
+services:
+  postgres:
+    container_name: kinergy-verify-pro05b-postgres
+    environment:
+      POSTGRES_DB: kinergy_prod
+    labels:
+      com.kinergy.verify.project: kinergy-verify-pro05b
+
+  api:
+    container_name: kinergy-verify-pro05b-api
+    environment:
+      DATABASE_URL: postgresql://kinergy_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}@postgres:5432/kinergy_prod?schema=public&sslmode=require&connection_limit=10&pool_timeout=20
+      DATABASE_SSL: 'true'
+      RECURRENCE_API_ENABLED: 'false'
+      AI_ENABLED: 'false'
+    labels:
+      com.kinergy.verify.project: kinergy-verify-pro05b
+
+  web:
+    container_name: kinergy-verify-pro05b-web
+    ports: !override
+      - '127.0.0.1:8080:8080'
+    labels:
+      com.kinergy.verify.project: kinergy-verify-pro05b
+
+volumes:
+  prod_postgres_data:
+    name: kinergy_verify_pro05b_postgres_data
+    labels:
+      com.kinergy.verify.project: kinergy-verify-pro05b
+  prod_storage_data:
+    name: kinergy_verify_pro05b_storage_data
+    labels:
+      com.kinergy.verify.project: kinergy-verify-pro05b
+
+networks:
+  kinergy-prod-network:
+    name: kinergy-verify-pro05b-network
+    labels:
+      com.kinergy.verify.project: kinergy-verify-pro05b
+  kinergy-ai-internal:
+    name: kinergy-verify-pro05b-ai-internal
+    labels:
+      com.kinergy.verify.project: kinergy-verify-pro05b
