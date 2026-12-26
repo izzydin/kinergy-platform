@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -72,12 +73,14 @@ describe('AI-12.4: Temporary Human Review CLI & Deterministic Preflight', () => 
 
   let tmpRoot: string;
   let tmpDatasetsDir: string;
+  let tmpPreflightDir: string;
   let controller: AiDatasetReviewController;
   let client: ReviewCliApiClient;
 
   beforeEach(() => {
     tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'kyn-cli-test-'));
     tmpDatasetsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kyn-cli-ds-'));
+    tmpPreflightDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kyn-cli-preflight-'));
     const targetDsDir = path.join(tmpDatasetsDir, 'kynergy-eval-v1');
     fs.mkdirSync(targetDsDir, { recursive: true });
     for (const f of fs.readdirSync(realDatasetDir)) {
@@ -113,6 +116,7 @@ describe('AI-12.4: Temporary Human Review CLI & Deterministic Preflight', () => 
   afterEach(() => {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
     fs.rmSync(tmpDatasetsDir, { recursive: true, force: true });
+    fs.rmSync(tmpPreflightDir, { recursive: true, force: true });
   });
 
   it('validates all 100 cases against DB snapshot, persists preflight manifest, and creates zero review records', async () => {
@@ -142,10 +146,34 @@ describe('AI-12.4: Temporary Human Review CLI & Deterministic Preflight', () => 
       expect(report.technicallyValidCount).toBe(97);
       expect(report.needsRevisionCount).toBe(3);
 
-      const outPath = path.resolve(__dirname, '../results/kynergy-eval-v1-preflight-manifest.json');
+      const trackedManifestPath = path.resolve(
+        __dirname,
+        '../results/kynergy-eval-v1-preflight-manifest.json',
+      );
+      const trackedBeforeHash = fs.existsSync(trackedManifestPath)
+        ? crypto.createHash('sha256').update(fs.readFileSync(trackedManifestPath)).digest('hex')
+        : null;
+
+      const outPath = path.join(tmpPreflightDir, 'kynergy-eval-v1-preflight-manifest.json');
       fs.writeFileSync(outPath, JSON.stringify(report, null, 2), 'utf8');
       expect(fs.existsSync(outPath)).toBe(true);
+      const parsedOut = JSON.parse(fs.readFileSync(outPath, 'utf8')) as {
+        totalCases: number;
+        technicallyValidCount: number;
+        needsRevisionCount: number;
+      };
+      expect(parsedOut.totalCases).toBe(100);
+      expect(parsedOut.technicallyValidCount).toBe(97);
+      expect(parsedOut.needsRevisionCount).toBe(3);
       expect(fs.readdirSync(tmpRoot)).toEqual([]);
+
+      if (trackedBeforeHash !== null) {
+        const trackedAfterHash = crypto
+          .createHash('sha256')
+          .update(fs.readFileSync(trackedManifestPath))
+          .digest('hex');
+        expect(trackedAfterHash).toBe(trackedBeforeHash);
+      }
     } finally {
       await prisma.$disconnect();
     }

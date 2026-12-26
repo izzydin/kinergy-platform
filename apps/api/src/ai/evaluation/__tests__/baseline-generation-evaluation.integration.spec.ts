@@ -1,4 +1,6 @@
+import * as crypto from 'crypto';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import {
   APPROVED_CATEGORY_DISTRIBUTION,
@@ -19,13 +21,26 @@ import {
 } from '../filesystem-evaluation-store';
 
 describe('AI-12.4.9: Controlled-Context Generation Baseline Integration', () => {
-  it('executes GENERATION_ONLY baseline on dev subset using real RAGContextBuilderService, GroundedGenerationService, and CitationValidatorService', async () => {
-    const resultsDir = path.resolve(__dirname, '../results');
+  const trackedArtifactPath = path.resolve(
+    __dirname,
+    '../results/baseline-generation-controlled-dev-v1-draft.json',
+  );
+  let tmpResultsDir: string;
+
+  beforeEach(() => {
+    tmpResultsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kyn-gen-eval-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpResultsDir, { recursive: true, force: true });
+  });
+
+  it('executes GENERATION_ONLY baseline on dev subset using real RAGContextBuilderService, GroundedGenerationService, and CitationValidatorService without mutating tracked baseline', async () => {
+    const trackedBeforeHash = fs.existsSync(trackedArtifactPath)
+      ? crypto.createHash('sha256').update(fs.readFileSync(trackedArtifactPath)).digest('hex')
+      : null;
     const runId = 'baseline-generation-controlled-dev-v1-draft';
-    const existing = path.join(resultsDir, `${runId}.json`);
-    if (fs.existsSync(existing)) {
-      fs.unlinkSync(existing);
-    }
+    const resultsRepo = new FilesystemEvaluationResultsRepository(tmpResultsDir);
 
     const controlledLlm: ILLMProviderPort = {
       generateText: async (prompt) => {
@@ -124,7 +139,7 @@ describe('AI-12.4.9: Controlled-Context Generation Baseline Integration', () => 
     const orchestrator = new GenerationOnlyEvaluationOrchestrator(
       new FilesystemEvaluationDatasetLoader(path.resolve(__dirname, '../datasets')),
       genAdapter,
-      new FilesystemEvaluationResultsRepository(resultsDir),
+      resultsRepo,
       judgeAdapter,
       new MarkdownRetrievalQualityReportGenerator(),
     );
@@ -178,6 +193,41 @@ describe('AI-12.4.9: Controlled-Context Generation Baseline Integration', () => 
     expect(res.report.summary.totalCases).toBe(2);
     expect(res.report.summary.passedCases).toBe(2);
     expect(res.persistedLocation).toBeDefined();
+    expect(res.persistedLocation!.startsWith(tmpResultsDir)).toBe(true);
     expect(fs.existsSync(res.persistedLocation!)).toBe(true);
+
+    const persisted = await resultsRepo.findRunReportById(runId);
+    expect(persisted).not.toBeNull();
+    expect(persisted?.runId).toBe(runId);
+    expect(persisted?.mode).toBe('GENERATION_ONLY');
+    expect(persisted?.summary.passedCases).toBe(2);
+
+    if (trackedBeforeHash !== null) {
+      const trackedAfterHash = crypto
+        .createHash('sha256')
+        .update(fs.readFileSync(trackedArtifactPath))
+        .digest('hex');
+      expect(trackedAfterHash).toBe(trackedBeforeHash);
+    }
+  });
+
+  it('refuses to overwrite an existing isolated runId and surfaces invalid-path write errors', async () => {
+    const resultsRepo = new FilesystemEvaluationResultsRepository(tmpResultsDir);
+    const minimalReport = {
+      runId: 'immutable-run-check',
+      mode: 'GENERATION_ONLY',
+      status: 'COMPLETED',
+      startedAt: '2026-12-26T00:00:00.000Z',
+      completedAt: '2026-12-26T00:00:01.000Z',
+      totalDurationMs: 1000,
+    } as never;
+
+    await resultsRepo.saveRunReport(minimalReport);
+    await expect(resultsRepo.saveRunReport(minimalReport)).rejects.toThrow(/already exists/i);
+
+    const fileBlockingDir = path.join(tmpResultsDir, 'not-a-directory');
+    fs.writeFileSync(fileBlockingDir, 'blocking-file', 'utf8');
+    const invalidRepo = new FilesystemEvaluationResultsRepository(fileBlockingDir);
+    await expect(invalidRepo.saveRunReport(minimalReport)).rejects.toThrow();
   });
 });
