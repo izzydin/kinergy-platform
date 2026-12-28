@@ -28,7 +28,9 @@ import {
   RetrievalCaseDiagnosticInput,
   RetrievalDiagnosticReport,
 } from '../../domain/evaluation/retrieval-diagnostics';
+import { IRagEvaluator } from '../../domain/evaluation/rag-evaluator.contracts';
 import { RetrievalAuthContext } from '../../ports/inbound/semantic-search.use-case';
+import { aggregateEvaluatorResults, RagEvaluatorSuiteRunner } from './rag-evaluator-suite';
 import {
   RetrievalEvaluationAdapter,
   RetrievalEvaluationInput,
@@ -118,6 +120,9 @@ export interface RetrievalOnlyOrchestrationContext {
   readonly concurrency?: number;
   readonly maxCases?: number;
   readonly codeRevision?: string;
+  readonly ragEvaluators?: readonly IRagEvaluator[];
+  readonly ragEvaluatorConfigs?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly langsmithProvenance?: EvaluationRunReport['langsmithProvenance'];
   readonly embeddingModel?: string;
   readonly embeddingModelDigest?: string;
   readonly expectedTotalCases?: number;
@@ -525,12 +530,43 @@ export class RetrievalOnlyEvaluationOrchestrator implements IEvaluationOrchestra
           );
         }
 
-        const allMetrics = [...docMetrics, ...chunkMetrics];
+        const baseMetrics = [...docMetrics, ...chunkMetrics];
+        let evaluatorResults: EvaluationCaseExecutionResult['evaluatorResults'];
+        const allMetrics = [...baseMetrics];
+
+        if (context.ragEvaluators && context.ragEvaluators.length > 0) {
+          const suiteRunner = new RagEvaluatorSuiteRunner();
+          evaluatorResults = await suiteRunner.runCaseEvaluators(
+            context.ragEvaluators,
+            {
+              caseId: c.caseId,
+              datasetId: bundle.manifest.datasetId,
+              datasetVersion: bundle.manifest.version,
+              query: c.query,
+              language: c.language,
+              retrieval: outcome.result,
+              retrievalJudgments: chunkJudgments,
+              documentJudgments: docJudgments,
+            },
+            { configByEvaluatorId: context.ragEvaluatorConfigs, signal },
+          );
+          const existingIds = new Set(allMetrics.map((m) => m.metricId));
+          for (const er of evaluatorResults) {
+            for (const m of er.metrics) {
+              if (!existingIds.has(m.metricId)) {
+                existingIds.add(m.metricId);
+                allMetrics.push(m);
+              }
+            }
+          }
+        }
+
         const caseResult: EvaluationCaseExecutionResult = {
           caseId: c.caseId,
           evaluationType: 'retrieval',
           status: 'PASSED',
           retrieval: outcome.result,
+          evaluatorResults,
           metrics: allMetrics,
           durationMs: outcome.adapterDurationMs,
         };
@@ -594,6 +630,10 @@ export class RetrievalOnlyEvaluationOrchestrator implements IEvaluationOrchestra
       status = 'FAILED';
     }
 
+    const allEvaluatorResults = caseResults.flatMap((r) => r.evaluatorResults ?? []);
+    const evaluatorSummaries =
+      allEvaluatorResults.length > 0 ? aggregateEvaluatorResults(allEvaluatorResults) : undefined;
+
     const report: EvaluationRunReport = {
       reportVersion: '1.0.0',
       runId: request.runId,
@@ -611,6 +651,8 @@ export class RetrievalOnlyEvaluationOrchestrator implements IEvaluationOrchestra
         errorCases,
       },
       metricSummaries,
+      evaluatorSummaries,
+      langsmithProvenance: context.langsmithProvenance,
       caseResults,
       runErrors,
       warnings,

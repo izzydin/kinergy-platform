@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
   AiConfigurationInvalidException,
@@ -17,6 +17,13 @@ import {
   UnsupportedToolCallingException,
 } from '@kinergy-platform/core';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import {
+  STRUCTURED_AI_LOGGER,
+  StructuredAiLoggerService,
+} from '../../observability/structured-ai-logger.service';
 
 interface OllamaChatToolCallRaw {
   id?: unknown;
@@ -49,9 +56,26 @@ interface OllamaChatResponseRaw {
 export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
   private readonly logger = new Logger(OllamaChatToolLLMAdapter.name);
   private readonly config: AiConfiguration;
+  private readonly metricsService: AiMetricsService;
+  private readonly tracingService: AiTracingService;
+  private readonly structuredLogger: StructuredAiLoggerService;
 
-  constructor(config?: Partial<AiConfiguration>) {
+  constructor(
+    config?: Partial<AiConfiguration>,
+    @Optional()
+    @Inject(AI_METRICS_SERVICE)
+    metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_TRACING_SERVICE)
+    tracingService?: AiTracingService,
+    @Optional()
+    @Inject(STRUCTURED_AI_LOGGER)
+    structuredLogger?: StructuredAiLoggerService,
+  ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
+    this.metricsService = metricsService ?? new AiMetricsService();
+    this.tracingService = tracingService ?? new AiTracingService();
+    this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.validateConfiguration();
   }
 
@@ -106,6 +130,93 @@ export class OllamaChatToolLLMAdapter implements IChatToolLLMProviderPort {
   }
 
   public async generateChatWithTools(
+    messages: readonly ChatToolMessage[],
+    tools?: readonly ChatToolDefinition[],
+    options?: ChatToolGenerationOptions,
+  ): Promise<ChatToolGenerationResult> {
+    const model = this.getModelIdentifier();
+    const startPerf = performance.now();
+
+    return this.tracingService.startSpan(
+      {
+        name: 'ai.llm.chat_with_tools',
+        kind: 'CLIENT',
+        attributes: {
+          component: OllamaChatToolLLMAdapter.name,
+          operation: 'llm.chat_with_tools',
+          'ai.provider': 'ollama',
+          'ai.model': model,
+        },
+      },
+      async (span) => {
+        try {
+          const result = await this.executeChatWithTools(messages, tools, options);
+          const durationMs = performance.now() - startPerf;
+          span.setAttributes({
+            'ai.llm.prompt_tokens': result.metadata.promptTokens,
+            'ai.llm.completion_tokens': result.metadata.completionTokens,
+          });
+          span.setOutcome('SUCCESS');
+          this.metricsService.recordGenerationDuration({
+            operation: 'llm.chat_with_tools',
+            provider: 'ollama',
+            model,
+            status: 'SUCCESS',
+            durationMs,
+          });
+          if (
+            typeof result.metadata.promptTokens === 'number' &&
+            typeof result.metadata.completionTokens === 'number'
+          ) {
+            this.metricsService.recordTokenUsage({
+              provider: 'ollama',
+              model,
+              operation: 'llm.chat_with_tools',
+              outcome: 'SUCCESS',
+              promptTokens: result.metadata.promptTokens,
+              completionTokens: result.metadata.completionTokens,
+            });
+          }
+          return result;
+        } catch (error: unknown) {
+          const durationMs = performance.now() - startPerf;
+          const classified = classifyAiException(error);
+          span.recordSafeException(error);
+          this.metricsService.recordGenerationDuration({
+            operation: 'llm.chat_with_tools',
+            provider: 'ollama',
+            model,
+            status: classified.errorCategory === 'CANCELLED' ? 'CANCELLED' : 'FAILED',
+            durationMs,
+          });
+          if (classified.errorCategory !== 'CANCELLED') {
+            this.metricsService.recordGenerationFailure({
+              operation: 'llm.chat_with_tools',
+              provider: 'ollama',
+              model,
+              errorCategory: classified.errorCategory,
+              errorCode: classified.errorCode,
+            });
+          }
+          this.structuredLogger.warn({
+            event: 'ai.provider.request_failed',
+            component: OllamaChatToolLLMAdapter.name,
+            operation: 'llm.chat_with_tools',
+            provider: 'ollama',
+            model,
+            status: classified.errorCategory === 'CANCELLED' ? 'CANCELLED' : 'FAILED',
+            durationMs,
+            errorCategory: classified.errorCategory,
+            errorCode: classified.errorCode,
+            message: classified.safeMessage,
+          });
+          throw error;
+        }
+      },
+    );
+  }
+
+  private async executeChatWithTools(
     messages: readonly ChatToolMessage[],
     tools?: readonly ChatToolDefinition[],
     options?: ChatToolGenerationOptions,

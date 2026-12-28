@@ -1,4 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
+import { SCHEDULING_TRACE_OPERATIONS } from '../../observability/scheduling-trace-topology';
 import type { SchedulingRoutingClassificationResult } from '../contracts/scheduling-routing.contract';
 import type { SchedulingExtractionResult } from '../contracts/scheduling-extraction.contract';
 import {
@@ -69,9 +72,72 @@ export class SchedulingRoutingClassifierService {
     @Optional()
     @Inject(SCHEDULING_EXTRACTION_PORT)
     private readonly extractor?: ISchedulingIntentExtractorPort,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {}
 
   public async classifyTurn(
+    input: ClassifyRoutingTurnInput,
+  ): Promise<SchedulingRoutingClassificationResult> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return this.classifyTurnCore(input);
+    }
+
+    return this.runTracer.runInSpan(
+      {
+        name: SCHEDULING_TRACE_OPERATIONS.CLASSIFY,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'scheduling',
+          operation: SCHEDULING_TRACE_OPERATIONS.CLASSIFY,
+          has_active_workflow: input.hasActiveWorkflow,
+          ...(input.activePhase ? { active_phase: input.activePhase } : {}),
+          ...(input.correlationId ? { correlation_id: input.correlationId } : {}),
+          ...(input.executionId ? { execution_id: input.executionId } : {}),
+        },
+        tags: ['subsystem:scheduling', `op:${SCHEDULING_TRACE_OPERATIONS.CLASSIFY}`],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const res = await this.classifyTurnCore(input);
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const status = res.errorCode ? 'FAILED' : 'SUCCESS';
+          run.setOutputs({
+            operation: SCHEDULING_TRACE_OPERATIONS.CLASSIFY,
+            status,
+            outcome: status,
+            routing_category: res.category,
+            intent: res.intent,
+            routing_source: res.source,
+            is_clear: res.isClear,
+            needs_clarification: res.needsClarification,
+            has_active_workflow: input.hasActiveWorkflow,
+            ...(res.errorCode ? { error_code: res.errorCode } : {}),
+            duration_ms: durationMs,
+          });
+          return res;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: SCHEDULING_TRACE_OPERATIONS.CLASSIFY,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
+  }
+
+  private async classifyTurnCore(
     input: ClassifyRoutingTurnInput,
   ): Promise<SchedulingRoutingClassificationResult> {
     const trimmed = input.currentMessage.trim();

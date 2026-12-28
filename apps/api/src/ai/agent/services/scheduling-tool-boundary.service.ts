@@ -1,7 +1,14 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import {
+  AI_RUN_TRACER_PORT,
+  type AiRunHandle,
+  type AiRunMetadataValue,
+  type IAiRunTracerPort,
+} from '../../observability/ai-run-tracer.port';
 import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import { SCHEDULING_TRACE_OPERATIONS } from '../../observability/scheduling-trace-topology';
 import {
   APPROVED_CONFIRMATION_GATED_MUTATING_TOOL_NAMES,
   APPROVED_READ_ONLY_TOOL_NAMES,
@@ -60,6 +67,9 @@ export class SchedulingToolBoundaryService {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     private readonly metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {}
 
   public registerTool<TInput, TOutput>(handler: ISchedulingToolHandler<TInput, TOutput>): void {
@@ -108,6 +118,56 @@ export class SchedulingToolBoundaryService {
     readonly trustedContext: TrustedGraphExecutionContext;
     readonly governance?: SchedulingToolGovernanceOptions;
   }): Promise<SchedulingToolExecutionResult<TOutput>> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return this.invokeInternal<TOutput>(params);
+    }
+
+    const { toolName } = params;
+    const handler = this.handlers.get(toolName);
+    const operation = SCHEDULING_TRACE_OPERATIONS.tool(toolName);
+    const startedAt = Date.now();
+    const initialMetadata: Record<string, AiRunMetadataValue | undefined> = {
+      subsystem: 'scheduling',
+      operation,
+      tool_name: toolName,
+      tool_category: this.classifyToolCategory(toolName),
+      operation_category: this.classifyOperationCategory(toolName),
+      ...(handler ? { access_mode: handler.definition.accessMode } : {}),
+    };
+
+    return this.runTracer.runInSpan(
+      {
+        name: operation,
+        runType: 'tool',
+        metadata: initialMetadata,
+        tags: ['scheduling', 'tool', toolName],
+      },
+      async (run) => {
+        const execState: { retriesUsed: number } = { retriesUsed: 0 };
+        const result = await this.invokeInternal<TOutput>(params, execState);
+        const durationMs = Date.now() - startedAt;
+        this.recordSafeToolRunOutcome(
+          run,
+          toolName,
+          handler?.definition.accessMode,
+          result,
+          execState.retriesUsed,
+          durationMs,
+        );
+        return result;
+      },
+    );
+  }
+
+  private async invokeInternal<TOutput = unknown>(
+    params: {
+      readonly toolName: string;
+      readonly rawArguments: unknown;
+      readonly trustedContext: TrustedGraphExecutionContext;
+      readonly governance?: SchedulingToolGovernanceOptions;
+    },
+    execState?: { retriesUsed: number },
+  ): Promise<SchedulingToolExecutionResult<TOutput>> {
     const { toolName, rawArguments, trustedContext, governance } = params;
     const timeoutMs = Math.max(50, governance?.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS);
     const maxTransientRetries = Math.max(
@@ -245,6 +305,9 @@ export class SchedulingToolBoundaryService {
       handler.definition.accessMode === 'MUTATING' ? 0 : maxTransientRetries;
     const totalAttempts = 1 + effectiveMaxRetries;
     for (let attempt = 1; attempt <= totalAttempts; attempt += 1) {
+      if (execState) {
+        execState.retriesUsed = attempt - 1;
+      }
       try {
         const rawOutput = await this.runWithTracing(
           toolName,
@@ -505,5 +568,173 @@ export class SchedulingToolBoundaryService {
         }
       },
     );
+  }
+
+  private classifyToolCategory(toolName: string): string {
+    if (toolName === 'check_appointment_availability') {
+      return 'availability';
+    }
+    if (
+      toolName === 'create_appointment' ||
+      toolName === 'reschedule_appointment' ||
+      toolName === 'cancel_appointment'
+    ) {
+      return 'appointment_mutation';
+    }
+    if (toolName === 'find_appointments') {
+      return 'appointment_lookup';
+    }
+    if (
+      toolName === 'search_clients' ||
+      toolName === 'get_client_by_id' ||
+      toolName === 'search_professionals' ||
+      toolName === 'get_professional_by_id'
+    ) {
+      return 'identity_lookup';
+    }
+    if (toolName === 'list_kinesiology_service_types') {
+      return 'service_catalog';
+    }
+    return 'other';
+  }
+
+  private classifyOperationCategory(toolName: string): string {
+    switch (toolName) {
+      case 'create_appointment':
+        return 'CREATE';
+      case 'reschedule_appointment':
+        return 'RESCHEDULE';
+      case 'cancel_appointment':
+        return 'CANCEL';
+      case 'check_appointment_availability':
+        return 'CHECK_AVAILABILITY';
+      case 'find_appointments':
+        return 'FIND';
+      default:
+        return 'LOOKUP';
+    }
+  }
+
+  private recordSafeToolRunOutcome<TOutput>(
+    run: AiRunHandle,
+    toolName: string,
+    accessMode: 'READ_ONLY' | 'MUTATING' | undefined,
+    result: SchedulingToolExecutionResult<TOutput>,
+    retriesUsed: number,
+    durationMs: number,
+  ): void {
+    try {
+      const meta: Record<string, AiRunMetadataValue | undefined> = {
+        tool_name: toolName,
+        ...(accessMode ? { access_mode: accessMode } : {}),
+        retry_count: retriesUsed,
+        duration_ms: durationMs,
+      };
+      const outputs: Record<string, unknown> = {
+        tool_name: toolName,
+        ...(accessMode ? { access_mode: accessMode } : {}),
+        retry_count: retriesUsed,
+        duration_ms: durationMs,
+      };
+
+      if (!result.ok) {
+        const permissionOutcome =
+          result.errorCode === 'TOOL_UNAUTHORIZED'
+            ? 'DENIED'
+            : result.errorCode === 'TOOL_NOT_FOUND' || result.errorCode === 'TOOL_DEFERRED'
+              ? 'UNKNOWN'
+              : 'ALLOWED';
+        meta['permission_outcome'] = permissionOutcome;
+        meta['error_code'] = result.errorCode;
+        meta['error_category'] = result.errorCode;
+        outputs['outcome'] = result.errorCode === 'TOOL_TIMEOUT' ? 'TIMEOUT' : 'FAILED';
+        outputs['permission_outcome'] = permissionOutcome;
+        outputs['error_code'] = result.errorCode;
+        outputs['error_category'] = result.errorCode;
+
+        run.setMetadata(meta);
+        run.setOutputs(outputs);
+        run.setOutcome(result.errorCode === 'TOOL_TIMEOUT' ? 'TIMEOUT' : 'FAILED');
+        return;
+      }
+
+      meta['permission_outcome'] = 'ALLOWED';
+      outputs['permission_outcome'] = 'ALLOWED';
+      let runOutcome: 'SUCCESS' | 'EMPTY' | 'FAILED' = 'SUCCESS';
+
+      const data = result.data as unknown;
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        const record = data as Record<string, unknown>;
+        if (toolName === 'check_appointment_availability') {
+          const candidateCount = Array.isArray(record['slots'])
+            ? record['slots'].length
+            : Array.isArray(record['availableSlots'])
+              ? record['availableSlots'].length
+              : typeof record['candidateCount'] === 'number'
+                ? record['candidateCount']
+                : undefined;
+          if (candidateCount !== undefined) {
+            const availabilityOutcome = candidateCount > 0 ? 'AVAILABLE' : 'NO_AVAILABILITY';
+            meta['candidate_count'] = candidateCount;
+            meta['availability_outcome'] = availabilityOutcome;
+            outputs['candidate_count'] = candidateCount;
+            outputs['availability_outcome'] = availabilityOutcome;
+            if (candidateCount === 0) {
+              runOutcome = 'EMPTY';
+            }
+          }
+        } else if (
+          toolName === 'create_appointment' ||
+          toolName === 'reschedule_appointment' ||
+          toolName === 'cancel_appointment'
+        ) {
+          const status = typeof record['status'] === 'string' ? record['status'] : undefined;
+          if (status) {
+            const idempotencyOutcome =
+              status === 'ALREADY_COMPLETED' ? 'ALREADY_COMPLETED' : 'EXECUTED';
+            meta['idempotency_outcome'] = idempotencyOutcome;
+            outputs['status'] = status;
+            outputs['idempotency_outcome'] = idempotencyOutcome;
+            if (status === 'CONFLICT' || status === 'FAILED') {
+              runOutcome = 'FAILED';
+            }
+          }
+          const appointmentType =
+            typeof record['appointmentType'] === 'string' ? record['appointmentType'] : undefined;
+          if (appointmentType) {
+            meta['appointment_type'] = appointmentType;
+            outputs['appointment_type'] = appointmentType;
+          }
+        } else {
+          const resultCount = Array.isArray(record['items'])
+            ? record['items'].length
+            : Array.isArray(record['appointments'])
+              ? record['appointments'].length
+              : Array.isArray(record['results'])
+                ? record['results'].length
+                : undefined;
+          if (resultCount !== undefined) {
+            meta['result_count'] = resultCount;
+            outputs['result_count'] = resultCount;
+            if (resultCount === 0) {
+              runOutcome = 'EMPTY';
+            }
+          }
+        }
+      } else if (Array.isArray(data)) {
+        meta['result_count'] = data.length;
+        outputs['result_count'] = data.length;
+        if (data.length === 0) {
+          runOutcome = 'EMPTY';
+        }
+      }
+
+      outputs['outcome'] = runOutcome;
+      run.setMetadata(meta);
+      run.setOutputs(outputs);
+      run.setOutcome(runOutcome);
+    } catch {
+      // Telemetry failures must never impact tool execution or cause retries.
+    }
   }
 }

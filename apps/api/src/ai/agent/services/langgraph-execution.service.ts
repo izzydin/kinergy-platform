@@ -2,8 +2,11 @@ import { Inject, Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/c
 import { Command } from '@langchain/langgraph';
 import { AI_CONFIG_TOKEN } from '../../ai.tokens';
 import type { AiConfiguration } from '../../config/ai.config';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
 import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import { SCHEDULING_TRACE_OPERATIONS } from '../../observability/scheduling-trace-topology';
 import {
   GraphCancelledException,
   GraphCheckpointException,
@@ -55,6 +58,9 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     private readonly metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {}
 
   public onModuleDestroy(): void {
@@ -137,80 +143,162 @@ export class LangGraphExecutionService implements ILangGraphExecutionPort, OnMod
     this.metricsService?.recordRequestStarted({ operation, provider: 'langgraph' });
 
     try {
-      return await this.runWithTracing(operation, request.graphId, frozenContext, async () => {
-        // Validate lifecycle transition against persisted state before invoking graph
-        if (typeof compiled.getState === 'function') {
-          const snapshot = await this.getState<TOutput>({
-            graphId: request.graphId,
-            threadId,
-            trustedContext: frozenContext,
-          });
+      const invokeCore = () =>
+        this.runWithTracing(operation, request.graphId, frozenContext, async () => {
+          // Validate lifecycle transition against persisted state before invoking graph
+          if (typeof compiled.getState === 'function') {
+            const snapshot = await this.getState<TOutput>({
+              graphId: request.graphId,
+              threadId,
+              trustedContext: frozenContext,
+            });
 
-          if (request.resumePayload !== undefined) {
-            if (!snapshot || !snapshot.isInterrupted) {
+            if (request.resumePayload !== undefined) {
+              if (!snapshot || !snapshot.isInterrupted) {
+                throw new InvalidGraphLifecycleTransitionException(
+                  `Cannot resume thread '${threadId}': no interrupted checkpoint exists.`,
+                );
+              }
+            } else if (snapshot?.isInterrupted) {
               throw new InvalidGraphLifecycleTransitionException(
-                `Cannot resume thread '${threadId}': no interrupted checkpoint exists.`,
+                `Thread '${threadId}' is currently INTERRUPTED and requires resumePayload instead of new input.`,
               );
             }
-          } else if (snapshot?.isInterrupted) {
-            throw new InvalidGraphLifecycleTransitionException(
-              `Thread '${threadId}' is currently INTERRUPTED and requires resumePayload instead of new input.`,
-            );
           }
-        }
 
-        const timeoutMs =
-          request.timeoutMs !== undefined
-            ? Math.min(this.config.langgraphExecutionTimeoutMs, Math.max(1, request.timeoutMs))
-            : this.config.langgraphExecutionTimeoutMs;
-        const inputOrCommand =
-          request.resumePayload !== undefined
-            ? new Command({ resume: request.resumePayload })
-            : (request.input ?? ({} as TInput));
+          const timeoutMs =
+            request.timeoutMs !== undefined
+              ? Math.min(this.config.langgraphExecutionTimeoutMs, Math.max(1, request.timeoutMs))
+              : this.config.langgraphExecutionTimeoutMs;
+          const inputOrCommand =
+            request.resumePayload !== undefined
+              ? new Command({ resume: request.resumePayload })
+              : (request.input ?? ({} as TInput));
 
-        const rawOutput = await this.runtime.invoke(compiled, inputOrCommand as TInput, {
-          threadId,
-          tenantId: frozenContext.tenantId,
-          recursionLimit: request.recursionLimit,
-          timeoutMs,
-          signal: executionController.signal,
-          configurable: {
-            ...(request.turnInput ? { turnInput: request.turnInput } : {}),
-            trustedContext: frozenContext,
+          const rawOutput = await this.runtime.invoke(compiled, inputOrCommand as TInput, {
+            threadId,
+            tenantId: frozenContext.tenantId,
+            recursionLimit: request.recursionLimit,
+            timeoutMs,
+            signal: executionController.signal,
+            configurable: {
+              ...(request.turnInput ? { turnInput: request.turnInput } : {}),
+              trustedContext: frozenContext,
+            },
+          });
+
+          const durationMs = Date.now() - startedAt;
+          const interruptItems = this.extractInterrupts(rawOutput);
+          const result: GraphExecutionResult<TOutput> =
+            interruptItems && interruptItems.length > 0
+              ? {
+                  graphId: request.graphId,
+                  threadId,
+                  executionId: frozenContext.executionId,
+                  status: 'INTERRUPTED',
+                  lifecycleStatus: 'INTERRUPTED',
+                  interrupts: interruptItems,
+                }
+              : {
+                  graphId: request.graphId,
+                  threadId,
+                  executionId: frozenContext.executionId,
+                  status: 'COMPLETED',
+                  lifecycleStatus: 'COMPLETED',
+                  output: rawOutput,
+                };
+
+          this.cacheExecutionResult(executionKey, result);
+          this.metricsService?.recordRequestCompleted({
+            operation,
+            provider: 'langgraph',
+            status: result.status,
+            durationMs,
+          });
+
+          return result;
+        });
+
+      if (!this.runTracer || !this.runTracer.isEnabled()) {
+        return await invokeCore();
+      }
+
+      return await this.runTracer.runInSpan(
+        {
+          name: SCHEDULING_TRACE_OPERATIONS.GRAPH_INVOKE,
+          runType: 'chain',
+          metadata: {
+            service: 'kinergy-api',
+            environment: process.env.NODE_ENV ?? 'development',
+            subsystem: 'scheduling',
+            operation: SCHEDULING_TRACE_OPERATIONS.GRAPH_INVOKE,
+            graph_id: request.graphId,
+            execution_mode: request.resumePayload !== undefined ? 'RESUME' : 'EXECUTE',
+            execution_id: frozenContext.executionId,
+            ...(frozenContext.correlationId ? { correlation_id: frozenContext.correlationId } : {}),
+            ...(frozenContext.requestId ? { request_id: frozenContext.requestId } : {}),
           },
-        });
+          tags: [
+            'subsystem:scheduling',
+            `op:${SCHEDULING_TRACE_OPERATIONS.GRAPH_INVOKE}`,
+            `graph:${request.graphId}`,
+          ],
+        },
+        async (run) => {
+          const spanStart = performance.now();
+          try {
+            const res = await invokeCore();
+            const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+            const executionMode = request.resumePayload !== undefined ? 'RESUME' : 'EXECUTE';
+            const outRecord =
+              res.output && typeof res.output === 'object'
+                ? (res.output as Record<string, unknown>)
+                : undefined;
+            const outPhase =
+              outRecord && typeof outRecord['phase'] === 'string' ? outRecord['phase'] : undefined;
+            const awaitingAction =
+              res.status === 'INTERRUPTED'
+                ? 'HUMAN_INPUT'
+                : outPhase === 'NEEDS_CLARIFICATION' ||
+                    outPhase === 'AWAITING_CONFIRMATION' ||
+                    outPhase === 'INTERRUPTED'
+                  ? outPhase
+                  : undefined;
 
-        const durationMs = Date.now() - startedAt;
-        const interruptItems = this.extractInterrupts(rawOutput);
-        const result: GraphExecutionResult<TOutput> =
-          interruptItems && interruptItems.length > 0
-            ? {
-                graphId: request.graphId,
-                threadId,
-                executionId: frozenContext.executionId,
-                status: 'INTERRUPTED',
-                lifecycleStatus: 'INTERRUPTED',
-                interrupts: interruptItems,
-              }
-            : {
-                graphId: request.graphId,
-                threadId,
-                executionId: frozenContext.executionId,
-                status: 'COMPLETED',
-                lifecycleStatus: 'COMPLETED',
-                output: rawOutput,
-              };
-
-        this.cacheExecutionResult(executionKey, result);
-        this.metricsService?.recordRequestCompleted({
-          operation,
-          provider: 'langgraph',
-          status: result.status,
-          durationMs,
-        });
-
-        return result;
-      });
+            run.setOutputs({
+              operation: SCHEDULING_TRACE_OPERATIONS.GRAPH_INVOKE,
+              status: res.status,
+              outcome: res.status,
+              graph_id: request.graphId,
+              execution_mode: executionMode,
+              ...(res.status === 'INTERRUPTED'
+                ? {
+                    interrupt_count: res.interrupts?.length ?? 0,
+                    interrupt_reason: 'HUMAN_IN_THE_LOOP',
+                  }
+                : {}),
+              ...(outPhase ? { phase: outPhase } : {}),
+              ...(awaitingAction ? { awaiting_action: awaitingAction } : {}),
+              duration_ms: durationMs,
+            });
+            run.setOutcome('SUCCESS');
+            return res;
+          } catch (err: unknown) {
+            const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+            const classified = classifyAiException(err);
+            run.setOutputs({
+              operation: SCHEDULING_TRACE_OPERATIONS.GRAPH_INVOKE,
+              status: 'FAILED',
+              outcome: 'FAILED',
+              graph_id: request.graphId,
+              error_category: classified.errorCategory,
+              error_code: classified.errorCode,
+              duration_ms: durationMs,
+            });
+            throw err;
+          }
+        },
+      );
     } catch (error: unknown) {
       const timeoutMs = request.timeoutMs ?? this.config.langgraphExecutionTimeoutMs;
       const classified = this.classifyExecutionError(

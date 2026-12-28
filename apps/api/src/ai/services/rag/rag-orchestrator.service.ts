@@ -2,10 +2,13 @@ import { Injectable, Inject, Optional, Logger } from '@nestjs/common';
 import { CorrelationContext } from '../../../platform/audit/correlation-context';
 import {
   AI_METRICS_SERVICE,
+  AI_RUN_TRACER_PORT,
   AI_TRACING_SERVICE,
   AiMetricsService,
   AiTracingService,
   classifyAiException,
+  type IAiRunTracerPort,
+  RAG_TRACE_OPERATIONS,
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
 } from '../../observability';
@@ -103,6 +106,9 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     @Optional()
     @Inject(DOCUMENT_REFERENCE_RESOLVER_PORT)
     private readonly documentResolver?: IDocumentReferenceResolverPort,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {
     const isCitationValidator = (val: unknown): val is ICitationValidatorPort =>
       typeof val === 'object' &&
@@ -178,13 +184,53 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
           },
         },
         async (span) => {
-          const answer = await this.executeWithContext(command, requestId, correlationId);
-          if (!answer.grounded) {
-            span.setOutcome('ABSTAINED');
-          } else {
-            span.setOutcome('SUCCESS');
+          const executeCore = async (): Promise<RAGAnswer> => {
+            const answer = await this.executeWithContext(command, requestId, correlationId);
+            if (!answer.grounded) {
+              span.setOutcome('ABSTAINED');
+            } else {
+              span.setOutcome('SUCCESS');
+            }
+            return answer;
+          };
+
+          if (!this.runTracer || !this.runTracer.isEnabled()) {
+            return executeCore();
           }
-          return answer;
+
+          return this.runTracer.runInSpan(
+            {
+              name: RAG_TRACE_OPERATIONS.ROOT,
+              runType: 'chain',
+              metadata: {
+                service: 'kinergy-api',
+                environment: process.env.NODE_ENV ?? 'development',
+                subsystem: 'rag',
+                operation: RAG_TRACE_OPERATIONS.ROOT,
+                provider: this.config.llmProvider,
+                model: this.config.chatModel,
+                correlation_id: correlationId,
+                request_id: requestId,
+                execution_id: requestId,
+              },
+              tags: [
+                'subsystem:rag',
+                `op:${RAG_TRACE_OPERATIONS.ROOT}`,
+                `model:${this.config.chatModel}`,
+              ],
+            },
+            async (run) => {
+              const answer = await executeCore();
+              run.setOutputs({
+                grounded: answer.grounded,
+                retrieval_count: answer.metadata.retrievalCount,
+                citation_count: answer.sources.length,
+                duration_ms: answer.metadata.latencyMs,
+              });
+              run.setOutcome(answer.grounded ? 'SUCCESS' : 'ABSTAINED');
+              return answer;
+            },
+          );
         },
       );
 
@@ -316,25 +362,12 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
     correlationId: string,
     startTime: number,
   ): Promise<RAGAnswer> {
-    // 1. Mandatory server-side authorization and query validation
-    if (
-      !command.authContext ||
-      !command.authContext.tenantId ||
-      command.authContext.tenantId.trim().length === 0
-    ) {
-      throw new UnauthorizedRetrievalException('Tenant identification is required.');
-    }
+    const { tenantId, query, promptPrivacy } = await this.executeQueryInitialization(
+      command,
+      requestId,
+      correlationId,
+    );
 
-    if (!command.query || typeof command.query !== 'string' || command.query.trim().length === 0) {
-      throw new EmptyRetrievalQueryException('Query string must be non-empty.');
-    }
-
-    const tenantId = command.authContext.tenantId.trim();
-    const query = command.query.trim();
-
-    // 1.1 Pre-retrieval Prompt Privacy Boundary Gate (AI-10.9-05)
-    // Prevents prohibited clinical/patient-record/PHI prompts from reaching retrieval embeddings or LLM providers.
-    const promptPrivacy = this.privacyGuard.evaluatePrompt(query);
     if (promptPrivacy.classification === 'PROHIBITED_CLINICAL_OR_PHI') {
       const totalDurationMs = Math.round(performance.now() - startTime);
       this.observability.recordGeneration({
@@ -680,76 +713,95 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
 
       // 6. Authoritative Citation Validation & Groundedness Verification
       const validationStartTime = performance.now();
-      const validation = this.citationValidator.validateResponse({
-        query,
-        constructedContext,
-        generationResult,
-        requestId,
-        correlationId,
-      });
+      const validation = await this.runCitationValidationSpan(
+        () =>
+          this.citationValidator.validateResponse({
+            query,
+            constructedContext,
+            generationResult,
+            requestId,
+            correlationId,
+          }),
+        {
+          citationsCheckedCount: generationResult.citedChunkIds.length,
+          correlationId,
+          requestId,
+        },
+      );
       validationDurationMs = performance.now() - validationStartTime;
 
-      // 6b. Response Privacy Validation & PII/PHI Redaction (AI-10.9-05)
-      const responsePrivacy = this.privacyGuard.validateAndSanitizeResponse(
-        validation.adjustedAnswer,
-      );
-      const finalAnswer = responsePrivacy.sanitizedAnswer;
-      const finalGrounded = responsePrivacy.safe ? validation.isGrounded : false;
-      const finalCitations = responsePrivacy.safe ? validation.verifiedCitations : [];
-      const finalAbstentionReason = responsePrivacy.safe
-        ? validation.abstentionReason
-        : (responsePrivacy.reasonCode ?? 'RESPONSE_PRIVACY_BLOCKED');
+      // 6b-9. Final Response Privacy Validation, Turn Persistence, Observability & Assembly
+      return await this.runResponseFinalizeSpan(
+        async () => {
+          const responsePrivacy = this.privacyGuard.validateAndSanitizeResponse(
+            validation.adjustedAnswer,
+          );
+          const finalAnswer = responsePrivacy.sanitizedAnswer;
+          const finalGrounded = responsePrivacy.safe ? validation.isGrounded : false;
+          const finalCitations = responsePrivacy.safe ? validation.verifiedCitations : [];
+          const finalAbstentionReason = responsePrivacy.safe
+            ? validation.abstentionReason
+            : (responsePrivacy.reasonCode ?? 'RESPONSE_PRIVACY_BLOCKED');
 
-      // 7. Record turn in persistent/in-memory session if conversation tracking is enabled
-      if (command.conversationId) {
-        await this.historyManager.recordTurn({
-          tenantId,
-          userId: command.authContext.userId,
-          conversationId: command.conversationId,
-          query,
-          answer: finalAnswer,
-        });
-      }
+          // 7. Record turn in persistent/in-memory session if conversation tracking is enabled
+          if (command.conversationId) {
+            await this.historyManager.recordTurn({
+              tenantId,
+              userId: command.authContext.userId,
+              conversationId: command.conversationId,
+              query,
+              answer: finalAnswer,
+            });
+          }
 
-      const totalDurationMs = Math.round(performance.now() - startTime);
+          const totalDurationMs = Math.round(performance.now() - startTime);
 
-      // 8. Record telemetry log for successful/ungrounded generation
-      this.observability.recordGeneration({
-        requestId,
-        correlationId,
-        tenantId,
-        userId: command.authContext.userId,
-        query,
-        modelIdentifier: generationResult.modelIdentifier,
-        promptVersion: generationResult.promptVersion,
-        retrievalCount: retrievalResult.chunks.length,
-        contextChunkCount: constructedContext.includedChunks.length,
-        inputTokenEstimate: constructedContext.totalContextTokens,
-        outputTokenCount: generationResult.completionTokens,
-        retrievalDurationMs,
-        contextDurationMs,
-        generationDurationMs,
-        validationDurationMs,
-        totalDurationMs,
-        retryCount: 0,
-        outcome: finalGrounded ? 'SUCCESS' : 'UNGROUNDED',
-        citationCount: finalCitations.length,
-        isGrounded: finalGrounded,
-        abstentionReason: finalAbstentionReason ?? undefined,
-      });
+          // 8. Record telemetry log for successful/ungrounded generation
+          this.observability.recordGeneration({
+            requestId,
+            correlationId,
+            tenantId,
+            userId: command.authContext.userId,
+            query,
+            modelIdentifier: generationResult.modelIdentifier,
+            promptVersion: generationResult.promptVersion,
+            retrievalCount: retrievalResult.chunks.length,
+            contextChunkCount: constructedContext.includedChunks.length,
+            inputTokenEstimate: constructedContext.totalContextTokens,
+            outputTokenCount: generationResult.completionTokens,
+            retrievalDurationMs,
+            contextDurationMs,
+            generationDurationMs,
+            validationDurationMs,
+            totalDurationMs,
+            retryCount: 0,
+            outcome: finalGrounded ? 'SUCCESS' : 'UNGROUNDED',
+            citationCount: finalCitations.length,
+            isGrounded: finalGrounded,
+            abstentionReason: finalAbstentionReason ?? undefined,
+          });
 
-      // 9. Enforce final grounded response contract
-      return RAGAnswer.create({
-        answer: finalAnswer,
-        grounded: finalGrounded,
-        sources: finalCitations,
-        metadata: {
-          model: generationResult.modelIdentifier,
-          retrievalCount: retrievalResult.chunks.length,
-          latencyMs: totalDurationMs,
-          finishReason: finalAbstentionReason ?? generationResult.finishReason,
+          // 9. Enforce final grounded response contract
+          return RAGAnswer.create({
+            answer: finalAnswer,
+            grounded: finalGrounded,
+            sources: finalCitations,
+            metadata: {
+              model: generationResult.modelIdentifier,
+              retrievalCount: retrievalResult.chunks.length,
+              latencyMs: totalDurationMs,
+              finishReason: finalAbstentionReason ?? generationResult.finishReason,
+            },
+          });
         },
-      });
+        {
+          retrievalCount: retrievalResult.chunks.length,
+          selectedChunks: constructedContext.includedChunks.length,
+          model: generationResult.modelIdentifier,
+          correlationId,
+          requestId,
+        },
+      );
     } catch (error: unknown) {
       const totalDurationMs = Math.round(performance.now() - startTime);
       let outcome: GenerationOutcome = 'PROVIDER_ERROR';
@@ -855,5 +907,247 @@ export class RAGOrchestratorService implements IGenerateGroundedAnswerUseCase {
           reason: 'DOCUMENT_NOT_FOUND',
         };
     }
+  }
+
+  private async executeQueryInitialization(
+    command: GenerateGroundedAnswerCommand,
+    requestId: string,
+    correlationId: string,
+  ): Promise<{
+    tenantId: string;
+    query: string;
+    promptPrivacy: ReturnType<ConversationPrivacyGuardService['evaluatePrompt']>;
+  }> {
+    const initializeCore = () => {
+      // 1. Mandatory server-side authorization and query validation
+      if (
+        !command.authContext ||
+        !command.authContext.tenantId ||
+        command.authContext.tenantId.trim().length === 0
+      ) {
+        throw new UnauthorizedRetrievalException('Tenant identification is required.');
+      }
+
+      if (
+        !command.query ||
+        typeof command.query !== 'string' ||
+        command.query.trim().length === 0
+      ) {
+        throw new EmptyRetrievalQueryException('Query string must be non-empty.');
+      }
+
+      const tenantId = command.authContext.tenantId.trim();
+      const query = command.query.trim();
+
+      // 1.1 Pre-retrieval Prompt Privacy Boundary Gate (AI-10.9-05)
+      // Prevents prohibited clinical/patient-record/PHI prompts from reaching retrieval embeddings or LLM providers.
+      const promptPrivacy = this.privacyGuard.evaluatePrompt(query);
+
+      return { tenantId, query, promptPrivacy };
+    };
+
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return initializeCore();
+    }
+
+    return this.runTracer.runInSpan(
+      {
+        name: RAG_TRACE_OPERATIONS.QUERY_INITIALIZE,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'rag',
+          operation: RAG_TRACE_OPERATIONS.QUERY_INITIALIZE,
+          correlation_id: correlationId,
+          request_id: requestId,
+          execution_id: requestId,
+        },
+        tags: ['subsystem:rag', `op:${RAG_TRACE_OPERATIONS.QUERY_INITIALIZE}`],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const result = initializeCore();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const status =
+            result.promptPrivacy.classification === 'PROHIBITED_CLINICAL_OR_PHI'
+              ? 'ABSTAINED'
+              : 'SUCCESS';
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.QUERY_INITIALIZE,
+            status,
+            outcome: status,
+            query_length: result.query.length,
+            privacy_classification: result.promptPrivacy.classification,
+            duration_ms: durationMs,
+          });
+          return result;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.QUERY_INITIALIZE,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
+  }
+
+  private async runCitationValidationSpan<
+    T extends {
+      readonly isGrounded: boolean;
+      readonly adjustedAnswer: string;
+      readonly verifiedCitations: ReturnType<
+        ICitationValidatorPort['validateResponse']
+      >['verifiedCitations'];
+      readonly unverifiedChunkIds: readonly string[];
+      readonly abstentionReason?: string | null;
+    },
+  >(
+    fn: () => T,
+    params: {
+      citationsCheckedCount: number;
+      correlationId: string;
+      requestId: string;
+    },
+  ): Promise<T> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return fn();
+    }
+
+    const strategy = 'request_scoped_evidence_pool';
+    return this.runTracer.runInSpan(
+      {
+        name: RAG_TRACE_OPERATIONS.CITATIONS_VALIDATE,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'rag',
+          operation: RAG_TRACE_OPERATIONS.CITATIONS_VALIDATE,
+          citation_validation_strategy: strategy,
+          correlation_id: params.correlationId,
+          request_id: params.requestId,
+          execution_id: params.requestId,
+        },
+        tags: ['subsystem:rag', `op:${RAG_TRACE_OPERATIONS.CITATIONS_VALIDATE}`],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const validation = fn();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const status = validation.isGrounded ? 'SUCCESS' : 'ABSTAINED';
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.CITATIONS_VALIDATE,
+            status,
+            outcome: status,
+            citation_validation_strategy: strategy,
+            citations_checked_count: params.citationsCheckedCount,
+            valid_citations_count: validation.verifiedCitations.length,
+            invalid_citations_count: validation.unverifiedChunkIds.length,
+            grounded: validation.isGrounded,
+            ...(validation.abstentionReason
+              ? { abstention_reason: validation.abstentionReason }
+              : {}),
+            duration_ms: durationMs,
+          });
+          return validation;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.CITATIONS_VALIDATE,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            citation_validation_strategy: strategy,
+            citations_checked_count: params.citationsCheckedCount,
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
+  }
+
+  private async runResponseFinalizeSpan(
+    fn: () => Promise<RAGAnswer>,
+    params: {
+      retrievalCount: number;
+      selectedChunks: number;
+      model: string;
+      correlationId: string;
+      requestId: string;
+    },
+  ): Promise<RAGAnswer> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return fn();
+    }
+
+    return this.runTracer.runInSpan(
+      {
+        name: RAG_TRACE_OPERATIONS.RESPONSE_FINALIZE,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'rag',
+          operation: RAG_TRACE_OPERATIONS.RESPONSE_FINALIZE,
+          model: params.model,
+          correlation_id: params.correlationId,
+          request_id: params.requestId,
+          execution_id: params.requestId,
+        },
+        tags: ['subsystem:rag', `op:${RAG_TRACE_OPERATIONS.RESPONSE_FINALIZE}`],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const answer = await fn();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const status = answer.grounded ? 'SUCCESS' : 'ABSTAINED';
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RESPONSE_FINALIZE,
+            status,
+            outcome: status,
+            grounded: answer.grounded,
+            retrieval_count: params.retrievalCount,
+            selected_chunks: params.selectedChunks,
+            citation_count: answer.sources.length,
+            ...(answer.metadata?.finishReason
+              ? { finish_reason: answer.metadata.finishReason }
+              : {}),
+            ...(typeof answer.metadata?.latencyMs === 'number'
+              ? { total_duration_ms: answer.metadata.latencyMs }
+              : {}),
+            duration_ms: durationMs,
+          });
+          return answer;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RESPONSE_FINALIZE,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            retrieval_count: params.retrievalCount,
+            selected_chunks: params.selectedChunks,
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
   }
 }

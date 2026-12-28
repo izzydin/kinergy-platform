@@ -18,6 +18,9 @@ import {
 } from '../../agent/contracts/scheduling-turn-budget';
 import { SchedulingRoutingClassifierService } from '../../agent/services/scheduling-routing-classifier.service';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
+import { SCHEDULING_TRACE_OPERATIONS } from '../../observability/scheduling-trace-topology';
 
 /**
  * Adapter bridging AI-09.3 conversation turn execution to the AI-08 RAG grounded generation pipeline.
@@ -43,6 +46,9 @@ export class RAGTurnPipelineAdapter implements IRAGTurnPipelinePort {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     private readonly metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {}
 
   public async executeTurn(command: RAGTurnExecutionCommand): Promise<RAGTurnExecutionResult> {
@@ -99,50 +105,15 @@ export class RAGTurnPipelineAdapter implements IRAGTurnPipelinePort {
       );
       try {
         const routingStartedAt = Date.now();
-        let hasActiveWorkflow: boolean;
-        let activePhase: string | null;
-        try {
-          const inspected = await this.schedulingTurnRouter.inspectActiveWorkflow(command);
-          hasActiveWorkflow = inspected.hasActiveWorkflow;
-          activePhase = inspected.activePhase;
-        } catch (inspectError: unknown) {
-          const sanitized = AiFailureClassifier.sanitizeErrorMessage(
-            inspectError instanceof Error ? inspectError.message : 'Workflow inspection failed',
-          );
-          this.logger.warn(
-            `Scheduling workflow inspection failed for turn '${command.turnId}': ${sanitized}`,
-          );
-          return {
-            outcome: 'FAILED',
-            content: '',
-            isGrounded: false,
-            sources: [],
-            metadata: {
-              model: 'langgraph-scheduling-router',
-              retrievalCount: 0,
-              latencyMs: Date.now() - routingStartedAt,
-              finishReason: 'routing_inspection_failed',
-            },
-            errorCode: 'ROUTING_INSPECTION_FAILED',
-            errorMessage: 'No se pudo verificar el estado de la conversación de agendamiento.',
-          };
+        const routingDecision = await this.runRoutingDecisionSpan(
+          command,
+          budget,
+          routingStartedAt,
+        );
+        if ('earlyFailure' in routingDecision) {
+          return routingDecision.earlyFailure;
         }
-
-        const recentContext = command.canonicalHistory.slice(-4).map((m) => ({
-          role: (m.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
-          content: m.content,
-        }));
-
-        const classification = await this.schedulingRoutingClassifier.classifyTurn({
-          currentMessage: command.userPrompt,
-          recentContext,
-          hasActiveWorkflow,
-          activePhase,
-          correlationId: command.correlationId,
-          executionId: command.turnId,
-          signal: command.signal,
-          turnBudget: budget,
-        });
+        const { classification, hasActiveWorkflow } = routingDecision;
 
         if (classification.errorCode) {
           this.metricsService?.recordRequestFailed({
@@ -368,5 +339,152 @@ export class RAGTurnPipelineAdapter implements IRAGTurnPipelinePort {
       }
     }
     return Array.from(scopes);
+  }
+
+  private async runRoutingDecisionSpan(
+    command: RAGTurnExecutionCommand,
+    budget: ReturnType<typeof createSchedulingTurnBudget>['budget'],
+    routingStartedAt: number,
+  ): Promise<
+    | { readonly earlyFailure: RAGTurnExecutionResult }
+    | {
+        readonly classification: Awaited<
+          ReturnType<SchedulingRoutingClassifierService['classifyTurn']>
+        >;
+        readonly hasActiveWorkflow: boolean;
+      }
+  > {
+    const executeRouting = async (): Promise<
+      | { readonly earlyFailure: RAGTurnExecutionResult }
+      | {
+          readonly classification: Awaited<
+            ReturnType<SchedulingRoutingClassifierService['classifyTurn']>
+          >;
+          readonly hasActiveWorkflow: boolean;
+          readonly activePhase: string | null;
+        }
+    > => {
+      let hasActiveWorkflow: boolean;
+      let activePhase: string | null;
+      try {
+        const inspected = await this.schedulingTurnRouter!.inspectActiveWorkflow(command);
+        hasActiveWorkflow = inspected.hasActiveWorkflow;
+        activePhase = inspected.activePhase;
+      } catch (inspectError: unknown) {
+        const sanitized = AiFailureClassifier.sanitizeErrorMessage(
+          inspectError instanceof Error ? inspectError.message : 'Workflow inspection failed',
+        );
+        this.logger.warn(
+          `Scheduling workflow inspection failed for turn '${command.turnId}': ${sanitized}`,
+        );
+        return {
+          earlyFailure: {
+            outcome: 'FAILED' as const,
+            content: '',
+            isGrounded: false,
+            sources: [],
+            metadata: {
+              model: 'langgraph-scheduling-router',
+              retrievalCount: 0,
+              latencyMs: Date.now() - routingStartedAt,
+              finishReason: 'routing_inspection_failed',
+            },
+            errorCode: 'ROUTING_INSPECTION_FAILED',
+            errorMessage: 'No se pudo verificar el estado de la conversación de agendamiento.',
+          },
+        };
+      }
+
+      const recentContext = command.canonicalHistory.slice(-4).map((m) => ({
+        role: (m.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
+        content: m.content,
+      }));
+
+      const classification = await this.schedulingRoutingClassifier!.classifyTurn({
+        currentMessage: command.userPrompt,
+        recentContext,
+        hasActiveWorkflow,
+        activePhase,
+        correlationId: command.correlationId,
+        executionId: command.turnId,
+        signal: command.signal,
+        turnBudget: budget,
+      });
+
+      return { classification, hasActiveWorkflow, activePhase };
+    };
+
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      const res = await executeRouting();
+      return 'earlyFailure' in res
+        ? { earlyFailure: res.earlyFailure }
+        : { classification: res.classification, hasActiveWorkflow: res.hasActiveWorkflow };
+    }
+
+    return this.runTracer.runInSpan(
+      {
+        name: SCHEDULING_TRACE_OPERATIONS.ROUTE,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'scheduling',
+          operation: SCHEDULING_TRACE_OPERATIONS.ROUTE,
+          ...(command.correlationId ? { correlation_id: command.correlationId } : {}),
+          ...(command.requestId ? { request_id: command.requestId } : {}),
+          execution_id: command.turnId,
+        },
+        tags: ['subsystem:scheduling', `op:${SCHEDULING_TRACE_OPERATIONS.ROUTE}`],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const res = await executeRouting();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          if ('earlyFailure' in res) {
+            run.setOutputs({
+              operation: SCHEDULING_TRACE_OPERATIONS.ROUTE,
+              status: 'FAILED',
+              outcome: 'FAILED',
+              error_code: res.earlyFailure.errorCode,
+              duration_ms: durationMs,
+            });
+            return { earlyFailure: res.earlyFailure };
+          }
+          const c = res.classification;
+          const status = c.errorCode ? 'FAILED' : 'SUCCESS';
+          run.setOutputs({
+            operation: SCHEDULING_TRACE_OPERATIONS.ROUTE,
+            status,
+            outcome: status,
+            has_active_workflow: res.hasActiveWorkflow,
+            ...(res.activePhase ? { active_phase: res.activePhase } : {}),
+            awaiting_confirmation: res.activePhase === 'AWAITING_CONFIRMATION',
+            routing_category: c.category,
+            intent: c.intent,
+            routing_source: c.source,
+            needs_clarification: c.needsClarification,
+            ...(c.errorCode ? { error_code: c.errorCode } : {}),
+            duration_ms: durationMs,
+          });
+          return {
+            classification: c,
+            hasActiveWorkflow: res.hasActiveWorkflow,
+          };
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: SCHEDULING_TRACE_OPERATIONS.ROUTE,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
   }
 }

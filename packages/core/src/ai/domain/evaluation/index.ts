@@ -15,3 +15,6 @@ export * from './judge-calibration';
 export * from './dataset-review-workflow';
 export * from './performance-benchmark.contracts';
 export * from './performance-benchmark-aggregator';
+export * from './rag-evaluator.contracts';
+export * from './deterministic-retrieval-evaluators';
+export * from './deterministic-citation-evaluators';

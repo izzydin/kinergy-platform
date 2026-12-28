@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   BaseCheckpointSaver,
   ChannelVersions,
@@ -11,6 +11,9 @@ import {
   getCheckpointId,
 } from '@langchain/langgraph-checkpoint';
 import { PrismaService } from '../../../platform/persistence/prisma/prisma.service';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_RUN_TRACER_PORT, type IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
+import { SCHEDULING_TRACE_OPERATIONS } from '../../observability/scheduling-trace-topology';
 import {
   ILangGraphCheckpointerProvider,
   LangGraphCheckpointerBackend,
@@ -34,7 +37,12 @@ export class PrismaLangGraphCheckpointerAdapter
 {
   private readonly logger = new Logger(PrismaLangGraphCheckpointerAdapter.name);
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
+  ) {
     super();
   }
 
@@ -61,6 +69,75 @@ export class PrismaLangGraphCheckpointerAdapter
   }
 
   public async getTuple(config: RunnableConfig): Promise<CheckpointTuple | undefined> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return this.getTupleInternal(config);
+    }
+
+    const opName = SCHEDULING_TRACE_OPERATIONS.checkpoint('get_tuple');
+    return this.runTracer.runInSpan(
+      {
+        name: opName,
+        runType: 'chain',
+        metadata: {
+          subsystem: 'scheduling',
+          operation: opName,
+          checkpoint_backend: 'postgres',
+        },
+        tags: ['subsystem:scheduling', 'checkpoint:postgres', `op:${opName}`],
+      },
+      async (run) => {
+        const startedAt = performance.now();
+        try {
+          const tuple = await this.getTupleInternal(config);
+          const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+          try {
+            const outcome = tuple ? 'FOUND' : 'NOT_FOUND';
+            run.setMetadata({
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: outcome,
+              ...(tuple ? { pending_writes_count: tuple.pendingWrites?.length ?? 0 } : {}),
+            });
+            run.setOutputs({
+              operation: opName,
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: outcome,
+              ...(tuple ? { pending_writes_count: tuple.pendingWrites?.length ?? 0 } : {}),
+              duration_ms: durationMs,
+            });
+            run.setOutcome(tuple ? 'SUCCESS' : 'EMPTY');
+          } catch {
+            // Telemetry failures must never fail checkpoint retrieval.
+          }
+          return tuple;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+          try {
+            const classified = classifyAiException(err);
+            run.setMetadata({
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'FAILED',
+              error_category: classified.errorCategory,
+              error_code: classified.errorCode,
+            });
+            run.setOutputs({
+              operation: opName,
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'FAILED',
+              error_category: classified.errorCategory,
+              error_code: classified.errorCode,
+              duration_ms: durationMs,
+            });
+            run.setOutcome('FAILED');
+          } catch {
+            // Ignore telemetry errors.
+          }
+          throw err;
+        }
+      },
+    );
+  }
+
+  private async getTupleInternal(config: RunnableConfig): Promise<CheckpointTuple | undefined> {
     const tenantId = this.requireTenantId(config);
     const threadId = this.requireThreadId(config);
     const checkpointNs = this.getCheckpointNs(config);
@@ -151,6 +228,77 @@ export class PrismaLangGraphCheckpointerAdapter
     config: RunnableConfig,
     checkpoint: Checkpoint,
     metadata: CheckpointMetadata,
+    newVersions: ChannelVersions,
+  ): Promise<RunnableConfig> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return this.putInternal(config, checkpoint, metadata, newVersions);
+    }
+
+    const opName = SCHEDULING_TRACE_OPERATIONS.checkpoint('put');
+    return this.runTracer.runInSpan(
+      {
+        name: opName,
+        runType: 'chain',
+        metadata: {
+          subsystem: 'scheduling',
+          operation: opName,
+          checkpoint_backend: 'postgres',
+        },
+        tags: ['subsystem:scheduling', 'checkpoint:postgres', `op:${opName}`],
+      },
+      async (run) => {
+        const startedAt = performance.now();
+        try {
+          const nextConfig = await this.putInternal(config, checkpoint, metadata, newVersions);
+          const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+          try {
+            run.setMetadata({
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'PERSISTED',
+            });
+            run.setOutputs({
+              operation: opName,
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'PERSISTED',
+              duration_ms: durationMs,
+            });
+            run.setOutcome('SUCCESS');
+          } catch {
+            // Telemetry failures must never fail checkpoint persistence.
+          }
+          return nextConfig;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+          try {
+            const classified = classifyAiException(err);
+            run.setMetadata({
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'FAILED',
+              error_category: classified.errorCategory,
+              error_code: classified.errorCode,
+            });
+            run.setOutputs({
+              operation: opName,
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'FAILED',
+              error_category: classified.errorCategory,
+              error_code: classified.errorCode,
+              duration_ms: durationMs,
+            });
+            run.setOutcome('FAILED');
+          } catch {
+            // Ignore telemetry errors.
+          }
+          throw err;
+        }
+      },
+    );
+  }
+
+  private async putInternal(
+    config: RunnableConfig,
+    checkpoint: Checkpoint,
+    metadata: CheckpointMetadata,
     _newVersions: ChannelVersions,
   ): Promise<RunnableConfig> {
     const tenantId = this.requireTenantId(config);
@@ -203,6 +351,81 @@ export class PrismaLangGraphCheckpointerAdapter
   }
 
   public async putWrites(
+    config: RunnableConfig,
+    writes: PendingWrite[],
+    taskId: string,
+    taskPath = '',
+  ): Promise<void> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return this.putWritesInternal(config, writes, taskId, taskPath);
+    }
+
+    const opName = SCHEDULING_TRACE_OPERATIONS.checkpoint('put_writes');
+    return this.runTracer.runInSpan(
+      {
+        name: opName,
+        runType: 'chain',
+        metadata: {
+          subsystem: 'scheduling',
+          operation: opName,
+          checkpoint_backend: 'postgres',
+          pending_writes_count: writes.length,
+        },
+        tags: ['subsystem:scheduling', 'checkpoint:postgres', `op:${opName}`],
+      },
+      async (run) => {
+        const startedAt = performance.now();
+        try {
+          await this.putWritesInternal(config, writes, taskId, taskPath);
+          const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+          try {
+            run.setMetadata({
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'PERSISTED',
+              pending_writes_count: writes.length,
+            });
+            run.setOutputs({
+              operation: opName,
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'PERSISTED',
+              pending_writes_count: writes.length,
+              duration_ms: durationMs,
+            });
+            run.setOutcome('SUCCESS');
+          } catch {
+            // Telemetry failures must never fail pending-write persistence.
+          }
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+          try {
+            const classified = classifyAiException(err);
+            run.setMetadata({
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'FAILED',
+              pending_writes_count: writes.length,
+              error_category: classified.errorCategory,
+              error_code: classified.errorCode,
+            });
+            run.setOutputs({
+              operation: opName,
+              checkpoint_backend: 'postgres',
+              checkpoint_outcome: 'FAILED',
+              pending_writes_count: writes.length,
+              error_category: classified.errorCategory,
+              error_code: classified.errorCode,
+              duration_ms: durationMs,
+            });
+            run.setOutcome('FAILED');
+          } catch {
+            // Ignore telemetry errors.
+          }
+          throw err;
+        }
+      },
+    );
+  }
+
+  private async putWritesInternal(
     config: RunnableConfig,
     writes: PendingWrite[],
     taskId: string,

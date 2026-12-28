@@ -22,7 +22,9 @@ import { AI_EMBEDDING_PROVIDER_TOKEN, AI_CONFIG_TOKEN } from '../../ai.tokens';
 import { AiConfiguration } from '../../config/ai.config';
 import { classifyAiException } from '../../observability/ai-exception-classifier';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
 import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import { RAG_TRACE_OPERATIONS } from '../../observability/rag-trace-topology';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -65,6 +67,9 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
     @Optional()
     @Inject(AI_TRACING_SERVICE)
     tracingService?: AiTracingService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
     this.metricsService = metricsService ?? new AiMetricsService();
@@ -90,9 +95,77 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
         },
       },
       async (span) => {
-        const result = await this.executeQueryEmbedding(command, provider, configuredModel);
-        span.setAttribute('ai.embedding.dimensions', result.dimensions);
-        return result;
+        const retryState = { retryCount: 0 };
+        const runCore = async (): Promise<QueryEmbeddingResult> => {
+          const result = await this.executeQueryEmbedding(
+            command,
+            provider,
+            configuredModel,
+            retryState,
+          );
+          span.setAttribute('ai.embedding.dimensions', result.dimensions);
+          return result;
+        };
+
+        if (!this.runTracer || !this.runTracer.isEnabled()) {
+          return runCore();
+        }
+
+        return this.runTracer.runInSpan(
+          {
+            name: RAG_TRACE_OPERATIONS.EMBEDDING_GENERATE,
+            runType: 'embedding',
+            metadata: {
+              service: 'kinergy-api',
+              environment: process.env.NODE_ENV ?? 'development',
+              subsystem: 'rag',
+              operation: RAG_TRACE_OPERATIONS.EMBEDDING_GENERATE,
+              provider,
+              model: configuredModel,
+            },
+            tags: [
+              'subsystem:rag',
+              `op:${RAG_TRACE_OPERATIONS.EMBEDDING_GENERATE}`,
+              `provider:${provider}`,
+              `model:${configuredModel}`,
+            ],
+          },
+          async (run) => {
+            const spanStart = performance.now();
+            try {
+              const result = await runCore();
+              const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+              run.setOutputs({
+                operation: RAG_TRACE_OPERATIONS.EMBEDDING_GENERATE,
+                status: 'SUCCESS',
+                outcome: 'SUCCESS',
+                embedding_dimensions: result.dimensions,
+                retry_count: retryState.retryCount,
+                duration_ms: durationMs,
+              });
+              return result;
+            } catch (err: unknown) {
+              const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+              const classified = classifyAiException(err);
+              const status =
+                classified.errorCategory === 'CANCELLED'
+                  ? 'CANCELLED'
+                  : classified.errorCategory === 'PROVIDER_TIMEOUT'
+                    ? 'TIMEOUT'
+                    : 'FAILED';
+              run.setOutputs({
+                operation: RAG_TRACE_OPERATIONS.EMBEDDING_GENERATE,
+                status,
+                outcome: status,
+                retry_count: retryState.retryCount,
+                error_category: classified.errorCategory,
+                error_code: classified.errorCode,
+                duration_ms: durationMs,
+              });
+              throw err;
+            }
+          },
+        );
       },
     );
   }
@@ -101,6 +174,7 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
     command: GenerateQueryEmbeddingCommand,
     provider: string,
     configuredModel: string,
+    retryState: { retryCount: number },
   ): Promise<QueryEmbeddingResult> {
     const startTime = Date.now();
     const startPerf = performance.now();
@@ -116,7 +190,7 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
 
     try {
       // 1. Validate & Normalize Query Input
-      const normalizedQuery = this.validateAndNormalizeQuery(command.query);
+      const normalizedQuery = await this.runNormalizeSpan(command.query);
 
       // 2. Validate Model Identity / Profile Compatibility
       await this.validateProfileCompatibility(command.expectedProfile);
@@ -138,6 +212,7 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
         timeoutMs,
         maxRetries,
         command.signal,
+        retryState,
       );
 
       // 5. Output Validation: Array Presence & Dimensions
@@ -220,6 +295,59 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
 
   // --- Private Helpers ---
 
+  private async runNormalizeSpan(query: string): Promise<string> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return this.validateAndNormalizeQuery(query);
+    }
+
+    const normalizationConfig = `nfkc_max_${QueryEmbeddingService.MAX_QUERY_LENGTH}`;
+    return this.runTracer.runInSpan(
+      {
+        name: RAG_TRACE_OPERATIONS.QUERY_NORMALIZE,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'rag',
+          operation: RAG_TRACE_OPERATIONS.QUERY_NORMALIZE,
+          normalization_strategy: 'trim_nfkc',
+          normalization_config: normalizationConfig,
+        },
+        tags: ['subsystem:rag', `op:${RAG_TRACE_OPERATIONS.QUERY_NORMALIZE}`],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const normalized = this.validateAndNormalizeQuery(query);
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.QUERY_NORMALIZE,
+            status: 'SUCCESS',
+            outcome: 'SUCCESS',
+            normalization_strategy: 'trim_nfkc',
+            normalization_config: normalizationConfig,
+            query_length: normalized.length,
+            duration_ms: durationMs,
+          });
+          return normalized;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.QUERY_NORMALIZE,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            normalization_strategy: 'trim_nfkc',
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
+  }
+
   private validateAndNormalizeQuery(query: string): string {
     if (!query || typeof query !== 'string') {
       throw new EmptyRetrievalQueryException('Retrieval query must be a non-empty string.');
@@ -295,12 +423,16 @@ export class QueryEmbeddingService implements IQueryEmbeddingUseCase {
     timeoutMs: number,
     maxRetries: number,
     externalSignal?: AbortSignal,
+    retryState?: { retryCount: number },
   ): Promise<number[]> {
     let attempts = 0;
     let lastError: unknown;
 
     while (attempts <= maxRetries) {
       attempts++;
+      if (retryState) {
+        retryState.retryCount = Math.max(0, attempts - 1);
+      }
       if (externalSignal?.aborted) {
         throw new GenerationCancelledException('Query embedding generation cancelled by caller.');
       }

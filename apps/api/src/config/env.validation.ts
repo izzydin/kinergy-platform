@@ -167,6 +167,32 @@ export const envSchema = z
       .string()
       .min(32, 'AI_PREVIEW_TOKEN_SECRET must be at least 32 characters long.')
       .optional(),
+    // LangSmith Optional Observability Configuration (AI-15.3)
+    AI_LANGSMITH_ENABLED: z
+      .union([z.boolean(), z.string()])
+      .transform((val) => (typeof val === 'boolean' ? val : val === 'true' || val === '1'))
+      .default(false),
+    AI_LANGSMITH_API_KEY: z.string().optional(),
+    AI_LANGSMITH_ENDPOINT: z.string().url().default('https://api.smith.langchain.com'),
+    AI_LANGSMITH_PROJECT: z.string().min(1).max(64).default('kinergy-dev'),
+    AI_LANGSMITH_SAMPLE_RATE: z.coerce.number().min(0).max(1).optional(),
+    AI_LANGSMITH_INPUTS_ENABLED: z
+      .union([z.boolean(), z.string()])
+      .transform((val) => (typeof val === 'boolean' ? val : val === 'true' || val === '1'))
+      .default(false),
+    AI_LANGSMITH_OUTPUTS_ENABLED: z
+      .union([z.boolean(), z.string()])
+      .transform((val) => (typeof val === 'boolean' ? val : val === 'true' || val === '1'))
+      .default(false),
+    AI_LANGSMITH_METADATA_ALLOW_HASHED_IDS: z
+      .union([z.boolean(), z.string()])
+      .transform((val) => (typeof val === 'boolean' ? val : val === 'true' || val === '1'))
+      .default(false),
+    AI_LANGSMITH_HMAC_SECRET: z.string().min(32).optional(),
+    AI_LANGSMITH_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(3000),
+    AI_LANGSMITH_FLUSH_TIMEOUT_MS: z.coerce.number().int().min(200).max(10000).default(2000),
+    AI_LANGSMITH_MAX_QUEUE_SIZE: z.coerce.number().int().min(50).max(5000).default(500),
+    AI_LANGSMITH_MAX_RETRIES: z.coerce.number().int().min(0).max(2).default(1),
     // Aliases for backwards compatibility
     AI_LLM_MODEL: z.string().optional(),
     AI_TIMEOUT_MS: z.coerce.number().positive().optional(),
@@ -415,6 +441,17 @@ export const envSchema = z
           code: z.ZodIssueCode.custom,
           message: 'Wildcard "*" is prohibited in AI_LANGGRAPH_CANARY_USER_IDS.',
           path: ['AI_LANGGRAPH_CANARY_USER_IDS'],
+        });
+      }
+      if (
+        data.AI_LANGSMITH_ENABLED &&
+        (!data.AI_LANGSMITH_API_KEY || data.AI_LANGSMITH_API_KEY.trim().length < 16)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'AI_LANGSMITH_API_KEY (min 16 characters) is required when AI_LANGSMITH_ENABLED is true in production.',
+          path: ['AI_LANGSMITH_API_KEY'],
         });
       }
     }

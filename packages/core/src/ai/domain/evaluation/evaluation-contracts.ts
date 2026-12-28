@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RagEvaluatorCategory, RagEvaluatorResult } from './rag-evaluator.contracts';
 
 // ============================================================================
 // 1. Identifiers, Enums & Error Taxonomy
@@ -384,6 +385,7 @@ export interface EvaluationCaseExecutionResult {
   readonly context?: EvaluationContextSnapshot;
   readonly generation?: NormalizedGenerationResult;
   readonly judgeVerdict?: JudgeVerdict;
+  readonly evaluatorResults?: readonly RagEvaluatorResult[];
   readonly metrics: readonly CaseMetricResult[];
   readonly error?: EvaluationError;
   readonly durationMs: number;
@@ -403,6 +405,22 @@ export interface ReproducibilitySnapshot {
   readonly codeRevision?: string;
 }
 
+export interface EvaluatorAggregateSummary {
+  readonly evaluatorId: string;
+  readonly evaluatorVersion: string;
+  readonly category: RagEvaluatorCategory;
+  readonly mode: 'DETERMINISTIC' | 'SEMANTIC' | 'HYBRID';
+  readonly totalCases: number;
+  readonly passCount: number;
+  readonly failCount: number;
+  readonly errorCount: number;
+  readonly skippedCount: number;
+  readonly notApplicableCount: number;
+  readonly meanScore: number | null;
+  readonly executionSuccessRate: number;
+  readonly errorRate: number;
+}
+
 export interface EvaluationRunReport {
   readonly reportVersion: '1.0.0';
   readonly runId: string;
@@ -420,6 +438,12 @@ export interface EvaluationRunReport {
     readonly errorCases: number;
   };
   readonly metricSummaries: readonly AggregatedMetricSummary[];
+  readonly evaluatorSummaries?: readonly EvaluatorAggregateSummary[];
+  readonly langsmithProvenance?: {
+    readonly datasetId: string;
+    readonly datasetVersionFingerprint: string;
+    readonly experimentRunId: string;
+  };
   readonly caseResults: readonly EvaluationCaseExecutionResult[];
   readonly runErrors: readonly EvaluationError[];
   readonly warnings: readonly string[];

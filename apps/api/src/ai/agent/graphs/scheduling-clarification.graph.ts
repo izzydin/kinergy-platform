@@ -2,6 +2,9 @@ import { AppointmentTypeEnum, ReschedulePolicy } from '@kinergy-platform/core';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { END, START, StateGraph } from '@langchain/langgraph';
 import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
+import { SCHEDULING_TRACE_OPERATIONS } from '../../observability/scheduling-trace-topology';
 import { PERMISSIONS } from '../../../platform/identity/authorization/permissions';
 import {
   ALL_APPOINTMENT_STATUSES,
@@ -135,36 +138,77 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
     private readonly identityResolver?: SchedulingIdentityResolverService,
     @Optional()
     private readonly toolBoundary?: SchedulingToolBoundaryService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {}
 
   public buildAndCompile(
     checkpointer?: BaseCheckpointSaver,
   ): CompiledGraphHandle<Partial<SchedulingAgentState>, SchedulingAgentState> {
     const workflow = new StateGraph(SchedulingAgentAnnotation)
-      .addNode('extract', async (state, config) => this.extractNode(state, config))
-      .addNode('normalize', (state, config) => this.normalizeNode(state, config))
-      .addNode('resolve_entities', async (state, config) => this.resolveEntitiesNode(state, config))
-      .addNode('check_availability', async (state, config) =>
-        this.checkAvailabilityNode(state, config),
+      .addNode('extract', (state, config) =>
+        this.runNodeSpan('extract', state, config, () => this.extractNode(state, config)),
       )
-      .addNode('prepare_booking', async (state, config) => this.prepareBookingNode(state, config))
-      .addNode('prepare_reschedule', async (state, config) =>
-        this.prepareRescheduleNode(state, config),
+      .addNode('normalize', (state, config) =>
+        this.runNodeSpan('normalize', state, config, () => this.normalizeNode(state, config)),
       )
-      .addNode('prepare_cancel', async (state, config) => this.prepareCancelNode(state, config))
-      .addNode('handle_confirmation', async (state, config) =>
-        this.handleConfirmationNode(state, config),
+      .addNode('resolve_entities', (state, config) =>
+        this.runNodeSpan('resolve_entities', state, config, () =>
+          this.resolveEntitiesNode(state, config),
+        ),
       )
-      .addNode('execute_booking', async (state, config) => this.executeBookingNode(state, config))
-      .addNode('execute_reschedule', async (state, config) =>
-        this.executeRescheduleNode(state, config),
+      .addNode('check_availability', (state, config) =>
+        this.runNodeSpan('check_availability', state, config, () =>
+          this.checkAvailabilityNode(state, config),
+        ),
       )
-      .addNode('execute_cancel', async (state, config) => this.executeCancelNode(state, config))
+      .addNode('prepare_booking', (state, config) =>
+        this.runNodeSpan('prepare_booking', state, config, () =>
+          this.prepareBookingNode(state, config),
+        ),
+      )
+      .addNode('prepare_reschedule', (state, config) =>
+        this.runNodeSpan('prepare_reschedule', state, config, () =>
+          this.prepareRescheduleNode(state, config),
+        ),
+      )
+      .addNode('prepare_cancel', (state, config) =>
+        this.runNodeSpan('prepare_cancel', state, config, () =>
+          this.prepareCancelNode(state, config),
+        ),
+      )
+      .addNode('handle_confirmation', (state, config) =>
+        this.runNodeSpan('handle_confirmation', state, config, () =>
+          this.handleConfirmationNode(state, config),
+        ),
+      )
+      .addNode('execute_booking', (state, config) =>
+        this.runNodeSpan('execute_booking', state, config, () =>
+          this.executeBookingNode(state, config),
+        ),
+      )
+      .addNode('execute_reschedule', (state, config) =>
+        this.runNodeSpan('execute_reschedule', state, config, () =>
+          this.executeRescheduleNode(state, config),
+        ),
+      )
+      .addNode('execute_cancel', (state, config) =>
+        this.runNodeSpan('execute_cancel', state, config, () =>
+          this.executeCancelNode(state, config),
+        ),
+      )
       .addNode('request_clarification', (state, config) =>
-        this.requestClarificationNode(state, config),
+        this.runNodeSpan('request_clarification', state, config, () =>
+          this.requestClarificationNode(state, config),
+        ),
       )
-      .addNode('mark_ready', (state, config) => this.markReadyNode(state, config))
-      .addNode('handle_failure', (_state, config) => this.handleFailureNode(config))
+      .addNode('mark_ready', (state, config) =>
+        this.runNodeSpan('mark_ready', state, config, () => this.markReadyNode(state, config)),
+      )
+      .addNode('handle_failure', (state, config) =>
+        this.runNodeSpan('handle_failure', state, config, () => this.handleFailureNode(config)),
+      )
       .addEdge(START, 'extract')
       .addConditionalEdges('extract', (state, config) => this.routeAfterExtract(state, config), {
         fail: 'handle_failure',
@@ -220,6 +264,115 @@ export class SchedulingClarificationGraph implements ILangGraphDefinition<
       Partial<SchedulingAgentState>,
       SchedulingAgentState
     >;
+  }
+
+  private async runNodeSpan(
+    nodeName: string,
+    state: SchedulingAgentState,
+    config: unknown,
+    fn: () => Partial<SchedulingAgentState> | Promise<Partial<SchedulingAgentState>>,
+  ): Promise<Partial<SchedulingAgentState>> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return fn();
+    }
+
+    const opName = SCHEDULING_TRACE_OPERATIONS.node(nodeName);
+    const trusted = this.getTrustedContext(config);
+    const previousPhase = state.phase;
+
+    return this.runTracer.runInSpan(
+      {
+        name: opName,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'scheduling',
+          operation: opName,
+          graph_id: this.graphId,
+          graph_node: nodeName,
+          ...(trusted?.executionId ? { execution_id: trusted.executionId } : {}),
+          ...(trusted?.correlationId ? { correlation_id: trusted.correlationId } : {}),
+          ...(trusted?.requestId ? { request_id: trusted.requestId } : {}),
+        },
+        tags: ['subsystem:scheduling', `op:${opName}`, `node:${nodeName}`],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const update = await fn();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const nextPhase = update.phase ?? previousPhase;
+          const transitionCategory =
+            nextPhase !== previousPhase ? 'PHASE_CHANGED' : 'PHASE_UNCHANGED';
+          const intent = update.intent ?? state.intent ?? 'UNKNOWN';
+          const status =
+            nextPhase === 'INTERRUPTED'
+              ? 'INTERRUPTED'
+              : nextPhase === 'FAILED'
+                ? 'FAILED'
+                : 'SUCCESS';
+
+          const opStatus =
+            update.validatedState?.bookingOperation?.status ??
+            update.validatedState?.rescheduleOperation?.status ??
+            update.validatedState?.cancelOperation?.status;
+          const confirmationOutcome =
+            nodeName === 'handle_confirmation'
+              ? opStatus === 'CONFIRMED'
+                ? 'CONFIRMED'
+                : opStatus === 'REJECTED'
+                  ? 'REJECTED'
+                  : nextPhase === 'AWAITING_CONFIRMATION'
+                    ? 'AMBIGUOUS'
+                    : nextPhase === 'NEEDS_CLARIFICATION'
+                      ? 'CLARIFICATION_REQUIRED'
+                      : undefined
+              : undefined;
+          const operationCategory =
+            nodeName === 'execute_booking'
+              ? 'CREATE'
+              : nodeName === 'execute_reschedule'
+                ? 'RESCHEDULE'
+                : nodeName === 'execute_cancel'
+                  ? 'CANCEL'
+                  : nodeName === 'check_availability'
+                    ? 'CHECK_AVAILABILITY'
+                    : undefined;
+
+          run.setOutputs({
+            operation: opName,
+            status,
+            outcome: status,
+            graph_id: this.graphId,
+            graph_node: nodeName,
+            previous_phase: previousPhase,
+            next_phase: nextPhase,
+            transition_category: transitionCategory,
+            intent,
+            duration_ms: durationMs,
+            ...(confirmationOutcome ? { confirmation_outcome: confirmationOutcome } : {}),
+            ...(operationCategory ? { operation_category: operationCategory } : {}),
+          });
+          return update;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: opName,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            graph_id: this.graphId,
+            graph_node: nodeName,
+            previous_phase: previousPhase,
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
   }
 
   private getExecutionKey(config: unknown): string {

@@ -5,6 +5,7 @@ import {
 } from '@kinergy-platform/core';
 import { AI_CONFIG_TOKEN } from '../ai.tokens';
 import type { AiConfiguration } from '../config/ai.config';
+import { AI_RUN_TRACER_PORT, type IAiRunTracerPort } from '../observability/ai-run-tracer.port';
 import { PrismaService } from '../../platform/persistence/prisma/prisma.service';
 import { SchedulingModule } from '../../scheduling/scheduling.module';
 import { SchedulingClarificationGraph } from './graphs/scheduling-clarification.graph';
@@ -63,6 +64,7 @@ import { TrustedExecutionContextService } from './security/trusted-execution-con
 export function createCheckpointerProvider(
   config: AiConfiguration,
   prisma?: PrismaService,
+  runTracer?: IAiRunTracerPort,
 ): ILangGraphCheckpointerProvider {
   const provider = config.langgraphCheckpointerProvider;
   if (provider !== 'memory' && provider !== 'postgres') {
@@ -81,7 +83,7 @@ export function createCheckpointerProvider(
         'PostgreSQL checkpointer requires PrismaService / DATABASE_URL to be configured.',
       );
     }
-    return new PrismaLangGraphCheckpointerAdapter(prisma);
+    return new PrismaLangGraphCheckpointerAdapter(prisma, runTracer);
   }
   return new InMemoryLangGraphCheckpointerAdapter();
 }
@@ -95,9 +97,13 @@ export function createCheckpointerProvider(
   providers: [
     {
       provide: LANGGRAPH_CHECKPOINTER_PROVIDER,
-      useFactory: (config: AiConfiguration, prisma?: PrismaService) =>
-        createCheckpointerProvider(config, prisma),
-      inject: [AI_CONFIG_TOKEN, { token: PrismaService, optional: true }],
+      useFactory: (config: AiConfiguration, prisma?: PrismaService, runTracer?: IAiRunTracerPort) =>
+        createCheckpointerProvider(config, prisma, runTracer),
+      inject: [
+        AI_CONFIG_TOKEN,
+        { token: PrismaService, optional: true },
+        { token: AI_RUN_TRACER_PORT, optional: true },
+      ],
     },
     LangGraphRuntimeAdapter,
     {

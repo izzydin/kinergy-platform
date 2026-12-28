@@ -1,9 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   AiFailureClassifier,
   RAGTurnExecutionCommand,
   RAGTurnExecutionResult,
 } from '@kinergy-platform/core';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
+import { SCHEDULING_TRACE_OPERATIONS } from '../../observability/scheduling-trace-topology';
 import { PERMISSIONS } from '../../../platform/identity/authorization/permissions';
 import type { TrustedAiContext } from '../../conversation/decorators/trusted-ai-context.decorator';
 import {
@@ -49,7 +52,12 @@ const DEFAULT_FACILITY_TIMEZONE = 'America/La_Paz';
 export class SchedulingTurnRouterService {
   private readonly logger = new Logger(SchedulingTurnRouterService.name);
 
-  constructor(private readonly continuityService: SchedulingConversationContinuityService) {}
+  constructor(
+    private readonly continuityService: SchedulingConversationContinuityService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
+  ) {}
 
   public isSchedulingEnabled(): boolean {
     return this.continuityService.isWorkflowEnabled();
@@ -91,6 +99,73 @@ export class SchedulingTurnRouterService {
   }
 
   public async executeSchedulingTurn(
+    command: RAGTurnExecutionCommand,
+    options?: {
+      readonly preExtractedOutcome?: SchedulingExtractionOutcome;
+      readonly preExtractedFailure?: SchedulingExtractionFailure;
+      readonly turnBudget?: SchedulingTurnBudget;
+    },
+  ): Promise<RAGTurnExecutionResult> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return this.executeSchedulingTurnCore(command, options);
+    }
+
+    const executionId = `exec_${command.turnId}_${command.attemptNumber}`;
+    const triggerCategory =
+      command.userMessageMetadata?.['schedulingAction'] !== undefined
+        ? 'STRUCTURED_ACTION'
+        : 'NATURAL_LANGUAGE';
+    return this.runTracer.runInSpan(
+      {
+        name: SCHEDULING_TRACE_OPERATIONS.ROOT,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'scheduling',
+          operation: SCHEDULING_TRACE_OPERATIONS.ROOT,
+          graph_id: SCHEDULING_CLARIFICATION_GRAPH_ID,
+          trigger_category: triggerCategory,
+          ...(command.correlationId ? { correlation_id: command.correlationId } : {}),
+          ...(command.requestId ? { request_id: command.requestId } : {}),
+          execution_id: executionId,
+        },
+        tags: ['subsystem:scheduling', `op:${SCHEDULING_TRACE_OPERATIONS.ROOT}`],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const result = await this.executeSchedulingTurnCore(command, options);
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          run.setOutputs({
+            operation: SCHEDULING_TRACE_OPERATIONS.ROOT,
+            status: result.outcome,
+            outcome: result.outcome,
+            graph_id: SCHEDULING_CLARIFICATION_GRAPH_ID,
+            trigger_category: triggerCategory,
+            ...(result.errorCode ? { error_code: result.errorCode } : {}),
+            duration_ms: durationMs,
+          });
+          return result;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: SCHEDULING_TRACE_OPERATIONS.ROOT,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            graph_id: SCHEDULING_CLARIFICATION_GRAPH_ID,
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
+  }
+
+  private async executeSchedulingTurnCore(
     command: RAGTurnExecutionCommand,
     options?: {
       readonly preExtractedOutcome?: SchedulingExtractionOutcome;

@@ -13,10 +13,13 @@ import { LoggingModule } from '../platform/logging/logging.module';
 import { AgentRuntimeModule } from './agent';
 import {
   AI_METRICS_SERVICE,
+  AI_RUN_TRACER_PORT,
   AI_TRACING_SERVICE,
   AiHttpTracingMiddleware,
   AiMetricsService,
   AiTracingService,
+  LangSmithRunTracerAdapter,
+  NoopRunTracerAdapter,
   INFERENCE_HEALTH_TRACKER,
   InferenceHealthTrackerService,
   ResourcePressureAnalyzerService,
@@ -218,6 +221,7 @@ import { PrismaService } from '../platform/persistence/prisma/prisma.service';
 import { StorageModule } from '../platform/storage/storage.module';
 import { IdentityModule } from '../platform/identity/identity.module';
 import { AiConversationModule } from './conversation/ai-conversation.module';
+import { AiConversationController } from './conversation/ai-conversation.controller';
 import {
   PrismaKnowledgeDocumentRepository,
   PrismaIngestionJobRepository,
@@ -255,6 +259,7 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         AiIngestionController,
         AiRAGController,
         AiDatasetReviewController,
+        AiConversationController,
       );
   }
 
@@ -636,6 +641,79 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
               .filter((v) => v.length > 0);
             return parsed.length > 0 ? parsed : undefined;
           })(),
+          // LangSmith Optional Observability Configuration (AI-15.3)
+          langsmithEnabled: (() => {
+            const raw = configService.get<string | boolean>(
+              'AI_LANGSMITH_ENABLED',
+              DEFAULT_AI_CONFIG.langsmithEnabled,
+            );
+            return raw === 'false' || raw === false ? false : Boolean(raw);
+          })(),
+          langsmithApiKey: configService.get<string>('AI_LANGSMITH_API_KEY'),
+          langsmithEndpoint:
+            configService.get<string>('AI_LANGSMITH_ENDPOINT') ??
+            DEFAULT_AI_CONFIG.langsmithEndpoint,
+          langsmithProject:
+            configService.get<string>('AI_LANGSMITH_PROJECT') ?? DEFAULT_AI_CONFIG.langsmithProject,
+          langsmithSampleRate: (() => {
+            const raw = configService.get<number>('AI_LANGSMITH_SAMPLE_RATE');
+            if (raw !== undefined && Number.isFinite(Number(raw))) {
+              return Math.min(1, Math.max(0, Number(raw)));
+            }
+            const nodeEnv = configService.get<string>('NODE_ENV', 'development');
+            return nodeEnv === 'production' ? 0.1 : 1.0;
+          })(),
+          langsmithInputsEnabled: (() => {
+            const raw = configService.get<string | boolean>(
+              'AI_LANGSMITH_INPUTS_ENABLED',
+              DEFAULT_AI_CONFIG.langsmithInputsEnabled,
+            );
+            return raw === 'false' || raw === false ? false : Boolean(raw);
+          })(),
+          langsmithOutputsEnabled: (() => {
+            const raw = configService.get<string | boolean>(
+              'AI_LANGSMITH_OUTPUTS_ENABLED',
+              DEFAULT_AI_CONFIG.langsmithOutputsEnabled,
+            );
+            return raw === 'false' || raw === false ? false : Boolean(raw);
+          })(),
+          langsmithMetadataAllowHashedIds: (() => {
+            const raw = configService.get<string | boolean>(
+              'AI_LANGSMITH_METADATA_ALLOW_HASHED_IDS',
+              DEFAULT_AI_CONFIG.langsmithMetadataAllowHashedIds,
+            );
+            return raw === 'false' || raw === false ? false : Boolean(raw);
+          })(),
+          langsmithHmacSecret: configService.get<string>('AI_LANGSMITH_HMAC_SECRET'),
+          langsmithTimeoutMs: Number(
+            configService.get<number>(
+              'AI_LANGSMITH_TIMEOUT_MS',
+              DEFAULT_AI_CONFIG.langsmithTimeoutMs,
+            ),
+          ),
+          langsmithFlushTimeoutMs: Number(
+            configService.get<number>(
+              'AI_LANGSMITH_FLUSH_TIMEOUT_MS',
+              DEFAULT_AI_CONFIG.langsmithFlushTimeoutMs,
+            ),
+          ),
+          langsmithMaxQueueSize: Number(
+            configService.get<number>(
+              'AI_LANGSMITH_MAX_QUEUE_SIZE',
+              DEFAULT_AI_CONFIG.langsmithMaxQueueSize,
+            ),
+          ),
+          langsmithMaxRetries: Number(
+            configService.get<number>(
+              'AI_LANGSMITH_MAX_RETRIES',
+              DEFAULT_AI_CONFIG.langsmithMaxRetries,
+            ),
+          ),
+          langsmithDatasetSyncEnabled:
+            configService.get<string | boolean>(
+              'AI_LANGSMITH_DATASET_SYNC_ENABLED',
+              DEFAULT_AI_CONFIG.langsmithDatasetSyncEnabled,
+            ) === true || configService.get<string>('AI_LANGSMITH_DATASET_SYNC_ENABLED') === 'true',
           // Aliases
           llmModel,
           timeoutMs: requestTimeoutMs,
@@ -676,13 +754,23 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
 
     const chatToolLlmProvider = {
       provide: CHAT_TOOL_LLM_PROVIDER_PORT,
-      useFactory: (aiConfig: AiConfiguration): IChatToolLLMProviderPort => {
+      useFactory: (
+        aiConfig: AiConfiguration,
+        metricsService: AiMetricsService,
+        tracingService: AiTracingService,
+        structuredLogger: StructuredAiLoggerService,
+      ): IChatToolLLMProviderPort => {
         if (!aiConfig.enabled || options.useMocks || aiConfig.llmProvider === 'mock') {
           return new MockChatToolLLMAdapter();
         }
-        return new OllamaChatToolLLMAdapter(aiConfig);
+        return new OllamaChatToolLLMAdapter(
+          aiConfig,
+          metricsService,
+          tracingService,
+          structuredLogger,
+        );
       },
-      inject: [AI_CONFIG_TOKEN],
+      inject: [AI_CONFIG_TOKEN, AI_METRICS_SERVICE, AI_TRACING_SERVICE, STRUCTURED_AI_LOGGER],
     };
 
     const embeddingProvider = {
@@ -1309,6 +1397,21 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
           provide: AI_TRACING_SERVICE,
           useExisting: AiTracingService,
         },
+        NoopRunTracerAdapter,
+        {
+          provide: AI_RUN_TRACER_PORT,
+          useFactory: (aiConfig: AiConfiguration, noop: NoopRunTracerAdapter) => {
+            if (
+              !aiConfig.enabled ||
+              !aiConfig.langsmithEnabled ||
+              process.env.OBSERVABILITY_ENABLED === 'false'
+            ) {
+              return noop;
+            }
+            return new LangSmithRunTracerAdapter(aiConfig);
+          },
+          inject: [AI_CONFIG_TOKEN, NoopRunTracerAdapter],
+        },
         AiHttpTracingMiddleware,
         DatasetReviewService,
         {
@@ -1346,6 +1449,8 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         AI_METRICS_SERVICE,
         AiTracingService,
         AI_TRACING_SERVICE,
+        NoopRunTracerAdapter,
+        AI_RUN_TRACER_PORT,
         KNOWLEDGE_DOCUMENT_REPOSITORY,
         KNOWLEDGE_DOCUMENT_REPOSITORY_PORT,
         INGESTION_JOB_REPOSITORY,

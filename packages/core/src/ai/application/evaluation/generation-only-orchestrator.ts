@@ -29,6 +29,7 @@ import {
   IQualityReportGenerator,
   ReproducibilitySnapshot,
 } from '../../domain/evaluation/evaluation-contracts';
+import { IRagEvaluator } from '../../domain/evaluation/rag-evaluator.contracts';
 import { aggregateRetrievalMetrics } from '../../domain/evaluation/deterministic-retrieval-metrics';
 import { RetrievalAuthContext } from '../../ports/inbound/semantic-search.use-case';
 import { GenerationEvaluationAdapter } from './generation-evaluation.adapter';
@@ -38,6 +39,7 @@ import {
   LlmJudgeAdapter,
   StructuredJudgeAssessment,
 } from './llm-judge.adapter';
+import { aggregateEvaluatorResults, RagEvaluatorSuiteRunner } from './rag-evaluator-suite';
 import { IRetrievalDatasetBundleLoader } from './retrieval-only-orchestrator';
 
 export interface GenerationOnlyOrchestrationContext {
@@ -52,6 +54,9 @@ export interface GenerationOnlyOrchestrationContext {
   readonly judgeDimensions?: readonly JudgeSemanticDimension[];
   readonly expectedTotalCases?: number;
   readonly expectedCategoryCounts?: Readonly<Record<PrimaryBusinessCategory, number>>;
+  readonly ragEvaluators?: readonly IRagEvaluator[];
+  readonly ragEvaluatorConfigs?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly langsmithProvenance?: EvaluationRunReport['langsmithProvenance'];
 }
 
 export interface GenerationCaseAuditDetail {
@@ -425,12 +430,45 @@ export class GenerationOnlyEvaluationOrchestrator implements IEvaluationOrchestr
         }
       }
 
+      let evaluatorResults: EvaluationCaseExecutionResult['evaluatorResults'];
+      if (context.ragEvaluators && context.ragEvaluators.length > 0) {
+        const suiteRunner = new RagEvaluatorSuiteRunner();
+        evaluatorResults = await suiteRunner.runCaseEvaluators(
+          context.ragEvaluators,
+          {
+            caseId: c.caseId,
+            datasetId: bundle.manifest.datasetId,
+            datasetVersion: bundle.manifest.version,
+            query: c.query,
+            language: c.language,
+            contextSnapshot: genOutcome.contextSnapshot,
+            contextChunks,
+            generation: genOutcome.result,
+            answerability,
+            expectedSources,
+            evaluationCriteria: ansRec?.generationGroundTruth.evaluationCriteria,
+            requiredClaims: ansRec?.generationGroundTruth.requiredClaims,
+          },
+          { configByEvaluatorId: context.ragEvaluatorConfigs, signal },
+        );
+        const existingIds = new Set(metrics.map((m) => m.metricId));
+        for (const er of evaluatorResults) {
+          for (const m of er.metrics) {
+            if (!existingIds.has(m.metricId)) {
+              existingIds.add(m.metricId);
+              metrics.push(m);
+            }
+          }
+        }
+      }
+
       caseResults.push({
         caseId: c.caseId,
         evaluationType: 'generation',
         status: detReport.anyFailed ? 'FAILED' : 'PASSED',
         context: genOutcome.contextSnapshot,
         generation: genOutcome.result,
+        evaluatorResults,
         metrics,
         durationMs: genOutcome.adapterDurationMs,
       });
@@ -453,6 +491,10 @@ export class GenerationOnlyEvaluationOrchestrator implements IEvaluationOrchestr
     else if (errorCases > 0 && passedCases + failedCases > 0) status = 'PARTIAL_COMPLETED';
     else if (errorCases > 0 && passedCases + failedCases === 0) status = 'FAILED';
 
+    const allEvaluatorResults = caseResults.flatMap((r) => r.evaluatorResults ?? []);
+    const evaluatorSummaries =
+      allEvaluatorResults.length > 0 ? aggregateEvaluatorResults(allEvaluatorResults) : undefined;
+
     const report: EvaluationRunReport = {
       reportVersion: '1.0.0',
       runId: request.runId,
@@ -470,6 +512,8 @@ export class GenerationOnlyEvaluationOrchestrator implements IEvaluationOrchestr
         errorCases,
       },
       metricSummaries: aggregateRetrievalMetrics(caseResults.flatMap((r) => r.metrics)),
+      evaluatorSummaries,
+      langsmithProvenance: context.langsmithProvenance,
       caseResults,
       runErrors,
       warnings,

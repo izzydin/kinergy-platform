@@ -19,7 +19,9 @@ import {
 import { AI_CONFIG_TOKEN, AI_LLM_PROVIDER_TOKEN } from '../../ai.tokens';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
 import { classifyAiException } from '../../observability/ai-exception-classifier';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
 import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import { RAG_TRACE_OPERATIONS } from '../../observability/rag-trace-topology';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -55,6 +57,9 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
     @Optional()
     @Inject(AI_TRACING_SERVICE)
     tracingService?: AiTracingService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
@@ -79,11 +84,91 @@ export class GroundedGenerationService implements IGroundedGenerationPort {
         },
       },
       async (span) => {
-        const res = await this.executeGroundedAnswer(command, span);
-        if (!res.grounded) {
-          span.setOutcome('ABSTAINED');
+        const runCore = async (): Promise<StructuredGenerationResult> => {
+          const res = await this.executeGroundedAnswer(command, span);
+          if (!res.grounded) {
+            span.setOutcome('ABSTAINED');
+          }
+          return res;
+        };
+
+        if (!this.runTracer || !this.runTracer.isEnabled()) {
+          return runCore();
         }
-        return res;
+
+        const temperature = command.temperature ?? this.config.chatTemperature ?? 0.2;
+        const maxTokens = command.maxTokens ?? this.config.chatMaxTokens ?? 512;
+        const modelConfig = `temp_${temperature}_max_${maxTokens}`;
+
+        return this.runTracer.runInSpan(
+          {
+            name: RAG_TRACE_OPERATIONS.LLM_GENERATE,
+            runType: 'llm',
+            metadata: {
+              service: 'kinergy-api',
+              environment: process.env.NODE_ENV ?? 'development',
+              subsystem: 'rag',
+              operation: RAG_TRACE_OPERATIONS.LLM_GENERATE,
+              provider,
+              model: modelIdentifier,
+              prompt_version: KINERGY_RAG_PROMPT_VERSION,
+              model_config: modelConfig,
+            },
+            tags: [
+              'subsystem:rag',
+              `op:${RAG_TRACE_OPERATIONS.LLM_GENERATE}`,
+              `provider:${provider}`,
+              `model:${modelIdentifier}`,
+            ],
+          },
+          async (run) => {
+            const spanStart = performance.now();
+            try {
+              const res = await runCore();
+              const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+              const status = res.grounded ? 'SUCCESS' : 'ABSTAINED';
+              const hasPromptTokens = typeof res.promptTokens === 'number' && res.promptTokens > 0;
+              const hasCompletionTokens =
+                typeof res.completionTokens === 'number' && res.completionTokens > 0;
+
+              run.setOutputs({
+                operation: RAG_TRACE_OPERATIONS.LLM_GENERATE,
+                status,
+                outcome: status,
+                grounded: res.grounded,
+                finish_reason: res.finishReason ?? 'stop',
+                ...(hasPromptTokens ? { prompt_tokens: res.promptTokens } : {}),
+                ...(hasCompletionTokens ? { completion_tokens: res.completionTokens } : {}),
+                ...(hasPromptTokens && hasCompletionTokens
+                  ? { total_tokens: res.promptTokens + res.completionTokens }
+                  : {}),
+                timeout_status: false,
+                cancelled_status: false,
+                duration_ms: durationMs,
+              });
+              return res;
+            } catch (err: unknown) {
+              const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+              const classified = classifyAiException(err);
+              const isCancelled =
+                classified.errorCategory === 'CANCELLED' || command.signal?.aborted === true;
+              const isTimeout = classified.errorCategory === 'PROVIDER_TIMEOUT';
+              const status = isCancelled ? 'CANCELLED' : isTimeout ? 'TIMEOUT' : 'FAILED';
+
+              run.setOutputs({
+                operation: RAG_TRACE_OPERATIONS.LLM_GENERATE,
+                status,
+                outcome: status,
+                timeout_status: isTimeout,
+                cancelled_status: isCancelled,
+                error_category: classified.errorCategory,
+                error_code: classified.errorCode,
+                duration_ms: durationMs,
+              });
+              throw err;
+            }
+          },
+        );
       },
     );
   }

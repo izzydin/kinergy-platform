@@ -96,6 +96,28 @@ export class MarkdownRetrievalQualityReportGenerator implements IQualityReportGe
       );
     }
 
+    if (report.evaluatorSummaries && report.evaluatorSummaries.length > 0) {
+      lines.push(
+        '',
+        '## Evaluator Execution Summary',
+        '',
+        '| Evaluator | Category | Mode | Pass | Fail | Error | Skipped | N/A | Mean Score |',
+        '|---|---|---|---:|---:|---:|---:|---:|---:|',
+      );
+      for (const e of report.evaluatorSummaries) {
+        lines.push(
+          `| \`${e.evaluatorId}\` (\`${e.evaluatorVersion}\`) | ${e.category} | ${e.mode} | ${e.passCount} | ${e.failCount} | ${e.errorCount} | ${e.skippedCount} | ${e.notApplicableCount} | ${e.meanScore !== null ? e.meanScore.toFixed(4) : 'N/A'} |`,
+        );
+      }
+    }
+
+    if (report.langsmithProvenance) {
+      lines.push(
+        '',
+        `- **LangSmith Provenance:** dataset \`${report.langsmithProvenance.datasetId}\` (fingerprint \`${report.langsmithProvenance.datasetVersionFingerprint.slice(0, 12)}...\`, experiment \`${report.langsmithProvenance.experimentRunId}\`)`,
+      );
+    }
+
     if (baseline) {
       lines.push('', `> Baseline comparison against run \`${baseline.runId}\`.`);
     }

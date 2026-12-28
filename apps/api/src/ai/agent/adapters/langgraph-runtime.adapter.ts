@@ -113,6 +113,8 @@ export class LangGraphRuntimeAdapter implements ILangGraphRuntimePort {
       const runtimeConfig: Record<string, unknown> = {
         recursionLimit,
         signal: controller.signal,
+        // Explicitly suppress native @langchain/core LangChainTracer callbacks (SEC-01)
+        callbacks: [],
         configurable: {
           ...(options.configurable ?? {}),
           ...(tenantId ? { tenantId } : {}),

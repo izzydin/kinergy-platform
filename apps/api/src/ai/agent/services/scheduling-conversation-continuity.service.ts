@@ -1,7 +1,10 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { TrustedAiContext } from '../../conversation/decorators/trusted-ai-context.decorator';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
 import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import { SCHEDULING_TRACE_OPERATIONS } from '../../observability/scheduling-trace-topology';
 import {
   ForbiddenGraphAccessException,
   GraphThreadBusyException,
@@ -94,6 +97,9 @@ export class SchedulingConversationContinuityService {
     @Optional()
     @Inject(AI_METRICS_SERVICE)
     private readonly metricsService?: AiMetricsService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {}
 
   /**
@@ -237,156 +243,227 @@ export class SchedulingConversationContinuityService {
     const continuityStartedAt = Date.now();
 
     try {
-      return await this.runWithTracing(
-        request.graphId,
-        trustedContext.executionId,
-        trustedContext.correlationId,
-        trustedContext.requestId,
-        async (span) => {
-          const snapshot = await this.executionPort.getState<SchedulingAgentState>({
-            graphId: request.graphId,
-            threadId,
-            trustedContext,
-          });
-
-          const assessment = this.recoveryPolicy.assess({
-            snapshot,
-            conversationId: trustedContext.conversationId,
-            resumePayload: request.resumePayload,
-            expectExistingCheckpoint: request.expectExistingCheckpoint,
-          });
-
-          let disposition: ContinuityDisposition;
-          let executionResult: GraphExecutionResult<TOutput>;
-
-          if (assessment.action === 'START_FRESH') {
-            disposition = 'STARTED_NEW_WORKFLOW';
-            const initialState = this.buildFreshState(
-              request,
-              trustedContext.conversationId,
-              trustedContext.actorId,
-            );
-            executionResult = await this.trustedContextService.executeAuthorized<
-              SchedulingAgentState,
-              TOutput
-            >({
-              ...request,
-              input: initialState,
-            });
-          } else if (assessment.action === 'RESUME_INTERRUPT') {
-            const ownerActorId = assessment.validatedState?.metadata.lastActorId;
-            if (ownerActorId && ownerActorId !== trustedContext.actorId) {
-              this.logger.warn(
-                `Checkpoint rejected (ACTOR_MISMATCH): conversation=${trustedContext.conversationId} thread=${threadId} execution=${trustedContext.executionId}`,
-              );
-              throw new ForbiddenGraphAccessException(
-                'Cannot resume an interrupted scheduling workflow initiated by another actor.',
-              );
-            }
-            await this.reconcilePendingOperationOnResume({
-              state: assessment.validatedState,
+      const executeContinuity = () =>
+        this.runWithTracing(
+          request.graphId,
+          trustedContext.executionId,
+          trustedContext.correlationId,
+          trustedContext.requestId,
+          async (span) => {
+            const snapshot = await this.executionPort.getState<SchedulingAgentState>({
+              graphId: request.graphId,
+              threadId,
               trustedContext,
-              isInterruptResume: true,
             });
-            disposition = 'RESUMED_INTERRUPTED_WORKFLOW';
-            this.logger.log(
-              `Workflow resumed (authorization_revalidated=true): conversation=${trustedContext.conversationId} thread=${threadId} execution=${trustedContext.executionId}`,
-            );
-            executionResult = await this.trustedContextService.executeAuthorized<
-              SchedulingAgentState,
-              TOutput
-            >({
-              ...request,
+
+            const assessment = this.recoveryPolicy.assess({
+              snapshot,
+              conversationId: trustedContext.conversationId,
               resumePayload: request.resumePayload,
+              expectExistingCheckpoint: request.expectExistingCheckpoint,
             });
-          } else if (assessment.action === 'RESET_TERMINAL') {
-            disposition = 'RESET_FROM_TERMINAL_WORKFLOW';
-            const freshState = this.buildFreshState(
-              request,
-              trustedContext.conversationId,
-              trustedContext.actorId,
-            );
-            executionResult = await this.trustedContextService.executeAuthorized<
-              SchedulingAgentState,
-              TOutput
-            >({
-              ...request,
-              input: freshState,
-            });
-          } else {
-            disposition = 'CONTINUED_ACTIVE_WORKFLOW';
-            const existingState = assessment.validatedState!;
-            const ownerActorId = existingState.metadata.lastActorId;
-            if (ownerActorId && ownerActorId !== trustedContext.actorId) {
-              this.logger.warn(
-                `Checkpoint rejected (ACTOR_MISMATCH): conversation=${trustedContext.conversationId} thread=${threadId} execution=${trustedContext.executionId}`,
+
+            let disposition: ContinuityDisposition;
+            let executionResult: GraphExecutionResult<TOutput>;
+
+            if (assessment.action === 'START_FRESH') {
+              disposition = 'STARTED_NEW_WORKFLOW';
+              const initialState = this.buildFreshState(
+                request,
+                trustedContext.conversationId,
+                trustedContext.actorId,
               );
-              throw new ForbiddenGraphAccessException(
-                'Cannot continue an active scheduling workflow initiated by another actor.',
+              executionResult = await this.trustedContextService.executeAuthorized<
+                SchedulingAgentState,
+                TOutput
+              >({
+                ...request,
+                input: initialState,
+              });
+            } else if (assessment.action === 'RESUME_INTERRUPT') {
+              const ownerActorId = assessment.validatedState?.metadata.lastActorId;
+              if (ownerActorId && ownerActorId !== trustedContext.actorId) {
+                this.logger.warn(
+                  `Checkpoint rejected (ACTOR_MISMATCH): conversation=${trustedContext.conversationId} thread=${threadId} execution=${trustedContext.executionId}`,
+                );
+                throw new ForbiddenGraphAccessException(
+                  'Cannot resume an interrupted scheduling workflow initiated by another actor.',
+                );
+              }
+              await this.reconcilePendingOperationOnResume({
+                state: assessment.validatedState,
+                trustedContext,
+                isInterruptResume: true,
+              });
+              disposition = 'RESUMED_INTERRUPTED_WORKFLOW';
+              this.logger.log(
+                `Workflow resumed (authorization_revalidated=true): conversation=${trustedContext.conversationId} thread=${threadId} execution=${trustedContext.executionId}`,
               );
+              executionResult = await this.trustedContextService.executeAuthorized<
+                SchedulingAgentState,
+                TOutput
+              >({
+                ...request,
+                resumePayload: request.resumePayload,
+              });
+            } else if (assessment.action === 'RESET_TERMINAL') {
+              disposition = 'RESET_FROM_TERMINAL_WORKFLOW';
+              const freshState = this.buildFreshState(
+                request,
+                trustedContext.conversationId,
+                trustedContext.actorId,
+              );
+              executionResult = await this.trustedContextService.executeAuthorized<
+                SchedulingAgentState,
+                TOutput
+              >({
+                ...request,
+                input: freshState,
+              });
+            } else {
+              disposition = 'CONTINUED_ACTIVE_WORKFLOW';
+              const existingState = assessment.validatedState!;
+              const ownerActorId = existingState.metadata.lastActorId;
+              if (ownerActorId && ownerActorId !== trustedContext.actorId) {
+                this.logger.warn(
+                  `Checkpoint rejected (ACTOR_MISMATCH): conversation=${trustedContext.conversationId} thread=${threadId} execution=${trustedContext.executionId}`,
+                );
+                throw new ForbiddenGraphAccessException(
+                  'Cannot continue an active scheduling workflow initiated by another actor.',
+                );
+              }
+              const reconciledValidatedState = await this.reconcilePendingOperationOnResume({
+                state: existingState,
+                trustedContext,
+                isInterruptResume: false,
+              });
+              const continuationUpdate: Partial<SchedulingAgentState> = {
+                conversationRef: {
+                  conversationId: trustedContext.conversationId,
+                  lastTurnId: request.turnId,
+                  lastUserMessageId: request.userMessageId,
+                },
+                ...(reconciledValidatedState ? { validatedState: reconciledValidatedState } : {}),
+                ...(request.untrustedExtractionUpdate
+                  ? {
+                      untrustedExtraction: {
+                        ...existingState.untrustedExtraction,
+                        ...request.untrustedExtractionUpdate,
+                      },
+                    }
+                  : {}),
+                metadata: {
+                  ...existingState.metadata,
+                  lastActorId: trustedContext.actorId,
+                  correlationId: request.correlationId ?? existingState.metadata.correlationId,
+                },
+              };
+
+              executionResult = await this.trustedContextService.executeAuthorized<
+                Partial<SchedulingAgentState>,
+                TOutput
+              >({
+                ...request,
+                input: continuationUpdate,
+              });
             }
-            const reconciledValidatedState = await this.reconcilePendingOperationOnResume({
-              state: existingState,
-              trustedContext,
-              isInterruptResume: false,
+
+            span.setAttributes({
+              'ai.recovery.status': assessment.status,
+              'ai.recovery.disposition': disposition,
+              'ai.auth.revalidated': true,
+              'ai.graph_status': executionResult.status,
             });
-            const continuationUpdate: Partial<SchedulingAgentState> = {
-              conversationRef: {
-                conversationId: trustedContext.conversationId,
-                lastTurnId: request.turnId,
-                lastUserMessageId: request.userMessageId,
-              },
-              ...(reconciledValidatedState ? { validatedState: reconciledValidatedState } : {}),
-              ...(request.untrustedExtractionUpdate
-                ? {
-                    untrustedExtraction: {
-                      ...existingState.untrustedExtraction,
-                      ...request.untrustedExtractionUpdate,
-                    },
-                  }
-                : {}),
-              metadata: {
-                ...existingState.metadata,
-                lastActorId: trustedContext.actorId,
-                correlationId: request.correlationId ?? existingState.metadata.correlationId,
-              },
+            this.metricsService?.recordSchedulingGraphExecution({
+              graphId: request.graphId,
+              disposition,
+              status: executionResult.status,
+              durationMs: Date.now() - continuityStartedAt,
+            });
+
+            this.logger.log(
+              `Continuity ${disposition} (${assessment.status}): conversation=${trustedContext.conversationId} thread=${threadId} execution=${trustedContext.executionId} status=${executionResult.status}`,
+            );
+
+            return {
+              disposition,
+              recoveryStatus: assessment.status,
+              conversationId: trustedContext.conversationId,
+              threadId,
+              turnId: request.turnId,
+              userMessageId: request.userMessageId,
+              executionResult,
             };
+          },
+        );
 
-            executionResult = await this.trustedContextService.executeAuthorized<
-              Partial<SchedulingAgentState>,
-              TOutput
-            >({
-              ...request,
-              input: continuationUpdate,
+      if (!this.runTracer || !this.runTracer.isEnabled()) {
+        return await executeContinuity();
+      }
+
+      return await this.runTracer.runInSpan(
+        {
+          name: SCHEDULING_TRACE_OPERATIONS.CONTINUITY,
+          runType: 'chain',
+          metadata: {
+            service: 'kinergy-api',
+            environment: process.env.NODE_ENV ?? 'development',
+            subsystem: 'scheduling',
+            operation: SCHEDULING_TRACE_OPERATIONS.CONTINUITY,
+            graph_id: request.graphId,
+            execution_id: trustedContext.executionId,
+            ...(trustedContext.correlationId
+              ? { correlation_id: trustedContext.correlationId }
+              : {}),
+            ...(trustedContext.requestId ? { request_id: trustedContext.requestId } : {}),
+          },
+          tags: ['subsystem:scheduling', `op:${SCHEDULING_TRACE_OPERATIONS.CONTINUITY}`],
+        },
+        async (run) => {
+          const spanStart = performance.now();
+          try {
+            const res = await executeContinuity();
+            const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+            const outState = res.executionResult.output as
+              Partial<SchedulingAgentState> | undefined;
+            const awaitingAction =
+              res.executionResult.status === 'INTERRUPTED'
+                ? 'HUMAN_INPUT'
+                : outState?.phase === 'NEEDS_CLARIFICATION' ||
+                    outState?.phase === 'AWAITING_CONFIRMATION' ||
+                    outState?.phase === 'INTERRUPTED'
+                  ? outState.phase
+                  : undefined;
+            const checkpointOutcome =
+              res.recoveryStatus === 'NO_CHECKPOINT' ? 'NOT_FOUND' : 'RESTORED';
+            run.setOutputs({
+              operation: SCHEDULING_TRACE_OPERATIONS.CONTINUITY,
+              status: res.executionResult.status,
+              outcome: res.executionResult.status,
+              graph_id: request.graphId,
+              continuity_disposition: res.disposition,
+              recovery_status: res.recoveryStatus,
+              checkpoint_outcome: checkpointOutcome,
+              ...(outState?.phase ? { phase: outState.phase } : {}),
+              ...(awaitingAction ? { awaiting_action: awaitingAction } : {}),
+              duration_ms: durationMs,
             });
+            run.setOutcome('SUCCESS');
+            return res;
+          } catch (err: unknown) {
+            const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+            const classified = classifyAiException(err);
+            run.setOutputs({
+              operation: SCHEDULING_TRACE_OPERATIONS.CONTINUITY,
+              status: 'FAILED',
+              outcome: 'FAILED',
+              graph_id: request.graphId,
+              error_category: classified.errorCategory,
+              error_code: classified.errorCode,
+              duration_ms: durationMs,
+            });
+            throw err;
           }
-
-          span.setAttributes({
-            'ai.recovery.status': assessment.status,
-            'ai.recovery.disposition': disposition,
-            'ai.auth.revalidated': true,
-            'ai.graph_status': executionResult.status,
-          });
-          this.metricsService?.recordSchedulingGraphExecution({
-            graphId: request.graphId,
-            disposition,
-            status: executionResult.status,
-            durationMs: Date.now() - continuityStartedAt,
-          });
-
-          this.logger.log(
-            `Continuity ${disposition} (${assessment.status}): conversation=${trustedContext.conversationId} thread=${threadId} execution=${trustedContext.executionId} status=${executionResult.status}`,
-          );
-
-          return {
-            disposition,
-            recoveryStatus: assessment.status,
-            conversationId: trustedContext.conversationId,
-            threadId,
-            turnId: request.turnId,
-            userMessageId: request.userMessageId,
-            executionResult,
-          };
         },
       );
     } catch (error: unknown) {

@@ -68,6 +68,21 @@ export interface AiConfiguration {
   langgraphCheckpointerProvider: 'memory' | 'postgres';
   langgraphCanaryTenantIds?: readonly string[];
   langgraphCanaryUserIds?: readonly string[];
+  // LangSmith Optional Observability Configuration (AI-15.3)
+  langsmithEnabled: boolean;
+  langsmithApiKey?: string;
+  langsmithEndpoint: string;
+  langsmithProject: string;
+  langsmithSampleRate: number;
+  langsmithInputsEnabled: boolean;
+  langsmithOutputsEnabled: boolean;
+  langsmithMetadataAllowHashedIds: boolean;
+  langsmithHmacSecret?: string;
+  langsmithTimeoutMs: number;
+  langsmithFlushTimeoutMs: number;
+  langsmithMaxQueueSize: number;
+  langsmithMaxRetries: number;
+  langsmithDatasetSyncEnabled: boolean;
   // Aliases for backwards compatibility
   llmModel: string;
   timeoutMs: number;
@@ -147,6 +162,19 @@ export const DEFAULT_AI_CONFIG: AiConfiguration = {
   langgraphRecursionLimit: 10,
   langgraphExecutionTimeoutMs: 25000,
   langgraphCheckpointerProvider: 'memory',
+  // LangSmith Defaults (Strictly disabled & metadata-only by default)
+  langsmithEnabled: false,
+  langsmithEndpoint: 'https://api.smith.langchain.com',
+  langsmithProject: 'kinergy-dev',
+  langsmithSampleRate: 1.0,
+  langsmithInputsEnabled: false,
+  langsmithOutputsEnabled: false,
+  langsmithMetadataAllowHashedIds: false,
+  langsmithTimeoutMs: 3000,
+  langsmithFlushTimeoutMs: 2000,
+  langsmithMaxQueueSize: 500,
+  langsmithMaxRetries: 1,
+  langsmithDatasetSyncEnabled: false,
   // Aliases
   llmModel: 'qwen3:4b',
   timeoutMs: 30000,

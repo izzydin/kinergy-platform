@@ -34,8 +34,10 @@ import { RetrievalObservabilityService, RetrievalOutcome } from './retrieval-obs
 import { RetrievalCircuitBreaker } from './retrieval-circuit-breaker';
 import { classifyAiException } from '../../observability/ai-exception-classifier';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
 import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
 import { AiActiveSpan } from '../../observability/ai-tracing.types';
+import { RAG_TRACE_OPERATIONS } from '../../observability/rag-trace-topology';
 import {
   STRUCTURED_AI_LOGGER,
   StructuredAiLoggerService,
@@ -84,6 +86,9 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     @Optional()
     @Inject(AI_TRACING_SERVICE)
     tracingService?: AiTracingService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {
     this.observability = observability || new RetrievalObservabilityService();
     this.structuredLogger = structuredLogger ?? new StructuredAiLoggerService();
@@ -644,9 +649,15 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
           },
         },
         async (semSpan) => {
-          const found = await this.retrievalRepo.search(
-            embeddingResult.vector.values,
-            retrievalQuery,
+          const found = await this.runVectorRetrievalSpan(
+            () => this.retrievalRepo.search(embeddingResult.vector.values, retrievalQuery),
+            {
+              searchMode: RetrievalSearchMode.SEMANTIC,
+              topK: boundedTopK,
+              indexConfig: activeGen.profile.profileId,
+              correlationId,
+              requestId,
+            },
           );
           semSpan.setAttributes({
             'ai.retrieval.candidate_count': found.length,
@@ -915,7 +926,15 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
           },
         },
         async (lexSpan) => {
-          const found = await this.lexicalRepo!.search(retrievalQuery);
+          const found = await this.runFullTextRetrievalSpan(
+            () => this.lexicalRepo!.search(retrievalQuery),
+            {
+              searchMode: RetrievalSearchMode.KEYWORD,
+              topK: boundedTopK,
+              correlationId,
+              requestId,
+            },
+          );
           lexSpan.setAttributes({
             'ai.retrieval.candidate_count': found.length,
             'ai.retrieval.is_empty': found.length === 0,
@@ -1113,648 +1132,1069 @@ export class SecureSemanticSearchService implements ISemanticSearchUseCase {
     const maxTopK = this.aiConfig?.retrievalMaxTopK ?? DEFAULT_AI_CONFIG.retrievalMaxTopK;
     const requestedTopK = command.topK ?? defaultTopK;
     const boundedTopK = Math.max(1, Math.min(requestedTopK, maxTopK));
+    const rerankingConfigured =
+      (this.aiConfig?.retrievalRerankerEnabled ?? DEFAULT_AI_CONFIG.retrievalRerankerEnabled) &&
+      Boolean(this.rerankerPort);
 
-    const activeGen = await this.generationRepo.findActiveByTenantId(tenantId);
+    const hybridStats = {
+      methodsCount: 0,
+      vectorCandidateCount: 0,
+      fulltextCandidateCount: 0,
+      degraded: false,
+    };
 
-    const semanticCriteria = RetrievalCriteria.create({
-      tenantId,
-      generationId: activeGen?.id.value,
-      documentIds: authorizedDocumentIds,
-      allowedVisibilityScopes: [...allowedScopes],
-      mimeTypes: command.mimeTypes,
-      metadataFilter: validatedMetadataFilter,
-    });
+    const runHybridCore = async (): Promise<RetrievalResult> => {
+      const activeGen = await this.generationRepo.findActiveByTenantId(tenantId);
+      hybridStats.methodsCount = (activeGen ? 1 : 0) + (this.lexicalRepo ? 1 : 0);
 
-    const semanticQuery = RetrievalQuery.create({
-      query: command.query,
-      criteria: semanticCriteria,
-      topK: semanticCandidateLimit,
-      minSimilarity: 0.0,
-    });
+      const semanticCriteria = RetrievalCriteria.create({
+        tenantId,
+        generationId: activeGen?.id.value,
+        documentIds: authorizedDocumentIds,
+        allowedVisibilityScopes: [...allowedScopes],
+        mimeTypes: command.mimeTypes,
+        metadataFilter: validatedMetadataFilter,
+      });
 
-    const lexicalCriteria = RetrievalCriteria.create({
-      tenantId,
-      documentIds: authorizedDocumentIds,
-      allowedVisibilityScopes: [...allowedScopes],
-      mimeTypes: command.mimeTypes,
-      metadataFilter: validatedMetadataFilter,
-    });
+      const semanticQuery = RetrievalQuery.create({
+        query: command.query,
+        criteria: semanticCriteria,
+        topK: semanticCandidateLimit,
+        minSimilarity: 0.0,
+      });
 
-    const lexicalQuery = RetrievalQuery.create({
-      query: command.query,
-      criteria: lexicalCriteria,
-      topK: keywordCandidateLimit,
-      minSimilarity: 0.0,
-    });
+      const lexicalCriteria = RetrievalCriteria.create({
+        tenantId,
+        documentIds: authorizedDocumentIds,
+        allowedVisibilityScopes: [...allowedScopes],
+        mimeTypes: command.mimeTypes,
+        metadataFilter: validatedMetadataFilter,
+      });
 
-    let semanticCandidates: RetrievedChunk[] = [];
-    let lexicalCandidates: RetrievedChunk[] = [];
-    let embeddingDurationMs = 0;
-    let vectorSearchDurationMs = 0;
-    let lexicalSearchDurationMs = 0;
+      const lexicalQuery = RetrievalQuery.create({
+        query: command.query,
+        criteria: lexicalCriteria,
+        topK: keywordCandidateLimit,
+        minSimilarity: 0.0,
+      });
 
-    // Arm A: Semantic Vector Retrieval
-    let semanticArmDurationMs = 0;
-    const runSemanticArm = async (): Promise<RetrievedChunk[]> => {
-      if (!activeGen) {
-        this.logger.warn(
-          `No ACTIVE index generation for tenant '${tenantId}' during hybrid retrieval.`,
-        );
-        return [];
-      }
-      const armStart = performance.now();
-      try {
-        const embStart = performance.now();
-        const embeddingResult = await this.queryEmbeddingUseCase.generateQueryEmbedding({
-          query: command.query,
-          expectedProfile: activeGen.profile,
-          expectedDimensions: 1024,
-          signal: command.signal,
-        });
-        embeddingDurationMs = performance.now() - embStart;
+      let semanticCandidates: RetrievedChunk[] = [];
+      let lexicalCandidates: RetrievedChunk[] = [];
+      let embeddingDurationMs = 0;
+      let vectorSearchDurationMs = 0;
+      let lexicalSearchDurationMs = 0;
 
-        const vecStart = performance.now();
-        const chunks = await this.tracingService.startSpan(
-          {
-            name: 'ai.retrieval.semantic',
-            kind: 'CLIENT',
-            attributes: {
-              component: SecureSemanticSearchService.name,
-              operation: 'retrieval.semantic',
-              'ai.provider': 'pgvector',
-              'ai.retrieval.strategy': RetrievalSearchMode.HYBRID,
+      // Arm A: Semantic Vector Retrieval
+      let semanticArmDurationMs = 0;
+      const runSemanticArm = async (): Promise<RetrievedChunk[]> => {
+        if (!activeGen) {
+          this.logger.warn(
+            `No ACTIVE index generation for tenant '${tenantId}' during hybrid retrieval.`,
+          );
+          return [];
+        }
+        const armStart = performance.now();
+        try {
+          const embStart = performance.now();
+          const embeddingResult = await this.queryEmbeddingUseCase.generateQueryEmbedding({
+            query: command.query,
+            expectedProfile: activeGen.profile,
+            expectedDimensions: 1024,
+            signal: command.signal,
+          });
+          embeddingDurationMs = performance.now() - embStart;
+
+          const vecStart = performance.now();
+          const chunks = await this.tracingService.startSpan(
+            {
+              name: 'ai.retrieval.semantic',
+              kind: 'CLIENT',
+              attributes: {
+                component: SecureSemanticSearchService.name,
+                operation: 'retrieval.semantic',
+                'ai.provider': 'pgvector',
+                'ai.retrieval.strategy': RetrievalSearchMode.HYBRID,
+              },
             },
-          },
-          async (semSpan) => {
-            const found = await this.retrievalRepo.search(
-              embeddingResult.vector.values,
-              semanticQuery,
-            );
-            semSpan.setAttributes({
-              'ai.retrieval.candidate_count': found.length,
-              'ai.retrieval.is_empty': found.length === 0,
-            });
-            if (found.length === 0) semSpan.setOutcome('EMPTY');
-            return found;
-          },
-        );
-        vectorSearchDurationMs = performance.now() - vecStart;
-        semanticArmDurationMs = performance.now() - armStart;
+            async (semSpan) => {
+              const found = await this.runVectorRetrievalSpan(
+                () => this.retrievalRepo.search(embeddingResult.vector.values, semanticQuery),
+                {
+                  searchMode: RetrievalSearchMode.HYBRID,
+                  topK: semanticCandidateLimit,
+                  indexConfig: activeGen.profile.profileId,
+                  correlationId,
+                  requestId,
+                },
+              );
+              semSpan.setAttributes({
+                'ai.retrieval.candidate_count': found.length,
+                'ai.retrieval.is_empty': found.length === 0,
+              });
+              if (found.length === 0) semSpan.setOutcome('EMPTY');
+              return found;
+            },
+          );
+          vectorSearchDurationMs = performance.now() - vecStart;
+          semanticArmDurationMs = performance.now() - armStart;
 
-        const armSemStatus = chunks.length > 0 ? 'SUCCESS' : 'EMPTY';
-        this.structuredLogger.info({
-          event: 'ai.retrieval.completed',
+          const armSemStatus = chunks.length > 0 ? 'SUCCESS' : 'EMPTY';
+          this.structuredLogger.info({
+            event: 'ai.retrieval.completed',
+            component: SecureSemanticSearchService.name,
+            operation: 'retrieval.semantic',
+            correlationId: command.correlationId,
+            requestId: command.requestId,
+            strategy: RetrievalSearchMode.HYBRID,
+            provider: 'pgvector',
+            model: activeGen.profile.modelName,
+            status: armSemStatus,
+            durationMs: vectorSearchDurationMs,
+            resultCount: chunks.length,
+            isEmpty: chunks.length === 0,
+          });
+          this.metricsService.recordRetrievalDuration({
+            stage: 'semantic',
+            strategy: RetrievalSearchMode.HYBRID,
+            provider: 'pgvector',
+            status: armSemStatus,
+            durationMs: vectorSearchDurationMs,
+          });
+          this.metricsService.recordRetrievedChunks({
+            stage: 'semantic_candidates',
+            strategy: RetrievalSearchMode.HYBRID,
+            count: chunks.length,
+          });
+
+          return chunks;
+        } catch (err: unknown) {
+          semanticArmDurationMs = performance.now() - armStart;
+          throw err;
+        }
+      };
+
+      // Arm B: Lexical Full-Text Search
+      let lexicalArmDurationMs = 0;
+      const runLexicalArm = async (): Promise<RetrievedChunk[]> => {
+        if (!this.lexicalRepo) {
+          this.logger.warn(`Lexical retrieval repository not available during hybrid retrieval.`);
+          return [];
+        }
+        const lexStart = performance.now();
+        try {
+          const chunks = await this.tracingService.startSpan(
+            {
+              name: 'ai.retrieval.lexical',
+              kind: 'CLIENT',
+              attributes: {
+                component: SecureSemanticSearchService.name,
+                operation: 'retrieval.lexical',
+                'ai.provider': 'postgresql',
+                'ai.retrieval.strategy': RetrievalSearchMode.HYBRID,
+              },
+            },
+            async (lexSpan) => {
+              const found = await this.runFullTextRetrievalSpan(
+                () => this.lexicalRepo!.search(lexicalQuery),
+                {
+                  searchMode: RetrievalSearchMode.HYBRID,
+                  topK: keywordCandidateLimit,
+                  correlationId,
+                  requestId,
+                },
+              );
+              lexSpan.setAttributes({
+                'ai.retrieval.candidate_count': found.length,
+                'ai.retrieval.is_empty': found.length === 0,
+              });
+              if (found.length === 0) lexSpan.setOutcome('EMPTY');
+              return found;
+            },
+          );
+          lexicalSearchDurationMs = performance.now() - lexStart;
+          lexicalArmDurationMs = lexicalSearchDurationMs;
+
+          const armLexStatus = chunks.length > 0 ? 'SUCCESS' : 'EMPTY';
+          this.structuredLogger.info({
+            event: 'ai.retrieval.completed',
+            component: SecureSemanticSearchService.name,
+            operation: 'retrieval.lexical',
+            correlationId: command.correlationId,
+            requestId: command.requestId,
+            strategy: RetrievalSearchMode.HYBRID,
+            provider: 'postgresql',
+            status: armLexStatus,
+            durationMs: lexicalSearchDurationMs,
+            resultCount: chunks.length,
+            isEmpty: chunks.length === 0,
+          });
+          this.metricsService.recordRetrievalDuration({
+            stage: 'lexical',
+            strategy: RetrievalSearchMode.HYBRID,
+            provider: 'postgresql',
+            status: armLexStatus,
+            durationMs: lexicalSearchDurationMs,
+          });
+          this.metricsService.recordRetrievedChunks({
+            stage: 'lexical_candidates',
+            strategy: RetrievalSearchMode.HYBRID,
+            count: chunks.length,
+          });
+
+          return chunks;
+        } catch (err: unknown) {
+          lexicalArmDurationMs = performance.now() - lexStart;
+          throw err;
+        }
+      };
+
+      const [semArmResult, lexArmResult] = await Promise.allSettled([
+        runSemanticArm(),
+        runLexicalArm(),
+      ]);
+
+      const bothArmsFailed =
+        semArmResult.status === 'rejected' && lexArmResult.status === 'rejected';
+
+      if (semArmResult.status === 'fulfilled') {
+        semanticCandidates = semArmResult.value;
+        hybridStats.vectorCandidateCount = semanticCandidates.length;
+      } else {
+        hybridStats.degraded = true;
+        this.logger.warn(
+          `Semantic arm failed during hybrid retrieval: ${semArmResult.reason instanceof Error ? semArmResult.reason.message : semArmResult.reason}`,
+        );
+        const classified = classifyAiException(semArmResult.reason);
+        this.structuredLogger.emit({
+          level: bothArmsFailed ? 'ERROR' : 'WARN',
+          event: 'ai.retrieval.failed',
           component: SecureSemanticSearchService.name,
           operation: 'retrieval.semantic',
           correlationId: command.correlationId,
           requestId: command.requestId,
           strategy: RetrievalSearchMode.HYBRID,
           provider: 'pgvector',
-          model: activeGen.profile.modelName,
-          status: armSemStatus,
-          durationMs: vectorSearchDurationMs,
-          resultCount: chunks.length,
-          isEmpty: chunks.length === 0,
+          model: activeGen?.profile.modelName,
+          status: 'FAILED',
+          durationMs: semanticArmDurationMs,
+          degraded: !bothArmsFailed ? true : undefined,
+          errorCategory: classified.errorCategory,
+          errorCode: classified.errorCode,
         });
         this.metricsService.recordRetrievalDuration({
           stage: 'semantic',
           strategy: RetrievalSearchMode.HYBRID,
           provider: 'pgvector',
-          status: armSemStatus,
-          durationMs: vectorSearchDurationMs,
+          status: classified.errorCategory,
+          durationMs: semanticArmDurationMs,
         });
-        this.metricsService.recordRetrievedChunks({
-          stage: 'semantic_candidates',
-          strategy: RetrievalSearchMode.HYBRID,
-          count: chunks.length,
-        });
-
-        return chunks;
-      } catch (err: unknown) {
-        semanticArmDurationMs = performance.now() - armStart;
-        throw err;
       }
-    };
 
-    // Arm B: Lexical Full-Text Search
-    let lexicalArmDurationMs = 0;
-    const runLexicalArm = async (): Promise<RetrievedChunk[]> => {
-      if (!this.lexicalRepo) {
-        this.logger.warn(`Lexical retrieval repository not available during hybrid retrieval.`);
-        return [];
-      }
-      const lexStart = performance.now();
-      try {
-        const chunks = await this.tracingService.startSpan(
-          {
-            name: 'ai.retrieval.lexical',
-            kind: 'CLIENT',
-            attributes: {
-              component: SecureSemanticSearchService.name,
-              operation: 'retrieval.lexical',
-              'ai.provider': 'postgresql',
-              'ai.retrieval.strategy': RetrievalSearchMode.HYBRID,
-            },
-          },
-          async (lexSpan) => {
-            const found = await this.lexicalRepo!.search(lexicalQuery);
-            lexSpan.setAttributes({
-              'ai.retrieval.candidate_count': found.length,
-              'ai.retrieval.is_empty': found.length === 0,
-            });
-            if (found.length === 0) lexSpan.setOutcome('EMPTY');
-            return found;
-          },
+      if (lexArmResult.status === 'fulfilled') {
+        lexicalCandidates = lexArmResult.value;
+        hybridStats.fulltextCandidateCount = lexicalCandidates.length;
+      } else {
+        hybridStats.degraded = true;
+        this.logger.warn(
+          `Lexical arm failed during hybrid retrieval: ${lexArmResult.reason instanceof Error ? lexArmResult.reason.message : lexArmResult.reason}`,
         );
-        lexicalSearchDurationMs = performance.now() - lexStart;
-        lexicalArmDurationMs = lexicalSearchDurationMs;
-
-        const armLexStatus = chunks.length > 0 ? 'SUCCESS' : 'EMPTY';
-        this.structuredLogger.info({
-          event: 'ai.retrieval.completed',
+        const classified = classifyAiException(lexArmResult.reason);
+        this.structuredLogger.emit({
+          level: bothArmsFailed ? 'ERROR' : 'WARN',
+          event: 'ai.retrieval.failed',
           component: SecureSemanticSearchService.name,
           operation: 'retrieval.lexical',
           correlationId: command.correlationId,
           requestId: command.requestId,
           strategy: RetrievalSearchMode.HYBRID,
           provider: 'postgresql',
-          status: armLexStatus,
-          durationMs: lexicalSearchDurationMs,
-          resultCount: chunks.length,
-          isEmpty: chunks.length === 0,
+          status: 'FAILED',
+          durationMs: lexicalArmDurationMs,
+          degraded: !bothArmsFailed ? true : undefined,
+          errorCategory: classified.errorCategory,
+          errorCode: classified.errorCode,
         });
         this.metricsService.recordRetrievalDuration({
           stage: 'lexical',
           strategy: RetrievalSearchMode.HYBRID,
           provider: 'postgresql',
-          status: armLexStatus,
-          durationMs: lexicalSearchDurationMs,
+          status: classified.errorCategory,
+          durationMs: lexicalArmDurationMs,
         });
-        this.metricsService.recordRetrievedChunks({
-          stage: 'lexical_candidates',
-          strategy: RetrievalSearchMode.HYBRID,
-          count: chunks.length,
-        });
-
-        return chunks;
-      } catch (err: unknown) {
-        lexicalArmDurationMs = performance.now() - lexStart;
-        throw err;
       }
-    };
 
-    const [semArmResult, lexArmResult] = await Promise.allSettled([
-      runSemanticArm(),
-      runLexicalArm(),
-    ]);
+      // Fail closed if both arms failed
+      if (bothArmsFailed) {
+        this.recordError(
+          requestId,
+          correlationId,
+          command,
+          'DATABASE_ERROR',
+          'Both semantic and lexical retrieval arms failed during hybrid retrieval.',
+          startTime,
+        );
+        const dbErr = new RetrievalDatabaseException(
+          'Both semantic and lexical retrieval arms failed during hybrid retrieval.',
+        );
+        const classified = classifyAiException(dbErr);
+        const bothFailMs = performance.now() - startTime;
+        this.structuredLogger.error({
+          event: 'ai.retrieval.failed',
+          component: SecureSemanticSearchService.name,
+          operation: 'retrieval.search',
+          correlationId: command.correlationId,
+          requestId: command.requestId,
+          strategy: RetrievalSearchMode.HYBRID,
+          status: 'FAILED',
+          durationMs: bothFailMs,
+          rerankingEnabled: Boolean(
+            (this.aiConfig?.retrievalRerankerEnabled ??
+              DEFAULT_AI_CONFIG.retrievalRerankerEnabled) &&
+            this.rerankerPort,
+          ),
+          errorCategory: classified.errorCategory,
+          errorCode: classified.errorCode,
+        });
+        this.metricsService.recordRetrievalDuration({
+          stage: 'total',
+          strategy: RetrievalSearchMode.HYBRID,
+          provider: 'hybrid',
+          status: classified.errorCategory,
+          durationMs: bothFailMs,
+        });
+        throw dbErr;
+      }
 
-    const bothArmsFailed = semArmResult.status === 'rejected' && lexArmResult.status === 'rejected';
-
-    if (semArmResult.status === 'fulfilled') {
-      semanticCandidates = semArmResult.value;
-    } else {
-      this.logger.warn(
-        `Semantic arm failed during hybrid retrieval: ${semArmResult.reason instanceof Error ? semArmResult.reason.message : semArmResult.reason}`,
+      // Apply Reciprocal Rank Fusion on candidates
+      const fuseStart = performance.now();
+      const candidatePoolLimit = Math.max(
+        boundedTopK,
+        this.aiConfig?.retrievalRerankerMaxCandidates ??
+          DEFAULT_AI_CONFIG.retrievalRerankerMaxCandidates,
       );
-      const classified = classifyAiException(semArmResult.reason);
-      this.structuredLogger.emit({
-        level: bothArmsFailed ? 'ERROR' : 'WARN',
-        event: 'ai.retrieval.failed',
-        component: SecureSemanticSearchService.name,
-        operation: 'retrieval.semantic',
-        correlationId: command.correlationId,
-        requestId: command.requestId,
-        strategy: RetrievalSearchMode.HYBRID,
-        provider: 'pgvector',
-        model: activeGen?.profile.modelName,
-        status: 'FAILED',
-        durationMs: semanticArmDurationMs,
-        degraded: !bothArmsFailed ? true : undefined,
-        errorCategory: classified.errorCategory,
-        errorCode: classified.errorCode,
-      });
-      this.metricsService.recordRetrievalDuration({
-        stage: 'semantic',
-        strategy: RetrievalSearchMode.HYBRID,
-        provider: 'pgvector',
-        status: classified.errorCategory,
-        durationMs: semanticArmDurationMs,
-      });
-    }
-
-    if (lexArmResult.status === 'fulfilled') {
-      lexicalCandidates = lexArmResult.value;
-    } else {
-      this.logger.warn(
-        `Lexical arm failed during hybrid retrieval: ${lexArmResult.reason instanceof Error ? lexArmResult.reason.message : lexArmResult.reason}`,
-      );
-      const classified = classifyAiException(lexArmResult.reason);
-      this.structuredLogger.emit({
-        level: bothArmsFailed ? 'ERROR' : 'WARN',
-        event: 'ai.retrieval.failed',
-        component: SecureSemanticSearchService.name,
-        operation: 'retrieval.lexical',
-        correlationId: command.correlationId,
-        requestId: command.requestId,
-        strategy: RetrievalSearchMode.HYBRID,
-        provider: 'postgresql',
-        status: 'FAILED',
-        durationMs: lexicalArmDurationMs,
-        degraded: !bothArmsFailed ? true : undefined,
-        errorCategory: classified.errorCategory,
-        errorCode: classified.errorCode,
-      });
-      this.metricsService.recordRetrievalDuration({
-        stage: 'lexical',
-        strategy: RetrievalSearchMode.HYBRID,
-        provider: 'postgresql',
-        status: classified.errorCategory,
-        durationMs: lexicalArmDurationMs,
-      });
-    }
-
-    // Fail closed if both arms failed
-    if (bothArmsFailed) {
-      this.recordError(
-        requestId,
-        correlationId,
-        command,
-        'DATABASE_ERROR',
-        'Both semantic and lexical retrieval arms failed during hybrid retrieval.',
-        startTime,
-      );
-      const dbErr = new RetrievalDatabaseException(
-        'Both semantic and lexical retrieval arms failed during hybrid retrieval.',
-      );
-      const classified = classifyAiException(dbErr);
-      const bothFailMs = performance.now() - startTime;
-      this.structuredLogger.error({
-        event: 'ai.retrieval.failed',
-        component: SecureSemanticSearchService.name,
-        operation: 'retrieval.search',
-        correlationId: command.correlationId,
-        requestId: command.requestId,
-        strategy: RetrievalSearchMode.HYBRID,
-        status: 'FAILED',
-        durationMs: bothFailMs,
-        rerankingEnabled: Boolean(
-          (this.aiConfig?.retrievalRerankerEnabled ?? DEFAULT_AI_CONFIG.retrievalRerankerEnabled) &&
-          this.rerankerPort,
-        ),
-        errorCategory: classified.errorCategory,
-        errorCode: classified.errorCode,
-      });
-      this.metricsService.recordRetrievalDuration({
-        stage: 'total',
-        strategy: RetrievalSearchMode.HYBRID,
-        provider: 'hybrid',
-        status: classified.errorCategory,
-        durationMs: bothFailMs,
-      });
-      throw dbErr;
-    }
-
-    // Apply Reciprocal Rank Fusion on candidates
-    const fuseStart = performance.now();
-    const candidatePoolLimit = Math.max(
-      boundedTopK,
-      this.aiConfig?.retrievalRerankerMaxCandidates ??
-        DEFAULT_AI_CONFIG.retrievalRerankerMaxCandidates,
-    );
-    let fusedChunks: RetrievedChunk[];
-    try {
-      fusedChunks = this.tracingService.startSpan(
-        {
-          name: 'ai.retrieval.fusion',
-          kind: 'INTERNAL',
-          attributes: {
-            component: SecureSemanticSearchService.name,
-            operation: 'retrieval.fusion',
-            'ai.retrieval.strategy': RetrievalSearchMode.HYBRID,
+      let fusedChunks: RetrievedChunk[];
+      try {
+        fusedChunks = await this.tracingService.startSpan(
+          {
+            name: 'ai.retrieval.fusion',
+            kind: 'INTERNAL',
+            attributes: {
+              component: SecureSemanticSearchService.name,
+              operation: 'retrieval.fusion',
+              'ai.retrieval.strategy': RetrievalSearchMode.HYBRID,
+            },
           },
-        },
-        (fusionSpan) => {
-          const fused = ReciprocalRankFusion.fuse(semanticCandidates, lexicalCandidates, {
-            rrfConstant,
-            topK: candidatePoolLimit,
-          });
-          fusionSpan.setAttributes({
-            'ai.retrieval.candidate_count': fused.length,
-            'ai.retrieval.is_empty': fused.length === 0,
-          });
-          if (fused.length === 0) fusionSpan.setOutcome('EMPTY');
-          return fused;
-        },
-      );
-    } catch (fusionErr: unknown) {
-      const fusionFailDurationMs = performance.now() - fuseStart;
-      const classified = classifyAiException(fusionErr);
-      this.structuredLogger.error({
-        event: 'ai.retrieval.failed',
+          async (fusionSpan) => {
+            const fused = await this.runRrfSpan(
+              () =>
+                ReciprocalRankFusion.fuse(semanticCandidates, lexicalCandidates, {
+                  rrfConstant,
+                  topK: candidatePoolLimit,
+                }),
+              {
+                vectorCandidateCount: semanticCandidates.length,
+                fulltextCandidateCount: lexicalCandidates.length,
+                rrfConstant,
+                topK: candidatePoolLimit,
+                correlationId,
+                requestId,
+              },
+            );
+            fusionSpan.setAttributes({
+              'ai.retrieval.candidate_count': fused.length,
+              'ai.retrieval.is_empty': fused.length === 0,
+            });
+            if (fused.length === 0) fusionSpan.setOutcome('EMPTY');
+            return fused;
+          },
+        );
+      } catch (fusionErr: unknown) {
+        const fusionFailDurationMs = performance.now() - fuseStart;
+        const classified = classifyAiException(fusionErr);
+        this.structuredLogger.error({
+          event: 'ai.retrieval.failed',
+          component: SecureSemanticSearchService.name,
+          operation: 'retrieval.fusion',
+          correlationId: command.correlationId,
+          requestId: command.requestId,
+          strategy: RetrievalSearchMode.HYBRID,
+          status: 'FAILED',
+          durationMs: fusionFailDurationMs,
+          errorCategory: classified.errorCategory,
+          errorCode: classified.errorCode,
+        });
+        this.structuredLogger.error({
+          event: 'ai.retrieval.failed',
+          component: SecureSemanticSearchService.name,
+          operation: 'retrieval.search',
+          correlationId: command.correlationId,
+          requestId: command.requestId,
+          strategy: RetrievalSearchMode.HYBRID,
+          status: 'FAILED',
+          durationMs: performance.now() - startTime,
+          errorCategory: classified.errorCategory,
+          errorCode: classified.errorCode,
+        });
+        throw fusionErr;
+      }
+      const fusionDurationMs = performance.now() - fuseStart;
+
+      const fusionStatus = fusedChunks.length > 0 ? 'SUCCESS' : 'EMPTY';
+      this.structuredLogger.info({
+        event: 'ai.retrieval.completed',
         component: SecureSemanticSearchService.name,
         operation: 'retrieval.fusion',
         correlationId: command.correlationId,
         requestId: command.requestId,
         strategy: RetrievalSearchMode.HYBRID,
-        status: 'FAILED',
-        durationMs: fusionFailDurationMs,
-        errorCategory: classified.errorCategory,
-        errorCode: classified.errorCode,
+        status: fusionStatus,
+        durationMs: fusionDurationMs,
+        resultCount: fusedChunks.length,
+        isEmpty: fusedChunks.length === 0,
       });
-      this.structuredLogger.error({
-        event: 'ai.retrieval.failed',
+      this.metricsService.recordRetrievalDuration({
+        stage: 'fusion',
+        strategy: RetrievalSearchMode.HYBRID,
+        status: fusionStatus,
+        durationMs: fusionDurationMs,
+      });
+      this.metricsService.recordRetrievedChunks({
+        stage: 'fusion_candidates',
+        strategy: RetrievalSearchMode.HYBRID,
+        count: fusedChunks.length,
+      });
+
+      this.observability.recordSpan({
+        name: 'scoring_filtering',
+        durationMs: fusionDurationMs,
+        status: 'OK',
+        attributes: {
+          strategy: 'HYBRID_RRF',
+          semanticCount: semanticCandidates.length,
+          lexicalCount: lexicalCandidates.length,
+          fusedCount: fusedChunks.length,
+          rrfConstant,
+        },
+      });
+
+      // Optional Cross-Encoder Reranking Stage (Executed only after RRF fusion on authorized candidates)
+      const isRerankerEnabled =
+        this.aiConfig?.retrievalRerankerEnabled ?? DEFAULT_AI_CONFIG.retrievalRerankerEnabled;
+      const rerankingActive = Boolean(isRerankerEnabled && this.rerankerPort);
+      const rerankerProvider =
+        this.aiConfig?.retrievalRerankerProvider ?? DEFAULT_AI_CONFIG.retrievalRerankerProvider;
+      const rerankerModel =
+        (this.rerankerPort as { getModelName?: () => string } | undefined)?.getModelName?.() ??
+        this.aiConfig?.retrievalRerankerModel;
+
+      let finalChunks: RetrievedChunk[] = fusedChunks.slice(0, boundedTopK);
+      let rerankingDurationMs = 0;
+      let rerankFailed = false;
+
+      if (isRerankerEnabled && this.rerankerPort && fusedChunks.length > 0) {
+        const rerankStart = performance.now();
+        this.structuredLogger.info({
+          event: 'ai.retrieval.started',
+          component: SecureSemanticSearchService.name,
+          operation: 'retrieval.rerank',
+          correlationId: command.correlationId,
+          requestId: command.requestId,
+          strategy: RetrievalSearchMode.HYBRID,
+          provider: rerankerProvider,
+          model: rerankerModel,
+          itemCount: fusedChunks.length,
+          rerankingEnabled: true,
+        });
+        try {
+          const reranked = await this.tracingService.startSpan(
+            {
+              name: 'ai.retrieval.rerank',
+              kind: 'CLIENT',
+              attributes: {
+                component: SecureSemanticSearchService.name,
+                operation: 'retrieval.rerank',
+                'ai.provider': rerankerProvider,
+                'ai.model': rerankerModel,
+                'ai.retrieval.candidate_count': fusedChunks.length,
+              },
+            },
+            async (rerankSpan) => {
+              const out = await this.runRerankSpan(
+                () =>
+                  this.circuitBreaker.execute(
+                    (signal) =>
+                      this.rerankerPort!.rerank({
+                        query: command.query,
+                        candidates: fusedChunks,
+                        topK: boundedTopK,
+                        signal,
+                      }),
+                    command.signal,
+                  ),
+                {
+                  provider: rerankerProvider,
+                  model: rerankerModel,
+                  inputCount: fusedChunks.length,
+                  topK: boundedTopK,
+                  maxCandidates:
+                    this.aiConfig?.retrievalRerankerMaxCandidates ??
+                    DEFAULT_AI_CONFIG.retrievalRerankerMaxCandidates,
+                  correlationId,
+                  requestId,
+                },
+              );
+              rerankSpan.setAttribute('ai.retrieval.returned_count', out.length);
+              if (out.length === 0) rerankSpan.setOutcome('EMPTY');
+              return out;
+            },
+          );
+          rerankingDurationMs = performance.now() - rerankStart;
+
+          // Security Validation: Ensure 100% of returned candidates belong to the authorized fused candidate set
+          const authorizedChunkIds = new Set(fusedChunks.map((c) => c.id));
+          const validReranked = reranked.filter((r) => authorizedChunkIds.has(r.chunk.id));
+
+          if (validReranked.length > 0) {
+            finalChunks = validReranked.map((r) => r.toRetrievedChunk());
+            this.observability.recordSpan({
+              name: 'scoring_filtering',
+              durationMs: rerankingDurationMs,
+              status: 'OK',
+              attributes: {
+                strategy: 'CROSS_ENCODER_RERANK',
+                candidateCount: fusedChunks.length,
+                outputCount: finalChunks.length,
+                durationMs: rerankingDurationMs,
+              },
+            });
+          }
+
+          const rerankStatus = finalChunks.length > 0 ? 'SUCCESS' : 'EMPTY';
+          this.structuredLogger.info({
+            event: 'ai.retrieval.completed',
+            component: SecureSemanticSearchService.name,
+            operation: 'retrieval.rerank',
+            correlationId: command.correlationId,
+            requestId: command.requestId,
+            strategy: RetrievalSearchMode.HYBRID,
+            provider: rerankerProvider,
+            model: rerankerModel,
+            status: rerankStatus,
+            durationMs: rerankingDurationMs,
+            resultCount: finalChunks.length,
+            isEmpty: finalChunks.length === 0,
+            rerankingEnabled: true,
+          });
+          this.metricsService.recordRetrievalDuration({
+            stage: 'rerank',
+            strategy: RetrievalSearchMode.HYBRID,
+            provider: rerankerProvider,
+            status: rerankStatus,
+            durationMs: rerankingDurationMs,
+          });
+        } catch (err: unknown) {
+          rerankingDurationMs = performance.now() - rerankStart;
+          rerankFailed = true;
+          const errMsg = err instanceof Error ? err.message : String(err);
+          this.logger.warn(
+            `Cross-encoder reranking failed or timed out: ${errMsg}. Gracefully falling back to baseline RRF ranking.`,
+          );
+          this.observability.recordSpan({
+            name: 'scoring_filtering',
+            durationMs: rerankingDurationMs,
+            status: 'ERROR',
+            attributes: {
+              strategy: 'CROSS_ENCODER_RERANK_FALLBACK',
+              fallbackReason: errMsg,
+            },
+          });
+          const classified = classifyAiException(err);
+          this.structuredLogger.warn({
+            event: 'ai.retrieval.failed',
+            component: SecureSemanticSearchService.name,
+            operation: 'retrieval.rerank',
+            correlationId: command.correlationId,
+            requestId: command.requestId,
+            strategy: RetrievalSearchMode.HYBRID,
+            provider: rerankerProvider,
+            model: rerankerModel,
+            status: 'FAILED',
+            durationMs: rerankingDurationMs,
+            rerankingEnabled: true,
+            degraded: true,
+            errorCategory: classified.errorCategory,
+            errorCode: classified.errorCode,
+          });
+          this.metricsService.recordRetrievalDuration({
+            stage: 'rerank',
+            strategy: RetrievalSearchMode.HYBRID,
+            provider: rerankerProvider,
+            status: 'FALLBACK',
+            durationMs: rerankingDurationMs,
+          });
+          finalChunks = fusedChunks.slice(0, boundedTopK);
+        }
+      }
+
+      if (typeof this.securityPolicy.filterEligibleChunks === 'function') {
+        finalChunks = await this.securityPolicy.filterEligibleChunks(
+          tenantId,
+          finalChunks,
+          allowedScopes,
+        );
+      }
+
+      const totalDurationMs = performance.now() - startTime;
+      const outcome: RetrievalOutcome = finalChunks.length > 0 ? 'SUCCESS' : 'NO_RELEVANT_CHUNKS';
+
+      const filterCategories: string[] = [];
+      if (authorizedDocumentIds && authorizedDocumentIds.length > 0)
+        filterCategories.push('documentIds');
+      if (allowedScopes && allowedScopes.length > 0) filterCategories.push('visibilityScope');
+      if (command.mimeTypes && command.mimeTypes.length > 0) filterCategories.push('mimeTypes');
+      if (command.filterMetadata && Object.keys(command.filterMetadata).length > 0)
+        filterCategories.push('metadataFilter');
+
+      const totalUniqueMatches = new Set([
+        ...semanticCandidates.map((c) => c.id),
+        ...lexicalCandidates.map((c) => c.id),
+      ]).size;
+
+      this.observability.logRetrieval({
+        requestId,
+        correlationId,
+        tenantId,
+        userId: command.authContext.userId,
+        query: command.query,
+        embeddingModel: activeGen ? activeGen.profile.profileId : 'hybrid_rrf',
+        requestedTopK: boundedTopK,
+        returnedCount: finalChunks.length,
+        totalMatchesFound: totalUniqueMatches,
+        filterCategories,
+        outcome,
+        totalDurationMs,
+        embeddingDurationMs,
+        vectorSearchDurationMs: vectorSearchDurationMs + lexicalSearchDurationMs,
+        scoringDurationMs: fusionDurationMs + rerankingDurationMs,
+        provenanceDurationMs: 0.1,
+        topSimilarityScore:
+          finalChunks.length > 0 && finalChunks[0] ? finalChunks[0].similarity.value : undefined,
+      });
+
+      const hasDegradedFallback =
+        semArmResult.status === 'rejected' || lexArmResult.status === 'rejected' || rerankFailed;
+      if (hasDegradedFallback && parentSpan) {
+        parentSpan.setOutcome('PARTIAL_FALLBACK');
+      }
+
+      const hybridMetricStatus = hasDegradedFallback
+        ? 'PARTIAL_FALLBACK'
+        : finalChunks.length > 0
+          ? 'SUCCESS'
+          : 'EMPTY';
+
+      this.structuredLogger.emit({
+        level: hasDegradedFallback ? 'WARN' : 'INFO',
+        event: 'ai.retrieval.completed',
         component: SecureSemanticSearchService.name,
         operation: 'retrieval.search',
         correlationId: command.correlationId,
         requestId: command.requestId,
         strategy: RetrievalSearchMode.HYBRID,
-        status: 'FAILED',
-        durationMs: performance.now() - startTime,
-        errorCategory: classified.errorCategory,
-        errorCode: classified.errorCode,
+        status: finalChunks.length > 0 ? 'SUCCESS' : 'EMPTY',
+        durationMs: totalDurationMs,
+        resultCount: finalChunks.length,
+        isEmpty: finalChunks.length === 0,
+        rerankingEnabled: rerankingActive,
+        degraded: hasDegradedFallback ? true : undefined,
       });
-      throw fusionErr;
-    }
-    const fusionDurationMs = performance.now() - fuseStart;
 
-    const fusionStatus = fusedChunks.length > 0 ? 'SUCCESS' : 'EMPTY';
-    this.structuredLogger.info({
-      event: 'ai.retrieval.completed',
-      component: SecureSemanticSearchService.name,
-      operation: 'retrieval.fusion',
-      correlationId: command.correlationId,
-      requestId: command.requestId,
-      strategy: RetrievalSearchMode.HYBRID,
-      status: fusionStatus,
-      durationMs: fusionDurationMs,
-      resultCount: fusedChunks.length,
-      isEmpty: fusedChunks.length === 0,
-    });
-    this.metricsService.recordRetrievalDuration({
-      stage: 'fusion',
-      strategy: RetrievalSearchMode.HYBRID,
-      status: fusionStatus,
-      durationMs: fusionDurationMs,
-    });
-    this.metricsService.recordRetrievedChunks({
-      stage: 'fusion_candidates',
-      strategy: RetrievalSearchMode.HYBRID,
-      count: fusedChunks.length,
-    });
-
-    this.observability.recordSpan({
-      name: 'scoring_filtering',
-      durationMs: fusionDurationMs,
-      status: 'OK',
-      attributes: {
-        strategy: 'HYBRID_RRF',
-        semanticCount: semanticCandidates.length,
-        lexicalCount: lexicalCandidates.length,
-        fusedCount: fusedChunks.length,
-        rrfConstant,
-      },
-    });
-
-    // Optional Cross-Encoder Reranking Stage (Executed only after RRF fusion on authorized candidates)
-    const isRerankerEnabled =
-      this.aiConfig?.retrievalRerankerEnabled ?? DEFAULT_AI_CONFIG.retrievalRerankerEnabled;
-    const rerankingActive = Boolean(isRerankerEnabled && this.rerankerPort);
-    const rerankerProvider =
-      this.aiConfig?.retrievalRerankerProvider ?? DEFAULT_AI_CONFIG.retrievalRerankerProvider;
-    const rerankerModel =
-      (this.rerankerPort as { getModelName?: () => string } | undefined)?.getModelName?.() ??
-      this.aiConfig?.retrievalRerankerModel;
-
-    let finalChunks: RetrievedChunk[] = fusedChunks.slice(0, boundedTopK);
-    let rerankingDurationMs = 0;
-    let rerankFailed = false;
-
-    if (isRerankerEnabled && this.rerankerPort && fusedChunks.length > 0) {
-      const rerankStart = performance.now();
-      this.structuredLogger.info({
-        event: 'ai.retrieval.started',
-        component: SecureSemanticSearchService.name,
-        operation: 'retrieval.rerank',
-        correlationId: command.correlationId,
-        requestId: command.requestId,
+      this.metricsService.recordRetrievalDuration({
+        stage: 'total',
         strategy: RetrievalSearchMode.HYBRID,
-        provider: rerankerProvider,
-        model: rerankerModel,
-        itemCount: fusedChunks.length,
-        rerankingEnabled: true,
+        provider: 'hybrid',
+        status: hybridMetricStatus,
+        durationMs: totalDurationMs,
       });
-      try {
-        const reranked = await this.tracingService.startSpan(
-          {
-            name: 'ai.retrieval.rerank',
-            kind: 'CLIENT',
-            attributes: {
-              component: SecureSemanticSearchService.name,
-              operation: 'retrieval.rerank',
-              'ai.provider': rerankerProvider,
-              'ai.model': rerankerModel,
-              'ai.retrieval.candidate_count': fusedChunks.length,
-            },
-          },
-          async (rerankSpan) => {
-            const out = await this.circuitBreaker.execute(
-              (signal) =>
-                this.rerankerPort!.rerank({
-                  query: command.query,
-                  candidates: fusedChunks,
-                  topK: boundedTopK,
-                  signal,
-                }),
-              command.signal,
-            );
-            rerankSpan.setAttribute('ai.retrieval.returned_count', out.length);
-            if (out.length === 0) rerankSpan.setOutcome('EMPTY');
-            return out;
-          },
-        );
-        rerankingDurationMs = performance.now() - rerankStart;
+      this.metricsService.recordRetrievedChunks({
+        stage: 'final',
+        strategy: RetrievalSearchMode.HYBRID,
+        count: finalChunks.length,
+      });
 
-        // Security Validation: Ensure 100% of returned candidates belong to the authorized fused candidate set
-        const authorizedChunkIds = new Set(fusedChunks.map((c) => c.id));
-        const validReranked = reranked.filter((r) => authorizedChunkIds.has(r.chunk.id));
+      return RetrievalResult.create({
+        query: semanticQuery,
+        chunks: finalChunks,
+        totalMatches: totalUniqueMatches,
+        activeGenerationId: activeGen ? activeGen.id.value : 'hybrid',
+        executionDurationMs: totalDurationMs,
+        embeddingDurationMs,
+        searchDurationMs: vectorSearchDurationMs + lexicalSearchDurationMs,
+      });
+    };
 
-        if (validReranked.length > 0) {
-          finalChunks = validReranked.map((r) => r.toRetrievedChunk());
-          this.observability.recordSpan({
-            name: 'scoring_filtering',
-            durationMs: rerankingDurationMs,
-            status: 'OK',
-            attributes: {
-              strategy: 'CROSS_ENCODER_RERANK',
-              candidateCount: fusedChunks.length,
-              outputCount: finalChunks.length,
-              durationMs: rerankingDurationMs,
-            },
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return runHybridCore();
+    }
+
+    return this.runTracer.runInSpan(
+      {
+        name: RAG_TRACE_OPERATIONS.RETRIEVAL_HYBRID,
+        runType: 'retriever',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'rag',
+          operation: RAG_TRACE_OPERATIONS.RETRIEVAL_HYBRID,
+          search_mode: RetrievalSearchMode.HYBRID,
+          retrieval_strategy: RetrievalSearchMode.HYBRID,
+          top_k: boundedTopK,
+          reranking_enabled: rerankingConfigured,
+          correlation_id: correlationId,
+          request_id: requestId,
+          execution_id: requestId,
+        },
+        tags: ['subsystem:rag', `op:${RAG_TRACE_OPERATIONS.RETRIEVAL_HYBRID}`, 'strategy:hybrid'],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const result = await runHybridCore();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const status = result.chunks.length > 0 ? 'SUCCESS' : 'EMPTY';
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RETRIEVAL_HYBRID,
+            status,
+            outcome: status,
+            search_mode: RetrievalSearchMode.HYBRID,
+            retrieval_strategy: RetrievalSearchMode.HYBRID,
+            retrieval_methods_count: hybridStats.methodsCount,
+            vector_candidate_count: hybridStats.vectorCandidateCount,
+            fulltext_candidate_count: hybridStats.fulltextCandidateCount,
+            retrieval_count: result.chunks.length,
+            degraded: hybridStats.degraded,
+            duration_ms: durationMs,
           });
+          return result;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RETRIEVAL_HYBRID,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            search_mode: RetrievalSearchMode.HYBRID,
+            retrieval_strategy: RetrievalSearchMode.HYBRID,
+            retrieval_methods_count: hybridStats.methodsCount,
+            vector_candidate_count: hybridStats.vectorCandidateCount,
+            fulltext_candidate_count: hybridStats.fulltextCandidateCount,
+            degraded: hybridStats.degraded,
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
         }
+      },
+    );
+  }
 
-        const rerankStatus = finalChunks.length > 0 ? 'SUCCESS' : 'EMPTY';
-        this.structuredLogger.info({
-          event: 'ai.retrieval.completed',
-          component: SecureSemanticSearchService.name,
-          operation: 'retrieval.rerank',
-          correlationId: command.correlationId,
-          requestId: command.requestId,
-          strategy: RetrievalSearchMode.HYBRID,
-          provider: rerankerProvider,
-          model: rerankerModel,
-          status: rerankStatus,
-          durationMs: rerankingDurationMs,
-          resultCount: finalChunks.length,
-          isEmpty: finalChunks.length === 0,
-          rerankingEnabled: true,
-        });
-        this.metricsService.recordRetrievalDuration({
-          stage: 'rerank',
-          strategy: RetrievalSearchMode.HYBRID,
-          provider: rerankerProvider,
-          status: rerankStatus,
-          durationMs: rerankingDurationMs,
-        });
-      } catch (err: unknown) {
-        rerankingDurationMs = performance.now() - rerankStart;
-        rerankFailed = true;
-        const errMsg = err instanceof Error ? err.message : String(err);
-        this.logger.warn(
-          `Cross-encoder reranking failed or timed out: ${errMsg}. Gracefully falling back to baseline RRF ranking.`,
-        );
-        this.observability.recordSpan({
-          name: 'scoring_filtering',
-          durationMs: rerankingDurationMs,
-          status: 'ERROR',
-          attributes: {
-            strategy: 'CROSS_ENCODER_RERANK_FALLBACK',
-            fallbackReason: errMsg,
-          },
-        });
-        const classified = classifyAiException(err);
-        this.structuredLogger.warn({
-          event: 'ai.retrieval.failed',
-          component: SecureSemanticSearchService.name,
-          operation: 'retrieval.rerank',
-          correlationId: command.correlationId,
-          requestId: command.requestId,
-          strategy: RetrievalSearchMode.HYBRID,
-          provider: rerankerProvider,
-          model: rerankerModel,
-          status: 'FAILED',
-          durationMs: rerankingDurationMs,
-          rerankingEnabled: true,
-          degraded: true,
-          errorCategory: classified.errorCategory,
-          errorCode: classified.errorCode,
-        });
-        this.metricsService.recordRetrievalDuration({
-          stage: 'rerank',
-          strategy: RetrievalSearchMode.HYBRID,
-          provider: rerankerProvider,
-          status: 'FALLBACK',
-          durationMs: rerankingDurationMs,
-        });
-        finalChunks = fusedChunks.slice(0, boundedTopK);
-      }
+  private async runVectorRetrievalSpan(
+    fn: () => Promise<RetrievedChunk[]>,
+    params: {
+      searchMode: RetrievalSearchMode;
+      topK: number;
+      indexConfig: string;
+      correlationId: string;
+      requestId: string;
+    },
+  ): Promise<RetrievedChunk[]> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return fn();
     }
 
-    if (typeof this.securityPolicy.filterEligibleChunks === 'function') {
-      finalChunks = await this.securityPolicy.filterEligibleChunks(
-        tenantId,
-        finalChunks,
-        allowedScopes,
-      );
+    return this.runTracer.runInSpan(
+      {
+        name: RAG_TRACE_OPERATIONS.RETRIEVAL_VECTOR,
+        runType: 'retriever',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'rag',
+          operation: RAG_TRACE_OPERATIONS.RETRIEVAL_VECTOR,
+          provider: 'pgvector',
+          search_mode: params.searchMode,
+          index_config: params.indexConfig,
+          top_k: params.topK,
+          correlation_id: params.correlationId,
+          request_id: params.requestId,
+          execution_id: params.requestId,
+        },
+        tags: ['subsystem:rag', `op:${RAG_TRACE_OPERATIONS.RETRIEVAL_VECTOR}`, 'provider:pgvector'],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const found = await fn();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const status = found.length > 0 ? 'SUCCESS' : 'EMPTY';
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RETRIEVAL_VECTOR,
+            status,
+            outcome: status,
+            index_config: params.indexConfig,
+            top_k: params.topK,
+            candidate_count: found.length,
+            duration_ms: durationMs,
+          });
+          return found;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RETRIEVAL_VECTOR,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            index_config: params.indexConfig,
+            top_k: params.topK,
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
+  }
+
+  private async runFullTextRetrievalSpan(
+    fn: () => Promise<RetrievedChunk[]>,
+    params: {
+      searchMode: RetrievalSearchMode;
+      topK: number;
+      correlationId: string;
+      requestId: string;
+    },
+  ): Promise<RetrievedChunk[]> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return fn();
     }
 
-    const totalDurationMs = performance.now() - startTime;
-    const outcome: RetrievalOutcome = finalChunks.length > 0 ? 'SUCCESS' : 'NO_RELEVANT_CHUNKS';
+    const searchConfig = 'postgresql_tsvector';
+    return this.runTracer.runInSpan(
+      {
+        name: RAG_TRACE_OPERATIONS.RETRIEVAL_FULLTEXT,
+        runType: 'retriever',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'rag',
+          operation: RAG_TRACE_OPERATIONS.RETRIEVAL_FULLTEXT,
+          provider: 'postgresql',
+          search_mode: params.searchMode,
+          search_config: searchConfig,
+          top_k: params.topK,
+          correlation_id: params.correlationId,
+          request_id: params.requestId,
+          execution_id: params.requestId,
+        },
+        tags: [
+          'subsystem:rag',
+          `op:${RAG_TRACE_OPERATIONS.RETRIEVAL_FULLTEXT}`,
+          'provider:postgresql',
+        ],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const found = await fn();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const status = found.length > 0 ? 'SUCCESS' : 'EMPTY';
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RETRIEVAL_FULLTEXT,
+            status,
+            outcome: status,
+            search_config: searchConfig,
+            top_k: params.topK,
+            candidate_count: found.length,
+            duration_ms: durationMs,
+          });
+          return found;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RETRIEVAL_FULLTEXT,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            search_config: searchConfig,
+            top_k: params.topK,
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
+  }
 
-    const filterCategories: string[] = [];
-    if (authorizedDocumentIds && authorizedDocumentIds.length > 0)
-      filterCategories.push('documentIds');
-    if (allowedScopes && allowedScopes.length > 0) filterCategories.push('visibilityScope');
-    if (command.mimeTypes && command.mimeTypes.length > 0) filterCategories.push('mimeTypes');
-    if (command.filterMetadata && Object.keys(command.filterMetadata).length > 0)
-      filterCategories.push('metadataFilter');
-
-    const totalUniqueMatches = new Set([
-      ...semanticCandidates.map((c) => c.id),
-      ...lexicalCandidates.map((c) => c.id),
-    ]).size;
-
-    this.observability.logRetrieval({
-      requestId,
-      correlationId,
-      tenantId,
-      userId: command.authContext.userId,
-      query: command.query,
-      embeddingModel: activeGen ? activeGen.profile.profileId : 'hybrid_rrf',
-      requestedTopK: boundedTopK,
-      returnedCount: finalChunks.length,
-      totalMatchesFound: totalUniqueMatches,
-      filterCategories,
-      outcome,
-      totalDurationMs,
-      embeddingDurationMs,
-      vectorSearchDurationMs: vectorSearchDurationMs + lexicalSearchDurationMs,
-      scoringDurationMs: fusionDurationMs + rerankingDurationMs,
-      provenanceDurationMs: 0.1,
-      topSimilarityScore:
-        finalChunks.length > 0 && finalChunks[0] ? finalChunks[0].similarity.value : undefined,
-    });
-
-    const hasDegradedFallback =
-      semArmResult.status === 'rejected' || lexArmResult.status === 'rejected' || rerankFailed;
-    if (hasDegradedFallback && parentSpan) {
-      parentSpan.setOutcome('PARTIAL_FALLBACK');
+  private async runRrfSpan(
+    fn: () => RetrievedChunk[],
+    params: {
+      vectorCandidateCount: number;
+      fulltextCandidateCount: number;
+      rrfConstant: number;
+      topK: number;
+      correlationId: string;
+      requestId: string;
+    },
+  ): Promise<RetrievedChunk[]> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return fn();
     }
 
-    const hybridMetricStatus = hasDegradedFallback
-      ? 'PARTIAL_FALLBACK'
-      : finalChunks.length > 0
-        ? 'SUCCESS'
-        : 'EMPTY';
+    const fusionStrategy = 'reciprocal_rank_fusion';
+    return this.runTracer.runInSpan(
+      {
+        name: RAG_TRACE_OPERATIONS.RETRIEVAL_RRF,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'rag',
+          operation: RAG_TRACE_OPERATIONS.RETRIEVAL_RRF,
+          fusion_strategy: fusionStrategy,
+          rrf_constant: params.rrfConstant,
+          top_k: params.topK,
+          correlation_id: params.correlationId,
+          request_id: params.requestId,
+          execution_id: params.requestId,
+        },
+        tags: [
+          'subsystem:rag',
+          `op:${RAG_TRACE_OPERATIONS.RETRIEVAL_RRF}`,
+          `fusion:${fusionStrategy}`,
+        ],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const fused = fn();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const status = fused.length > 0 ? 'SUCCESS' : 'EMPTY';
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RETRIEVAL_RRF,
+            status,
+            outcome: status,
+            fusion_strategy: fusionStrategy,
+            rrf_constant: params.rrfConstant,
+            vector_candidate_count: params.vectorCandidateCount,
+            fulltext_candidate_count: params.fulltextCandidateCount,
+            combined_candidate_count: params.vectorCandidateCount + params.fulltextCandidateCount,
+            ranked_candidate_count: fused.length,
+            duration_ms: durationMs,
+          });
+          return fused;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RETRIEVAL_RRF,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            fusion_strategy: fusionStrategy,
+            rrf_constant: params.rrfConstant,
+            vector_candidate_count: params.vectorCandidateCount,
+            fulltext_candidate_count: params.fulltextCandidateCount,
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
+  }
 
-    this.structuredLogger.emit({
-      level: hasDegradedFallback ? 'WARN' : 'INFO',
-      event: 'ai.retrieval.completed',
-      component: SecureSemanticSearchService.name,
-      operation: 'retrieval.search',
-      correlationId: command.correlationId,
-      requestId: command.requestId,
-      strategy: RetrievalSearchMode.HYBRID,
-      status: finalChunks.length > 0 ? 'SUCCESS' : 'EMPTY',
-      durationMs: totalDurationMs,
-      resultCount: finalChunks.length,
-      isEmpty: finalChunks.length === 0,
-      rerankingEnabled: rerankingActive,
-      degraded: hasDegradedFallback ? true : undefined,
-    });
+  private async runRerankSpan<T extends { readonly chunk: RetrievedChunk }>(
+    fn: () => Promise<T[]>,
+    params: {
+      provider: string;
+      model?: string;
+      inputCount: number;
+      topK: number;
+      maxCandidates: number;
+      correlationId: string;
+      requestId: string;
+    },
+  ): Promise<T[]> {
+    if (!this.runTracer || !this.runTracer.isEnabled()) {
+      return fn();
+    }
 
-    this.metricsService.recordRetrievalDuration({
-      stage: 'total',
-      strategy: RetrievalSearchMode.HYBRID,
-      provider: 'hybrid',
-      status: hybridMetricStatus,
-      durationMs: totalDurationMs,
-    });
-    this.metricsService.recordRetrievedChunks({
-      stage: 'final',
-      strategy: RetrievalSearchMode.HYBRID,
-      count: finalChunks.length,
-    });
+    const rerankingStrategy =
+      params.provider === 'tei' || params.provider === 'http'
+        ? 'cross_encoder_http'
+        : 'deterministic_cross_attention_simulator';
+    const rerankConfig = `topK_${params.topK}_max_${params.maxCandidates}`;
 
-    return RetrievalResult.create({
-      query: semanticQuery,
-      chunks: finalChunks,
-      totalMatches: totalUniqueMatches,
-      activeGenerationId: activeGen ? activeGen.id.value : 'hybrid',
-      executionDurationMs: totalDurationMs,
-      embeddingDurationMs,
-      searchDurationMs: vectorSearchDurationMs + lexicalSearchDurationMs,
-    });
+    return this.runTracer.runInSpan(
+      {
+        name: RAG_TRACE_OPERATIONS.RERANK,
+        runType: 'chain',
+        metadata: {
+          service: 'kinergy-api',
+          environment: process.env.NODE_ENV ?? 'development',
+          subsystem: 'rag',
+          operation: RAG_TRACE_OPERATIONS.RERANK,
+          provider: params.provider,
+          ...(params.model ? { model: params.model } : {}),
+          reranking_strategy: rerankingStrategy,
+          rerank_config: rerankConfig,
+          top_k: params.topK,
+          correlation_id: params.correlationId,
+          request_id: params.requestId,
+          execution_id: params.requestId,
+        },
+        tags: ['subsystem:rag', `op:${RAG_TRACE_OPERATIONS.RERANK}`, `provider:${params.provider}`],
+      },
+      async (run) => {
+        const spanStart = performance.now();
+        try {
+          const out = await fn();
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const status = out.length > 0 ? 'SUCCESS' : 'EMPTY';
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RERANK,
+            status,
+            outcome: status,
+            reranking_strategy: rerankingStrategy,
+            rerank_config: rerankConfig,
+            input_candidate_count: params.inputCount,
+            output_candidate_count: out.length,
+            duration_ms: durationMs,
+          });
+          return out;
+        } catch (err: unknown) {
+          const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+          const classified = classifyAiException(err);
+          run.setOutputs({
+            operation: RAG_TRACE_OPERATIONS.RERANK,
+            status: 'FAILED',
+            outcome: 'FAILED',
+            reranking_strategy: rerankingStrategy,
+            rerank_config: rerankConfig,
+            input_candidate_count: params.inputCount,
+            output_candidate_count: 0,
+            error_category: classified.errorCategory,
+            error_code: classified.errorCode,
+            duration_ms: durationMs,
+          });
+          throw err;
+        }
+      },
+    );
   }
 
   /**

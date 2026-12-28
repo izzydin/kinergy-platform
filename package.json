@@ -67,6 +67,7 @@
     "compression": "^1.7.5",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.3",
+    "langsmith": "0.14.6",
     "lucide-react": "^0.468.0",
     "mammoth": "^1.13.0",
     "marked": "^18.2.1",

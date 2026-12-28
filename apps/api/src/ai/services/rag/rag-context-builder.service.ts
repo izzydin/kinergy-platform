@@ -14,8 +14,11 @@ import {
 } from '@kinergy-platform/core';
 import { AI_CONFIG_TOKEN, KNOWLEDGE_DOCUMENT_REPOSITORY, TOKENIZER_TOKEN } from '../../ai.tokens';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../../config/ai.config';
+import { classifyAiException } from '../../observability/ai-exception-classifier';
 import { AI_METRICS_SERVICE, AiMetricsService } from '../../observability/ai-metrics.service';
+import { AI_RUN_TRACER_PORT, IAiRunTracerPort } from '../../observability/ai-run-tracer.port';
 import { AI_TRACING_SERVICE, AiTracingService } from '../../observability/ai-tracing.service';
+import { RAG_TRACE_OPERATIONS } from '../../observability/rag-trace-topology';
 
 /**
  * Production implementation of IRAGContextBuilderPort.
@@ -52,6 +55,9 @@ export class RAGContextBuilderService implements IRAGContextBuilderPort {
     @Optional()
     @Inject(AI_TRACING_SERVICE)
     tracingService?: AiTracingService,
+    @Optional()
+    @Inject(AI_RUN_TRACER_PORT)
+    private readonly runTracer?: IAiRunTracerPort,
   ) {
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
     this.metricsService = metricsService ?? new AiMetricsService();
@@ -73,15 +79,97 @@ export class RAGContextBuilderService implements IRAGContextBuilderPort {
         },
       },
       async (span) => {
-        const result = await this.executeBuildContext(command, tokenizerKind);
-        span.setAttributes({
-          'ai.context.selected_chunks': result.includedChunks.length,
-          'ai.context.omitted_chunks': result.omittedChunkCount,
-          'ai.context.tokens': result.totalContextTokens,
-          'ai.context.truncated': result.omittedChunkCount > 0,
-        });
-        span.setOutcome(result.includedChunks.length === 0 ? 'EMPTY' : 'SUCCESS');
-        return result;
+        const runCore = async (): Promise<RAGConstructedContext> => {
+          const result = await this.executeBuildContext(command, tokenizerKind);
+          span.setAttributes({
+            'ai.context.selected_chunks': result.includedChunks.length,
+            'ai.context.omitted_chunks': result.omittedChunkCount,
+            'ai.context.tokens': result.totalContextTokens,
+            'ai.context.truncated': result.omittedChunkCount > 0,
+          });
+          span.setOutcome(result.includedChunks.length === 0 ? 'EMPTY' : 'SUCCESS');
+          return result;
+        };
+
+        if (!this.runTracer || !this.runTracer.isEnabled()) {
+          return runCore();
+        }
+
+        const contextLimitTokens =
+          command.options?.maxTotalContextTokens ?? this.config.chatContextWindow ?? 4096;
+        const truncationStrategy = 'drop_lowest_ranked_chunks';
+
+        return this.runTracer.runInSpan(
+          {
+            name: RAG_TRACE_OPERATIONS.CONTEXT_BUILD,
+            runType: 'chain',
+            metadata: {
+              service: 'kinergy-api',
+              environment: process.env.NODE_ENV ?? 'development',
+              subsystem: 'rag',
+              operation: RAG_TRACE_OPERATIONS.CONTEXT_BUILD,
+              tokenizer_kind: tokenizerKind,
+              truncation_strategy: truncationStrategy,
+            },
+            tags: [
+              'subsystem:rag',
+              `op:${RAG_TRACE_OPERATIONS.CONTEXT_BUILD}`,
+              `tokenizer:${tokenizerKind}`,
+            ],
+          },
+          async (run) => {
+            const spanStart = performance.now();
+            try {
+              const result = await runCore();
+              const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+              const truncated = result.omittedChunkCount > 0;
+              const status = truncated
+                ? 'TRUNCATED'
+                : result.includedChunks.length === 0
+                  ? 'EMPTY'
+                  : 'SUCCESS';
+              const documentCount = new Set(result.includedChunks.map((c) => c.documentId)).size;
+
+              run.setOutputs({
+                operation: RAG_TRACE_OPERATIONS.CONTEXT_BUILD,
+                status,
+                outcome: status,
+                document_count: documentCount,
+                selected_chunks: result.includedChunks.length,
+                omitted_chunks: result.omittedChunkCount,
+                context_chars: result.formattedContext.length,
+                tokenizer_kind: tokenizerKind,
+                ...(tokenizerKind === 'bpe_adapter'
+                  ? {
+                      context_tokens: result.totalContextTokens,
+                      evidence_tokens: result.evidenceTokens,
+                    }
+                  : {}),
+                context_limit_tokens: contextLimitTokens,
+                budget_remaining_tokens: result.budgetRemaining,
+                truncated,
+                truncation_strategy: truncationStrategy,
+                context_limit_reached: truncated || result.budgetRemaining === 0,
+                duration_ms: durationMs,
+              });
+              return result;
+            } catch (err: unknown) {
+              const durationMs = Math.round((performance.now() - spanStart) * 100) / 100;
+              const classified = classifyAiException(err);
+              run.setOutputs({
+                operation: RAG_TRACE_OPERATIONS.CONTEXT_BUILD,
+                status: 'FAILED',
+                outcome: 'FAILED',
+                tokenizer_kind: tokenizerKind,
+                truncation_strategy: truncationStrategy,
+                error_category: classified.errorCategory,
+                error_code: classified.errorCode,
+                duration_ms: durationMs,
+              });
+              throw err;
+            }
+          },
+        );
       },
     );
   }
