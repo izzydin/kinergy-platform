@@ -2,6 +2,26 @@ name: AI Ollama Infrastructure Baseline
 
 on:
   workflow_dispatch:
+    inputs:
+      tier:
+        description: 'AI evaluation execution tier'
+        required: true
+        default: 'TIER_3_MODEL_BACKED'
+        type: choice
+        options:
+          - TIER_3_MODEL_BACKED
+          - TIER_4_SCHEDULED_REPEATED
+          - TIER_5_RELEASE_CANDIDATE
+      repetitions:
+        description: 'Number of evaluation repetitions (>=3 for Tier 4)'
+        required: false
+        default: '1'
+        type: string
+      allow_langsmith_sync:
+        description: 'Allow protected LangSmith sync (requires environment secret)'
+        required: false
+        default: false
+        type: boolean
   schedule:
     # Weekly Sunday 06:00 UTC real-Ollama infrastructure validation
     - cron: '0 6 * * 0'
@@ -91,6 +111,25 @@ jobs:
 
       - name: Run R3.2 Real Infrastructure Integration Suite
         run: pnpm nx test api --testPathPattern="r3-2-real-infra-baseline.integration.spec.ts" --skip-nx-cache
+
+      - name: Run Scheduled / Release-Candidate AI Evaluation Tier (Advisory Pending Baseline Approval)
+        continue-on-error: true
+        env:
+          AI_LANGSMITH_ENABLED: 'false'
+          AI_LANGSMITH_DATASET_SYNC_ENABLED: ${{ inputs.allow_langsmith_sync == true && 'true' || 'false' }}
+        run: |
+          TIER="${{ inputs.tier || (github.event_name == 'schedule' && 'TIER_4_SCHEDULED_REPEATED' || 'TIER_3_MODEL_BACKED') }}"
+          REPS="${{ inputs.repetitions || (github.event_name == 'schedule' && '3' || '1') }}"
+          pnpm ai:eval:ci-tier --tier "$TIER" --repetitions "$REPS"
+
+      - name: Upload AI Model-Backed Evaluation Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-eval-model-backed-artifacts
+          path: artifacts/ai-eval/
+          retention-days: 30
+          if-no-files-found: warn
 
       - name: Collect Ollama Diagnostics on Failure
         if: failure()

@@ -9,3 +9,4 @@ export * from './resource-monitoring-lifecycle';
 export * from './semantic-generation-evaluators';
 export * from './abstention-and-hallucination-evaluators';
 export * from './rag-evaluator-suite';
+export * from './experiment-comparison.service';

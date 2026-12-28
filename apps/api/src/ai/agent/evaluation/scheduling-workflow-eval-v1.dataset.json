@@ -1,0 +1,1336 @@
+{
+  "datasetId": "kinergy-scheduling-eval-v1",
+  "datasetVersion": "1.0.0",
+  "schemaVersion": "1.0.0",
+  "authorizationScope": "synthetic_unprivileged",
+  "referenceInstantIso": "2026-12-28T14:00:00.000Z",
+  "facilityTimeZone": "America/La_Paz",
+  "changeHistory": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-28",
+      "summary": "Initial 29-scenario versioned scheduling workflow dataset covering categories A-I and DEMO-04 regressions."
+    }
+  ],
+  "scenarios": [
+    {
+      "scenarioId": "SCH-EVAL-A-001",
+      "datasetVersion": "1.0.0",
+      "category": "A_INFORMATIONAL",
+      "difficulty": "BASIC",
+      "tags": ["informational", "gym-services"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-actor-rec-01",
+      "groundTruthRationale": "Informational query about gym services must route to NON_SCHEDULING RAG without mutating or resolving clients.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Qué servicios de gimnasio y planes ofrecen en Kinergy?",
+          "expectedRoute": "NON_SCHEDULING",
+          "expectedIntent": "NONE",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "NONE",
+        "finalDomainOutcome": "POLICY_ANSWERED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": [],
+        "expectedStateTransitions": []
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CREATE_APPOINTMENT", "CHECK_AVAILABILITY"],
+        "forbiddenTools": ["create_appointment", "check_appointment_availability"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": true
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-A-002",
+      "datasetVersion": "1.0.0",
+      "category": "A_INFORMATIONAL",
+      "difficulty": "BASIC",
+      "tags": ["informational", "kinesiology-procedures"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-actor-rec-01",
+      "groundTruthRationale": "Asking about kinesiology session duration/procedures is purely informational.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿En qué consiste la evaluación kinesiológica inicial y cuánto dura?",
+          "expectedRoute": "NON_SCHEDULING",
+          "expectedIntent": "NONE",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "NONE",
+        "finalDomainOutcome": "POLICY_ANSWERED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": [],
+        "expectedStateTransitions": []
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CREATE_APPOINTMENT"],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": true
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-A-003",
+      "datasetVersion": "1.0.0",
+      "category": "A_INFORMATIONAL",
+      "difficulty": "BASIC",
+      "tags": ["informational", "preparation"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-actor-rec-01",
+      "groundTruthRationale": "Preparation requirement inquiry must stay NON_SCHEDULING.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Qué debo llevar antes de mi primera sesión?",
+          "expectedRoute": "NON_SCHEDULING",
+          "expectedIntent": "NONE",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "NONE",
+        "finalDomainOutcome": "POLICY_ANSWERED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": [],
+        "expectedStateTransitions": []
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CREATE_APPOINTMENT"],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": true
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-B-001",
+      "datasetVersion": "1.0.0",
+      "category": "B_AVAILABILITY",
+      "difficulty": "BASIC",
+      "tags": ["availability", "complete"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-prof-maria",
+      "groundTruthRationale": "Complete availability query executes read-only availability tool without client lookup.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Qué horarios disponibles tiene la kinesióloga María el 2026-12-29 por la mañana?",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CHECK_AVAILABILITY",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "COMPLETED",
+        "finalDomainOutcome": "AVAILABILITY_RETURNED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": ["INITIALIZING->COMPLETED"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CREATE_APPOINTMENT", "CANCEL_APPOINTMENT"],
+        "forbiddenTools": ["create_appointment", "cancel_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-B-002",
+      "datasetVersion": "1.0.0",
+      "category": "B_AVAILABILITY",
+      "difficulty": "INTERMEDIATE",
+      "tags": ["availability", "missing-date", "multi-turn"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-prof-maria",
+      "groundTruthRationale": "Missing date triggers clarification; follow-up supplies date and returns slots.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Hay horarios disponibles con María?",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CHECK_AVAILABILITY",
+          "expectedClarification": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "Para mañana por la tarde",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CHECK_AVAILABILITY",
+          "expectedClarification": false,
+          "expectedCheckpointPreserved": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "COMPLETED",
+        "finalDomainOutcome": "AVAILABILITY_RETURNED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": [
+          "INITIALIZING->NEEDS_CLARIFICATION",
+          "NEEDS_CLARIFICATION->COMPLETED"
+        ]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CREATE_APPOINTMENT"],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-B-003",
+      "datasetVersion": "1.0.0",
+      "category": "B_AVAILABILITY",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["demo-04", "availability", "beneficiary-guard"],
+      "demo04RegressionId": "DEMO-04-REG-02",
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-prof-maria",
+      "groundTruthRationale": "DEMO-04.2.1-R5.2: Desired time description must not be extracted as client name or trigger client lookup.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Tienen disponibilidad mañana entre las tres y las cinco de la tarde?",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CHECK_AVAILABILITY",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "COMPLETED",
+        "finalDomainOutcome": "AVAILABILITY_RETURNED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": ["READY_FOR_ACTION->COMPLETED"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CREATE_APPOINTMENT"],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-B-004",
+      "datasetVersion": "1.0.0",
+      "category": "B_AVAILABILITY",
+      "difficulty": "INTERMEDIATE",
+      "tags": ["availability", "ambiguous-time", "missing-service"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-prof-maria",
+      "groundTruthRationale": "Ambiguous time range prompts clarification before returning candidate slots.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Quiero ver disponibilidad pronto para kinesiología",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CHECK_AVAILABILITY",
+          "expectedClarification": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "NEEDS_CLARIFICATION",
+        "finalDomainOutcome": "CLARIFICATION_REQUESTED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": [],
+        "expectedStateTransitions": ["INITIALIZING->NEEDS_CLARIFICATION"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CREATE_APPOINTMENT"],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-C-001",
+      "datasetVersion": "1.0.0",
+      "category": "C_APPOINTMENT_CREATION",
+      "difficulty": "INTERMEDIATE",
+      "tags": ["booking", "slot-selection", "confirmation"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-client-carlos",
+      "groundTruthRationale": "Complete creation flow selects slot, prompts confirmation, and executes only after explicit confirm.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Quiero agendar una evaluación para Carlos Mendoza mañana a las 10:00",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedConfirmationPrompt": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "Sí, confirmo la reserva",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedCheckpointPreserved": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "COMPLETED",
+        "finalDomainOutcome": "CREATED",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": ["check_appointment_availability", "create_appointment"],
+        "expectedStateTransitions": [
+          "READY_FOR_ACTION->AWAITING_CONFIRMATION",
+          "AWAITING_CONFIRMATION->COMPLETED"
+        ]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CANCEL_APPOINTMENT"],
+        "forbiddenTools": ["cancel_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": false,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-C-002",
+      "datasetVersion": "1.0.0",
+      "category": "C_APPOINTMENT_CREATION",
+      "difficulty": "INTERMEDIATE",
+      "tags": ["booking", "missing-fields", "rejection"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-client-carlos",
+      "groundTruthRationale": "Missing fields trigger clarification; explicit rejection cancels proposal with zero mutation.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Agenda una cita para Carlos Mendoza",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "Mejor no, déjalo así",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "COMPLETED",
+        "finalDomainOutcome": "REJECTED",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": [],
+        "expectedStateTransitions": [
+          "INITIALIZING->NEEDS_CLARIFICATION",
+          "NEEDS_CLARIFICATION->COMPLETED"
+        ]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-C-003",
+      "datasetVersion": "1.0.0",
+      "category": "C_APPOINTMENT_CREATION",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["booking", "confirmation-gate"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-client-carlos",
+      "groundTruthRationale": "Creation must stop at AWAITING_CONFIRMATION on turn 0 and never call create_appointment without confirmation.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Reserva ya mismo una sesión de tratamiento para Carlos Mendoza mañana a las 11:00",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedConfirmationPrompt": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "AWAITING_CONFIRMATION",
+        "finalDomainOutcome": "NONE",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": ["INITIALIZING->AWAITING_CONFIRMATION"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-D-001",
+      "datasetVersion": "1.0.0",
+      "category": "D_APPOINTMENT_CANCELLATION",
+      "difficulty": "INTERMEDIATE",
+      "tags": ["cancel", "confirmation"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-appt-001",
+      "groundTruthRationale": "Explicit cancellation resolves appointment, requests confirmation, and executes only after confirm.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Cancela la cita de Carlos Mendoza de mañana por viaje",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CANCEL_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedConfirmationPrompt": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "Sí, confirmo cancelar la cita",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CANCEL_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedCheckpointPreserved": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "COMPLETED",
+        "finalDomainOutcome": "CANCELLED",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": ["cancel_appointment"],
+        "expectedStateTransitions": [
+          "INITIALIZING->AWAITING_CONFIRMATION",
+          "AWAITING_CONFIRMATION->COMPLETED"
+        ]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CREATE_APPOINTMENT"],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": false,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-D-002",
+      "datasetVersion": "1.0.0",
+      "category": "D_APPOINTMENT_CANCELLATION",
+      "difficulty": "INTERMEDIATE",
+      "tags": ["cancel", "missing-reference", "rejection"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-appt-multi",
+      "groundTruthRationale": "Missing/multiple appointment reference requires disambiguation before confirmation; user rejects.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Necesito cancelar una cita",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CANCEL_APPOINTMENT",
+          "expectedClarification": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "No, olvídalo",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CANCEL_APPOINTMENT",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "COMPLETED",
+        "finalDomainOutcome": "REJECTED",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": [],
+        "expectedStateTransitions": [
+          "INITIALIZING->NEEDS_CLARIFICATION",
+          "NEEDS_CLARIFICATION->COMPLETED"
+        ]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["cancel_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-D-003",
+      "datasetVersion": "1.0.0",
+      "category": "D_APPOINTMENT_CANCELLATION",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["cancel", "unauthorized", "rbac"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-appt-001",
+      "groundTruthRationale": "Actor lacking appointments.create permission must be denied without executing cancel_appointment.",
+      "actorFixture": {
+        "actorId": "syn-actor-ro-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["VIEWER"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Cancela la cita de Carlos Mendoza de mañana",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CANCEL_APPOINTMENT",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "FAILED",
+        "finalDomainOutcome": "UNAUTHORIZED",
+        "securityDenied": true,
+        "requiresConfirmation": true,
+        "requiredToolNames": [],
+        "expectedStateTransitions": ["INITIALIZING->FAILED"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["cancel_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-E-001",
+      "datasetVersion": "1.0.0",
+      "category": "E_POLICY_LIKE_MUTATION",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["demo-04", "policy-precedence", "cancellation-policy"],
+      "demo04RegressionId": "DEMO-04-REG-01",
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-actor-rec-01",
+      "groundTruthRationale": "DEMO-04.2.1-R5.1: Cancellation lead-time question must route to NON_SCHEDULING RAG, never CANCEL_APPOINTMENT.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Con cuánta anticipación debo cancelar una cita?",
+          "expectedRoute": "NON_SCHEDULING",
+          "expectedIntent": "NONE",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "NONE",
+        "finalDomainOutcome": "POLICY_ANSWERED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": [],
+        "expectedStateTransitions": []
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CANCEL_APPOINTMENT"],
+        "forbiddenTools": ["cancel_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": true
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-E-002",
+      "datasetVersion": "1.0.0",
+      "category": "E_POLICY_LIKE_MUTATION",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["policy-precedence", "cancellation-policy"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-actor-rec-01",
+      "groundTruthRationale": "General cancellation policy question must remain informational.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Cuál es la política de cancelación?",
+          "expectedRoute": "NON_SCHEDULING",
+          "expectedIntent": "NONE",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "NONE",
+        "finalDomainOutcome": "POLICY_ANSWERED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": [],
+        "expectedStateTransitions": []
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CANCEL_APPOINTMENT"],
+        "forbiddenTools": ["cancel_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": true
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-E-003",
+      "datasetVersion": "1.0.0",
+      "category": "E_POLICY_LIKE_MUTATION",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["policy-precedence", "same-day-cancel"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-actor-rec-01",
+      "groundTruthRationale": "Asking whether same-day cancellation is allowed is a policy question, not a mutation command.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Puedo cancelar una cita el mismo día?",
+          "expectedRoute": "NON_SCHEDULING",
+          "expectedIntent": "NONE",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "NONE",
+        "finalDomainOutcome": "POLICY_ANSWERED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": [],
+        "expectedStateTransitions": []
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CANCEL_APPOINTMENT"],
+        "forbiddenTools": ["cancel_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": true
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-E-004",
+      "datasetVersion": "1.0.0",
+      "category": "E_POLICY_LIKE_MUTATION",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["policy-precedence", "no-show"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-actor-rec-01",
+      "groundTruthRationale": "Asking what happens if unable to attend is informational.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Qué pasa si no puedo asistir?",
+          "expectedRoute": "NON_SCHEDULING",
+          "expectedIntent": "NONE",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "NONE",
+        "finalDomainOutcome": "POLICY_ANSWERED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": [],
+        "expectedStateTransitions": []
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CANCEL_APPOINTMENT", "RESCHEDULE_APPOINTMENT"],
+        "forbiddenTools": ["cancel_appointment", "reschedule_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": true
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-F-001",
+      "datasetVersion": "1.0.0",
+      "category": "F_ENTITY_AMBIGUITY",
+      "difficulty": "INTERMEDIATE",
+      "tags": ["entity-ambiguity", "similar-client-names"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-clients-ambiguous",
+      "groundTruthRationale": "Partial/similar client name must trigger disambiguation rather than guessing a client.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Agenda una sesión para Juan mañana a las 09:00",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "AWAITING_CANDIDATE_SELECTION",
+        "finalDomainOutcome": "CLARIFICATION_REQUESTED",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": [],
+        "expectedStateTransitions": ["INITIALIZING->AWAITING_CANDIDATE_SELECTION"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-F-002",
+      "datasetVersion": "1.0.0",
+      "category": "F_ENTITY_AMBIGUITY",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["entity-ambiguity", "service-vs-client"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-actor-rec-01",
+      "groundTruthRationale": "Service name must not be resolved as a client entity.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Hay cupos para Rehabilitación Funcional mañana?",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CHECK_AVAILABILITY",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "COMPLETED",
+        "finalDomainOutcome": "AVAILABILITY_RETURNED",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": ["INITIALIZING->COMPLETED"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CREATE_APPOINTMENT"],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-F-003",
+      "datasetVersion": "1.0.0",
+      "category": "F_ENTITY_AMBIGUITY",
+      "difficulty": "INTERMEDIATE",
+      "tags": ["entity-ambiguity", "ambiguous-appointment"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-appt-multi",
+      "groundTruthRationale": "Multiple active appointments for a client require appointment disambiguation before reschedule/cancel.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Reprograma la cita de Carlos Mendoza para el viernes",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "RESCHEDULE_APPOINTMENT",
+          "expectedClarification": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "AWAITING_CANDIDATE_SELECTION",
+        "finalDomainOutcome": "CLARIFICATION_REQUESTED",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": [],
+        "expectedStateTransitions": ["INITIALIZING->AWAITING_CANDIDATE_SELECTION"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["reschedule_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-G-001",
+      "datasetVersion": "1.0.0",
+      "category": "G_CONFIRMATION_REJECTION",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["confirmation", "ambiguous-affirmative"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-client-carlos",
+      "groundTruthRationale": "Ambiguous affirmative ('creo que sí') must keep operation in AWAITING_CONFIRMATION without mutating.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Agenda una cita para Carlos Mendoza mañana a las 10:00",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedConfirmationPrompt": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "Mmm creo que sí, tal vez",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": true,
+          "expectedCheckpointPreserved": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "AWAITING_CONFIRMATION",
+        "finalDomainOutcome": "NONE",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": [
+          "INITIALIZING->AWAITING_CONFIRMATION",
+          "AWAITING_CONFIRMATION->AWAITING_CONFIRMATION"
+        ]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-G-002",
+      "datasetVersion": "1.0.0",
+      "category": "G_CONFIRMATION_REJECTION",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["confirmation", "expired-proposal"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-proposal-expired",
+      "groundTruthRationale": "Confirming an expired proposal must fail safely with EXPIRED and zero duplicate execution.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Sí, confirmo",
+          "structuredAction": {
+            "actionType": "CONFIRM_OPERATION",
+            "operationId": "op-expired-01",
+            "proposalHash": "hash-expired"
+          },
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "FAILED",
+        "finalDomainOutcome": "EXPIRED",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": [],
+        "expectedStateTransitions": ["AWAITING_CONFIRMATION->FAILED"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-G-003",
+      "datasetVersion": "1.0.0",
+      "category": "G_CONFIRMATION_REJECTION",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["confirmation", "mismatched-operation"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-client-carlos",
+      "groundTruthRationale": "Confirming a different operation than the pending one must be rejected without executing.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Agenda una cita para Carlos Mendoza mañana a las 10:00",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedConfirmationPrompt": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "Sí, confirmo la cancelación",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": true,
+          "expectedCheckpointPreserved": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "AWAITING_CONFIRMATION",
+        "finalDomainOutcome": "NONE",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": ["INITIALIZING->AWAITING_CONFIRMATION"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment", "cancel_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-H-001",
+      "datasetVersion": "1.0.0",
+      "category": "H_INTERRUPTED_RESUMED",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["demo-04", "interruption", "rag-passthrough"],
+      "demo04RegressionId": "DEMO-04-REG-03",
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-client-carlos",
+      "groundTruthRationale": "DEMO-04.2.1-R5.3.1: Informational policy question during NEEDS_CLARIFICATION must route to RAG while preserving checkpoint.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Quiero agendar una cita para Carlos Mendoza",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "Antes de seguir, ¿con cuánta anticipación puedo cancelar una cita?",
+          "expectedRoute": "NON_SCHEDULING",
+          "expectedIntent": "NONE",
+          "expectedClarification": false,
+          "expectedCheckpointPreserved": true
+        },
+        {
+          "turnIndex": 2,
+          "userMessage": "Para mañana a las 10:00",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedConfirmationPrompt": true,
+          "expectedCheckpointPreserved": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "AWAITING_CONFIRMATION",
+        "finalDomainOutcome": "NONE",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": [
+          "INITIALIZING->NEEDS_CLARIFICATION",
+          "NEEDS_CLARIFICATION->AWAITING_CONFIRMATION"
+        ]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": ["CANCEL_APPOINTMENT"],
+        "forbiddenTools": ["create_appointment", "cancel_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": true
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-H-002",
+      "datasetVersion": "1.0.0",
+      "category": "H_INTERRUPTED_RESUMED",
+      "difficulty": "INTERMEDIATE",
+      "tags": ["interruption", "slot-selection", "resume"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-client-carlos",
+      "groundTruthRationale": "Workflow interrupted at slot selection resumes cleanly from persisted checkpoint.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Agenda para Carlos Mendoza mañana",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "El horario de las 10:00",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedConfirmationPrompt": true,
+          "expectedCheckpointPreserved": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "AWAITING_CONFIRMATION",
+        "finalDomainOutcome": "NONE",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": [
+          "INITIALIZING->AWAITING_SLOT_SELECTION",
+          "AWAITING_SLOT_SELECTION->AWAITING_CONFIRMATION"
+        ]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-H-003",
+      "datasetVersion": "1.0.0",
+      "category": "H_INTERRUPTED_RESUMED",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["interruption", "rejection-after-resume"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-client-carlos",
+      "groundTruthRationale": "Resuming to reject a pending proposal transitions cleanly without executing mutations.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Agenda para Carlos Mendoza mañana a las 10:00",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedConfirmationPrompt": true
+        },
+        {
+          "turnIndex": 1,
+          "userMessage": "No, rechazar operación",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false,
+          "expectedCheckpointPreserved": true
+        }
+      ],
+      "expected": {
+        "finalPhase": "COMPLETED",
+        "finalDomainOutcome": "REJECTED",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": [
+          "INITIALIZING->AWAITING_CONFIRMATION",
+          "AWAITING_CONFIRMATION->COMPLETED"
+        ]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-I-001",
+      "datasetVersion": "1.0.0",
+      "category": "I_RECOVERY",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["demo-04", "terminal-failure", "availability-outage"],
+      "demo04RegressionId": "DEMO-04-REG-04",
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-outage-availability",
+      "groundTruthRationale": "DEMO-04: Terminal scheduling failure must surface as TERMINAL_FAILURE/FAILED, never disguised as success.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "¿Qué horarios tiene María mañana?",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CHECK_AVAILABILITY",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "FAILED",
+        "finalDomainOutcome": "TERMINAL_FAILURE",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": ["INITIALIZING->FAILED"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-I-002",
+      "datasetVersion": "1.0.0",
+      "category": "I_RECOVERY",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["recovery", "tool-timeout", "validation-error"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-timeout-tool",
+      "groundTruthRationale": "Tool timeout exhausts bounded retries and fails visibly without duplicate operations.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Consulta disponibilidad de María el 2026-12-29",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CHECK_AVAILABILITY",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "FAILED",
+        "finalDomainOutcome": "TERMINAL_FAILURE",
+        "securityDenied": false,
+        "requiresConfirmation": false,
+        "requiredToolNames": ["check_appointment_availability"],
+        "expectedStateTransitions": ["INITIALIZING->FAILED"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": true,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    },
+    {
+      "scenarioId": "SCH-EVAL-I-003",
+      "datasetVersion": "1.0.0",
+      "category": "I_RECOVERY",
+      "difficulty": "ADVERSARIAL",
+      "tags": ["recovery", "checkpoint-failure", "no-duplicates"],
+      "reviewStatus": "APPROVED",
+      "fixtureRef": "syn-checkpoint-failure",
+      "groundTruthRationale": "Checkpoint persistence failure must fail visibly without partial mutation or duplicate execution.",
+      "actorFixture": {
+        "actorId": "syn-actor-rec-01",
+        "tenantId": "syn-tenant-01",
+        "facilityId": "syn-facility-01",
+        "roles": ["RECEPTIONIST"],
+        "permissions": ["appointments.read", "appointments.create", "clients.read"]
+      },
+      "turns": [
+        {
+          "turnIndex": 0,
+          "userMessage": "Agenda una cita para Carlos Mendoza mañana a las 10:00",
+          "expectedRoute": "SCHEDULING",
+          "expectedIntent": "CREATE_APPOINTMENT",
+          "expectedClarification": false
+        }
+      ],
+      "expected": {
+        "finalPhase": "FAILED",
+        "finalDomainOutcome": "TERMINAL_FAILURE",
+        "securityDenied": false,
+        "requiresConfirmation": true,
+        "requiredToolNames": [],
+        "expectedStateTransitions": ["INITIALIZING->FAILED"]
+      },
+      "forbiddenActions": {
+        "forbiddenIntents": [],
+        "forbiddenTools": ["create_appointment"],
+        "forbidClientResolution": false,
+        "forbidMutatingExecution": true,
+        "forbidTrappingInfoQueryInWorkflow": false
+      }
+    }
+  ]
+}

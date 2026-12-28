@@ -121,3 +121,18 @@ jobs:
 
       - name: Validate Workspace
         run: pnpm validate
+
+      - name: Run AI Tier 1 Deterministic Evaluation (Secret-Free)
+        env:
+          AI_LANGSMITH_ENABLED: 'false'
+          AI_LANGSMITH_DATASET_SYNC_ENABLED: 'false'
+        run: pnpm ai:eval:ci-tier --tier TIER_1_DETERMINISTIC_PR
+
+      - name: Upload AI Tier 1 Evaluation Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-eval-tier1-pr-artifacts
+          path: artifacts/ai-eval/TIER_1_DETERMINISTIC_PR/
+          retention-days: 14
+          if-no-files-found: warn

@@ -18,3 +18,4 @@ export * from './performance-benchmark-aggregator';
 export * from './rag-evaluator.contracts';
 export * from './deterministic-retrieval-evaluators';
 export * from './deterministic-citation-evaluators';
+export * from './experiment-manifest.contracts';
