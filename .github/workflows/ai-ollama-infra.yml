@@ -34,6 +34,7 @@ jobs:
   ollama-infra-baseline:
     name: R3.2 Real Ollama & Postgres Baseline
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     services:
       postgres:
@@ -69,6 +70,7 @@ jobs:
       JWT_REFRESH_SECRET: test-jwt-refresh-secret-32-chars-min!
       AI_OLLAMA_BASE_URL: http://127.0.0.1:11434
       AI_CHAT_MODEL: qwen3:4b
+      AI_EMBEDDING_MODEL: bge-m3:latest
       RUN_OLLAMA_LIVE_TESTS: 'true'
       NODE_ENV: test
       NODE_OPTIONS: '--max-old-space-size=4096'
@@ -94,7 +96,7 @@ jobs:
       - name: Deploy Prisma Migrations
         run: pnpm prisma:migrate:deploy
 
-      - name: Wait for Ollama API & Provision qwen3:4b
+      - name: Wait for Ollama API & Provision qwen3:4b + bge-m3:latest
         run: |
           for i in $(seq 1 30); do
             if curl -fsS "$AI_OLLAMA_BASE_URL/api/tags" >/dev/null; then
@@ -103,9 +105,13 @@ jobs:
             sleep 2
           done
           curl -fsS "$AI_OLLAMA_BASE_URL/api/tags" >/dev/null
+          curl -fsS "$AI_OLLAMA_BASE_URL/api/version" || true
           curl -fsS -X POST "$AI_OLLAMA_BASE_URL/api/pull" \
             -H "Content-Type: application/json" \
             -d "{\"name\":\"$AI_CHAT_MODEL\",\"stream\":false}"
+          curl -fsS -X POST "$AI_OLLAMA_BASE_URL/api/pull" \
+            -H "Content-Type: application/json" \
+            -d "{\"name\":\"$AI_EMBEDDING_MODEL\",\"stream\":false}"
           echo "Installed models:"
           curl -fsS "$AI_OLLAMA_BASE_URL/api/tags"
 

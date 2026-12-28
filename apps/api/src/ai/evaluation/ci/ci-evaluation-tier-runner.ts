@@ -34,6 +34,21 @@ export interface CiEnvironmentContext {
   runnerMemoryAvailableMb?: number;
 }
 
+export interface CiWorkloadOutcome {
+  completed: boolean;
+  timedOut?: boolean;
+  resourceExhausted?: boolean;
+  evaluatorError?: string;
+  regressionDetected?: boolean;
+  passedCount: number;
+  failedCount: number;
+  summaryNote?: string;
+  ragReport?: Record<string, unknown>;
+  schedulingReport?: Record<string, unknown>;
+  provenance?: Record<string, unknown>;
+  timingBreakdownMs?: Readonly<Record<string, number>>;
+}
+
 export interface CiExecutionRequest {
   tier: CiEvaluationTier;
   workspaceRoot: string;
@@ -41,21 +56,13 @@ export interface CiExecutionRequest {
   artifactOutputDir: string;
   repetitions?: number;
   timeoutMs?: number;
+  provenance?: Record<string, unknown>;
   environment: CiEnvironmentContext;
   executeWorkload: (ctx: {
     tier: CiEvaluationTier;
     repetition: number;
     timeoutMs: number;
-  }) => Promise<{
-    completed: boolean;
-    timedOut?: boolean;
-    resourceExhausted?: boolean;
-    evaluatorError?: string;
-    regressionDetected?: boolean;
-    passedCount: number;
-    failedCount: number;
-    summaryNote?: string;
-  }>;
+  }) => Promise<CiWorkloadOutcome>;
 }
 
 export interface CiExecutionArtifactBundle {
@@ -235,6 +242,10 @@ export async function runCiEvaluationTier(
   }
 
   const runResults: Array<Record<string, unknown>> = [];
+  const repetitionArtifacts: Array<{
+    repetition: number;
+    outcome: CiWorkloadOutcome;
+  }> = [];
   if (status === 'PASSED') {
     for (let rep = 1; rep <= repetitionsRequested; rep += 1) {
       const outcome = await request.executeWorkload({
@@ -249,7 +260,11 @@ export async function runCiEvaluationTier(
         passedCount: outcome.passedCount,
         failedCount: outcome.failedCount,
         summaryNote: outcome.summaryNote ? redactSensitiveText(outcome.summaryNote) : undefined,
+        ...(outcome.timingBreakdownMs ? { timingBreakdownMs: outcome.timingBreakdownMs } : {}),
       });
+      if (outcome.ragReport || outcome.schedulingReport || outcome.provenance) {
+        repetitionArtifacts.push({ repetition: rep, outcome });
+      }
 
       if (outcome.timedOut) {
         status = 'FAILED';
@@ -362,6 +377,118 @@ export async function runCiEvaluationTier(
   );
   writeFileSync(logFile, sanitizedLogs.join('\n'));
 
+  const artifactFiles: string[] = [
+    manifestFile,
+    fingerprintFile,
+    resultsFile,
+    comparisonFile,
+    summaryFile,
+    logFile,
+  ];
+
+  if (repetitionArtifacts.length > 0 || request.provenance) {
+    const ragReports = repetitionArtifacts
+      .map((r) => ({ repetition: r.repetition, report: r.outcome.ragReport }))
+      .filter((r) => r.report !== undefined);
+    const schedReports = repetitionArtifacts
+      .map((r) => ({ repetition: r.repetition, report: r.outcome.schedulingReport }))
+      .filter((r) => r.report !== undefined);
+
+    if (ragReports.length > 0) {
+      const ragFile = resolve(outputDir, 'rag-evaluation-report.json');
+      writeFileSync(
+        ragFile,
+        JSON.stringify({ tier: request.tier, repetitions: ragReports }, null, 2),
+      );
+      artifactFiles.push(ragFile);
+    }
+    if (schedReports.length > 0) {
+      const schedFile = resolve(outputDir, 'scheduling-evaluation-report.json');
+      writeFileSync(
+        schedFile,
+        JSON.stringify({ tier: request.tier, repetitions: schedReports }, null, 2),
+      );
+      artifactFiles.push(schedFile);
+    }
+    const provFile = resolve(outputDir, 'evaluation-provenance.json');
+    writeFileSync(
+      provFile,
+      JSON.stringify(
+        {
+          tier: request.tier,
+          datasetFingerprints,
+          provenance: request.provenance ?? repetitionArtifacts[0]?.outcome.provenance ?? {},
+          repetitionsRequested,
+          repetitionsCompleted,
+        },
+        null,
+        2,
+      ),
+    );
+    artifactFiles.push(provFile);
+
+    const passCounts = runResults.map((r) => Number(r['passedCount'] ?? 0));
+    const meanPassed =
+      passCounts.length > 0 ? passCounts.reduce((a, b) => a + b, 0) / passCounts.length : 0;
+    const minPassed = passCounts.length > 0 ? Math.min(...passCounts) : 0;
+    const maxPassed = passCounts.length > 0 ? Math.max(...passCounts) : 0;
+    const variance =
+      passCounts.length > 0
+        ? passCounts.reduce((sum, v) => sum + (v - meanPassed) ** 2, 0) / passCounts.length
+        : 0;
+    const evalSummaryFile = resolve(outputDir, 'evaluation-summary.json');
+    writeFileSync(
+      evalSummaryFile,
+      JSON.stringify(
+        {
+          tier: request.tier,
+          status,
+          failureCategory,
+          releaseGateDecision,
+          repetitionsRequested,
+          repetitionsCompleted,
+          variability: {
+            sampleSize: passCounts.length,
+            meanPassedCount: meanPassed,
+            minPassedCount: minPassed,
+            maxPassedCount: maxPassed,
+            stddevPassedCount: Math.sqrt(variance),
+          },
+          durationMs,
+        },
+        null,
+        2,
+      ),
+    );
+    artifactFiles.push(evalSummaryFile);
+
+    if (repetitionArtifacts.length > 0) {
+      const repsDir = resolve(outputDir, 'repetitions');
+      mkdirSync(repsDir, { recursive: true });
+      for (const item of repetitionArtifacts) {
+        const repFile = resolve(repsDir, `rep-${item.repetition}.json`);
+        writeFileSync(
+          repFile,
+          JSON.stringify(
+            {
+              repetition: item.repetition,
+              completed: item.outcome.completed,
+              passedCount: item.outcome.passedCount,
+              failedCount: item.outcome.failedCount,
+              timingBreakdownMs: item.outcome.timingBreakdownMs,
+              provenance: item.outcome.provenance,
+              ragReport: item.outcome.ragReport,
+              schedulingReport: item.outcome.schedulingReport,
+            },
+            null,
+            2,
+          ),
+        );
+        artifactFiles.push(repFile);
+      }
+    }
+  }
+
   return {
     tier: request.tier,
     status,
@@ -375,14 +502,7 @@ export async function runCiEvaluationTier(
     repetitionsRequested,
     repetitionsCompleted,
     durationMs,
-    artifactFiles: [
-      manifestFile,
-      fingerprintFile,
-      resultsFile,
-      comparisonFile,
-      summaryFile,
-      logFile,
-    ],
+    artifactFiles,
     sanitizedLogs,
   };
 }
