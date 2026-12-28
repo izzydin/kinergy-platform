@@ -48,6 +48,8 @@ _(Legacy milestone specifications for `AI-01` through `AI-06` and `AI-10.1`/`AI-
 - **Frontend & Conversation Architecture**:
   - [AI-09.0-architecture-decisions.md](./AI-09/AI-09.0-architecture-decisions.md)
   - [AI-09.0.07-target-frontend-architecture.md](./AI-09/AI-09.0.07-target-frontend-architecture.md)
+- **LangSmith Observability, Evaluation & Regression (`AI-15`)**:
+  - [AI-15 Documentation Hub](./AI-15/README.md) (`AI-15-architecture-and-trace-reference.md`, `AI-15-configuration-and-deployment-guide.md`, `AI-15-evaluation-and-regression-guide.md`, `AI-15-security-runbook-and-troubleshooting.md`)
 
 ---
 

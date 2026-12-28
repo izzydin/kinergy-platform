@@ -84,7 +84,7 @@ Kinergy separates **application reliability** from **telemetry safety**:
 ### 7.2 Trace Delivery Issues
 
 - **Traces not appearing / Delayed delivery / Timeout (`3000 ms`):** Check `AI_LANGSMITH_ENABLED`, `AI_LANGSMITH_SAMPLE_RATE`, and `AI_LANGSMITH_ENDPOINT` reachability. Delivery is asynchronous (`LangSmithDeliveryQueue`, `1` retry).
-- **Queue overflow / Shutdown before drain (`500` items, `2 MB`, `16 KB`/event):** Excess or oversized events are dropped deterministically to protect API memory; `OnModuleDestroy` bounds flush to `2000 ms` (`AI_LANGSMITH_FLUSH_TIMEOUT_MS`).
+- **Queue overflow / Shutdown before drain (`500` items, `2 MiB`, `16_384` B/event):** When capacity is exceeded, **new** incoming events are dropped deterministically to protect API memory (existing queued items are retained); `OnModuleDestroy` bounds shutdown flush to `2000 ms` (`AI_LANGSMITH_FLUSH_TIMEOUT_MS`).
 - **Rate limiting (`429`) / API unavailable (`ECONNREFUSED` / `503`):** Business execution continues fail-open; inspect `LangSmithRunTracerAdapter.getQueueStats()` (`failedCount`, `droppedCount`) and `getInternalErrorCount()`.
 
 ### 7.3 Instrumentation & Correlation Issues
@@ -106,74 +106,9 @@ Kinergy separates **application reliability** from **telemetry safety**:
 - **Authoritative Application Monitoring (AI-11 Prometheus, `ai-metrics.types.ts`):**
   - RAG & Request Health: `ai_requests_total`, `ai_requests_failed_total`, `ai_request_duration_ms`, `ai_retrieval_duration_ms`, `ai_generation_duration_ms`, `ai_provider_errors_total`, `ai_provider_timeouts_total`.
   - Scheduling Health: `ai_scheduling_tool_calls_total`, `ai_scheduling_tool_duration_ms`, `ai_scheduling_operations_total`, `ai_scheduling_security_events_total`.
-- **LangSmith Telemetry Health (In-Process Only — Gap Noted):**
-  - `LangSmithRunTracerAdapter.isEnabled()`, `getInternalErrorCount()`, and `getQueueStats()` (`depth`, `queuedBytes`, `droppedCount`, `deliveredCount`, `failedCount`).
-  - **Operational Gap:** Dedicated Prometheus gauges/counters for LangSmith queue depth and dropped telemetry are **not** currently registered in `AI_METRIC_NAMES`; operators inspect structured warnings and in-process stats until added.
-
----
-
-## 9. Incident Response & Emergency Controls
-
-### Incident Procedures
-
-- **LangSmith Outage / Queue Exhaustion (Severity: Low–Medium, Zero App Impact):** Confirm RAG/Scheduling Prometheus metrics (`ai_requests_total`, `ai_requests_failed_total`) remain healthy; no emergency app rollback required.
-- **Credential Compromise / Accidental Sensitive Export / Unauthorized Prod Activation (Severity: Critical):**
-  1. **Immediate Containment:** Set `AI_LANGSMITH_ENABLED=false` (and `AI_LANGSMITH_DATASET_SYNC_ENABLED=false`) and restart/reload API.
-  2. **Revoke & Rotate:** Revoke the compromised `AI_LANGSMITH_API_KEY` in LangSmith Org settings, issue a new scoped key in Secret Manager, and audit `langsmith-payload-sanitizer.ts` / outbound logs.
-  3. **Verify Recovery:** Run `pnpm nx test api --testPathPattern="langsmith-e2e-observability-acceptance.spec.ts"` and confirm RAG/Scheduling + Prometheus remain operational.
-- **Evaluation Regression Blocking Release:** Do not weaken thresholds; inspect `CiRegressionReporter` output or invoke explicit `GateOverrideRecord` (`<= 7` days, named approver, `auditRef`) per `AI-15.12.7`.
-
----
-
-## 10. Operational Responsibilities
-
-| Responsibility                                 | Proposed Owner                      | Current Status                                    |
-| ---------------------------------------------- | ----------------------------------- | ------------------------------------------------- |
-| AI-11 Prometheus & API availability monitoring | SRE / Platform Operations           | Active (`AI-11.10` runbooks)                      |
-| LangSmith credentials & Secret Manager         | DevOps + Security Owner             | `UNASSIGNED_EXTERNAL_APPROVAL` (for prod)         |
-| Security & privacy incident response           | Security Owner                      | Active policy (`AI-15.6`)                         |
-| AI-12 evaluation & regression triage           | AI Quality Engineering              | Active (`AI-15.12`)                               |
-| Production tracing activation approval         | Security + AI Platform + Compliance | `PENDING APPROVAL` (`AI_LANGSMITH_ENABLED=false`) |
-| Runbook maintenance                            | AI Platform & SRE                   | Active (`AI-15.14`)                               |
-
----
-
-## 7. Troubleshooting Reference
-
-### 7.1 Configuration Issues
-
-- **Tracing unexpectedly disabled / Missing API key (`LangSmithRunTracerAdapter` warn `AI_LANGSMITH_ENABLED=true but AI_LANGSMITH_API_KEY is missing`):** Verify `AI_LANGSMITH_ENABLED=true` and `AI_LANGSMITH_API_KEY` is set in non-PR environments; remember `DEFAULT_AI_CONFIG.langsmithEnabled` is `false`.
-- **Invalid credentials (`401`):** Replace `AI_LANGSMITH_API_KEY` with a valid environment-scoped key (`kinergy-dev` vs `kinergy-staging`). **Never** disable `LangSmithPayloadSanitizer` or fall back to production keys.
-- **Invalid env vars / Dev-Prod mismatch:** Ensure boolean flags are strictly `'true'` or `'false'` (`apps/api/src/ai/ai.module.ts`), `AI_LANGSMITH_SAMPLE_RATE` is within `[0, 1]`, and `AI_LANGSMITH_PROJECT` matches the environment.
-
-### 7.2 Trace Delivery Issues
-
-- **Traces not appearing / Delayed delivery / Timeout (`3000 ms`):** Check `AI_LANGSMITH_ENABLED`, `AI_LANGSMITH_SAMPLE_RATE`, and `AI_LANGSMITH_ENDPOINT` reachability. Delivery is asynchronous (`LangSmithDeliveryQueue`, `1` retry).
-- **Queue overflow / Shutdown before drain (`500` items, `2 MB`, `16 KB`/event):** Excess or oversized events are dropped deterministically to protect API memory; `OnModuleDestroy` bounds flush to `2000 ms` (`AI_LANGSMITH_FLUSH_TIMEOUT_MS`).
-- **Rate limiting (`429`) / API unavailable (`ECONNREFUSED` / `503`):** Business execution continues fail-open; inspect `LangSmithRunTracerAdapter.getQueueStats()` (`failedCount`, `droppedCount`) and `getInternalErrorCount()`.
-
-### 7.3 Instrumentation & Correlation Issues
-
-- **Missing root/child spans or broken parent-child:** Verify `runInSpan` / `startSpan` receives parent context via `AiRunContextStore` (`AsyncLocalStorage`) and `AI_LANGSMITH_SAMPLE_RATE` is sampled once at root (`preSampled`).
-- **Missing correlation IDs:** Confirm `CorrelationContext` (`request_id`, `correlation_id`) and `TraceContext` (`w3c_trace_id`) middleware ran before AI invocation.
-- **Expected HITL Interruptions (`INTERRUPTED`):** `NEEDS_CLARIFICATION` and `AWAITING_CONFIRMATION` are normal workflow suspensions, **not** incidents.
-
-### 7.4 Security & Evaluation Issues
-
-- **Rejected payload / Sanitization failure:** `LangSmithPayloadSanitizer` drops unknown keys or malformed inputs fail-closed (`getInternalErrorCount()` increments). Never bypass the allowlist to restore a dropped span.
-- **Dataset sync failure / Version mismatch:** Ensure `AI_LANGSMITH_DATASET_SYNC_ENABLED=true` and compare `dataset-manifest.json` SHA-256 (`datasetVersionFingerprint`) against AI-12.
-- **Evaluator / CI gate failure:** Inspect `artifacts/ai-eval/<tier>/execution-summary.json` and `regression-comparison.json`; distinguish `INFRASTRUCTURE_FAILURE` / `EVALUATOR_ERROR` from `EVALUATION_REGRESSION` and `criticalSafetyFailureCount`.
-
----
-
-## 8. Operational Health Indicators & Signal Gaps
-
-- **Authoritative Application Monitoring (AI-11 Prometheus, `ai-metrics.types.ts`):**
-  - RAG & Request Health: `ai_requests_total`, `ai_requests_failed_total`, `ai_request_duration_ms`, `ai_retrieval_duration_ms`, `ai_generation_duration_ms`, `ai_provider_errors_total`, `ai_provider_timeouts_total`.
-  - Scheduling Health: `ai_scheduling_tool_calls_total`, `ai_scheduling_tool_duration_ms`, `ai_scheduling_operations_total`, `ai_scheduling_security_events_total`.
-- **LangSmith Telemetry Health (In-Process Only — Gap Noted):**
-  - `LangSmithRunTracerAdapter.isEnabled()`, `getInternalErrorCount()`, and `getQueueStats()` (`depth`, `queuedBytes`, `droppedCount`, `deliveredCount`, `failedCount`).
-  - **Operational Gap:** Dedicated Prometheus gauges/counters for LangSmith queue depth and dropped telemetry are **not** currently registered in `AI_METRIC_NAMES`; operators inspect structured warnings and in-process stats until added.
+- **LangSmith Telemetry Health (Prometheus + In-Process Stats):**
+  - Prometheus (`ai-metrics.types.ts` via `AiMetricsService.renderPrometheusMetrics()`): `ai_langsmith_queue_depth`, `ai_langsmith_queue_bytes`, `ai_langsmith_dropped_events_total{reason}`, `ai_langsmith_deliveries_total{outcome}`, `ai_langsmith_retries_total`.
+  - In-Process: `LangSmithRunTracerAdapter.isEnabled()`, `getInternalErrorCount()`, and `getQueueStats()` (`depth`, `queuedBytes`, `droppedCount`, `deliveredCount`, `failedCount`).
 
 ---
 

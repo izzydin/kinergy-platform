@@ -1043,6 +1043,45 @@ export class AiMetricsService {
     });
   }
 
+  public recordLangSmithQueueState(params: {
+    readonly depth: number;
+    readonly queuedBytes: number;
+  }): void {
+    this.safeExecute(() => {
+      this.registry.setGauge(AI_METRIC_NAMES.LANGSMITH_QUEUE_DEPTH, Math.max(0, params.depth), {});
+      this.registry.setGauge(
+        AI_METRIC_NAMES.LANGSMITH_QUEUE_BYTES,
+        Math.max(0, params.queuedBytes),
+        {},
+      );
+    });
+  }
+
+  public recordLangSmithDroppedEvent(
+    reason:
+      | 'QUEUE_FULL'
+      | 'QUEUE_BYTES_FULL'
+      | 'SHUTTING_DOWN'
+      | 'SERIALIZATION_ERROR'
+      | 'OVERSIZED_OR_INVALID',
+  ): void {
+    this.safeExecute(() => {
+      this.registry.increment(AI_METRIC_NAMES.LANGSMITH_DROPPED_EVENTS_TOTAL, { reason }, 1);
+    });
+  }
+
+  public recordLangSmithDelivery(outcome: 'SUCCESS' | 'FAILED'): void {
+    this.safeExecute(() => {
+      this.registry.increment(AI_METRIC_NAMES.LANGSMITH_DELIVERIES_TOTAL, { outcome }, 1);
+    });
+  }
+
+  public recordLangSmithRetry(): void {
+    this.safeExecute(() => {
+      this.registry.increment(AI_METRIC_NAMES.LANGSMITH_RETRIES_TOTAL, {}, 1);
+    });
+  }
+
   private safeExecute(fn: () => void): void {
     if (!this.enabled) return;
     try {

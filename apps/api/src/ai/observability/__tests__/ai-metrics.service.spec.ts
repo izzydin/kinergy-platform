@@ -14,16 +14,16 @@ describe('AI-11.2.02 — Shared Metrics Instrumentation Foundation', () => {
     jest.restoreAllMocks();
   });
 
-  it('registers all 70 required AI metrics deterministically', () => {
+  it('registers all 75 required AI metrics deterministically', () => {
     const expectedNames = Object.values(AI_METRIC_NAMES).sort();
     expect(service.getRegistry().listMetricNames()).toEqual(expectedNames);
-    expect(expectedNames).toHaveLength(70);
+    expect(expectedNames).toHaveLength(75);
   });
 
   it('prevents duplicate registration on repeated initialization and rejects conflicting metric types', () => {
     expect(() => service.registerDefaultMetrics()).not.toThrow();
     expect(() => service.registerDefaultMetrics()).not.toThrow();
-    expect(service.getRegistry().listMetricNames()).toHaveLength(70);
+    expect(service.getRegistry().listMetricNames()).toHaveLength(75);
 
     const registry = new AiMetricsRegistry();
     registry.register(AI_METRIC_DEFINITIONS[AI_METRIC_NAMES.REQUESTS_TOTAL]);
@@ -255,7 +255,7 @@ describe('AI-11.2.02 — Shared Metrics Instrumentation Foundation', () => {
 
     s1.reset();
     expect(s1.getMetricSnapshot(AI_METRIC_NAMES.REQUESTS_TOTAL)?.scalarSeries).toEqual([]);
-    expect(s1.getRegistry().listMetricNames()).toHaveLength(70);
+    expect(s1.getRegistry().listMetricNames()).toHaveLength(75);
 
     s1.getRegistry().clear();
     expect(s1.getRegistry().listMetricNames()).toHaveLength(0);

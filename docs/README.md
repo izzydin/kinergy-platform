@@ -184,3 +184,8 @@ The **Sales & Payments Bounded Context** is the authoritative commercial engine 
   - [ADR-0136: Sales API Architecture, HTTP Contracts & Unified Commercial Ledger Specification](file:///c:/Projects/kinergy-platform/docs/adr/0136-sales-api-architecture-and-contracts.md)
   - [ADR-0139: Cross-Domain Commercial Integration Contract, Source Resolution, and Fulfillment Orchestration](file:///c:/Projects/kinergy-platform/docs/adr/0139-cross-domain-commercial-integration-contract.md)
   - [ADR-0140: Financial Concurrency, Idempotency, and Multi-Tender Settlement Integrity](file:///c:/Projects/kinergy-platform/docs/adr/0140-financial-concurrency-and-settlement-integrity.md)
+
+### 11. Kinergy Intelligence (AI & LangSmith Observability)
+
+- **[AI Documentation Hub](file:///c:/Projects/kinergy-platform/docs/ai/README.md)**: Central index for Kinergy Intelligence architecture, ADRs, RAG/evaluation benchmarks, and AI security policies.
+- **[AI-15 LangSmith Observability, Evaluation & Regression Hub](file:///c:/Projects/kinergy-platform/docs/ai/AI-15/README.md)**: Consolidated developer and SRE guides for LangSmith tracing, `AI_LANGSMITH_*` & `OBSERVABILITY_ENABLED` configuration, AI-12 evaluation/regression gates, security runbook, and deployment/rollback procedures.

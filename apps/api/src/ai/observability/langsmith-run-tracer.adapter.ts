@@ -1,9 +1,10 @@
-import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { Client, RunTree } from 'langsmith';
 import { createAnonymizer } from 'langsmith/anonymizer';
 import { withRunTree } from 'langsmith/traceable';
 import { AiConfiguration, DEFAULT_AI_CONFIG } from '../config/ai.config';
 import { CorrelationContext } from '../../platform/audit/correlation-context';
+import { AI_METRICS_SERVICE, AiMetricsService } from './ai-metrics.service';
 import {
   AiRunContext,
   AiRunContextStore,
@@ -23,6 +24,7 @@ import { TraceContext } from './trace-context';
 export interface LangSmithRunTracerAdapterOptions {
   readonly fetchImplementation?: typeof fetch;
   readonly sampleRandom?: () => number;
+  readonly aiMetricsService?: AiMetricsService;
 }
 
 const MAX_ACTIVE_RUNS_TRACKED = 1000;
@@ -42,6 +44,7 @@ export class LangSmithRunTracerAdapter implements IAiRunTracerPort, OnModuleDest
   private readonly client: Client | null = null;
   private readonly activeRuns = new Map<string, RunTree>();
   private readonly sampleRandom: () => number;
+  private readonly aiMetricsService?: AiMetricsService;
   private readonly enabled: boolean;
   private isShutDown = false;
   private internalErrorCount = 0;
@@ -50,6 +53,7 @@ export class LangSmithRunTracerAdapter implements IAiRunTracerPort, OnModuleDest
   constructor(
     config?: Partial<AiConfiguration>,
     @Optional() options?: LangSmithRunTracerAdapterOptions,
+    @Optional() @Inject(AI_METRICS_SERVICE) aiMetricsService?: AiMetricsService,
   ) {
     const mergedConfig = { ...DEFAULT_AI_CONFIG, ...config };
     const isProduction = process.env['NODE_ENV'] === 'production';
@@ -62,6 +66,7 @@ export class LangSmithRunTracerAdapter implements IAiRunTracerPort, OnModuleDest
         }
       : mergedConfig;
     this.sampleRandom = options?.sampleRandom ?? Math.random;
+    this.aiMetricsService = aiMetricsService ?? options?.aiMetricsService;
 
     this.sanitizer = new LangSmithPayloadSanitizer({
       allowHashedIds: this.config.langsmithMetadataAllowHashedIds,
@@ -73,9 +78,23 @@ export class LangSmithRunTracerAdapter implements IAiRunTracerPort, OnModuleDest
     this.queue = new LangSmithDeliveryQueue((event) => this.deliverEvent(event), {
       maxQueueSize: this.config.langsmithMaxQueueSize,
       maxRetries: this.config.langsmithMaxRetries,
-      onDrop: () => this.recordInternalWarning('LangSmith telemetry queue full; event dropped.'),
-      onDeliveryError: (err) =>
-        this.recordInternalWarning('LangSmith telemetry delivery failed.', err),
+      onDrop: (reason) => {
+        this.recordInternalWarning(`LangSmith telemetry queue dropped event (${reason}).`);
+        this.aiMetricsService?.recordLangSmithDroppedEvent(reason);
+      },
+      onDeliveryError: (err) => {
+        this.recordInternalWarning('LangSmith telemetry delivery failed.', err);
+        this.aiMetricsService?.recordLangSmithDelivery('FAILED');
+      },
+      onDeliverySuccess: () => {
+        this.aiMetricsService?.recordLangSmithDelivery('SUCCESS');
+      },
+      onRetry: () => {
+        this.aiMetricsService?.recordLangSmithRetry();
+      },
+      onQueueStateChange: (state) => {
+        this.aiMetricsService?.recordLangSmithQueueState(state);
+      },
     });
 
     const globallyDisabled = process.env.OBSERVABILITY_ENABLED === 'false';
@@ -170,12 +189,14 @@ export class LangSmithRunTracerAdapter implements IAiRunTracerPort, OnModuleDest
     const metaResult = this.sanitizer.sanitizeMetadata(baseMetadata);
     if (!metaResult.ok) {
       this.recordInternalWarning(`Metadata sanitization failed: ${metaResult.reason}`);
+      this.aiMetricsService?.recordLangSmithDroppedEvent('OVERSIZED_OR_INVALID');
       return NOOP_RUN_HANDLE;
     }
 
     const inputsResult = this.sanitizer.sanitizeInputs(options.inputs);
     if (!inputsResult.ok) {
       this.recordInternalWarning(`Inputs sanitization failed: ${inputsResult.reason}`);
+      this.aiMetricsService?.recordLangSmithDroppedEvent('OVERSIZED_OR_INVALID');
       return NOOP_RUN_HANDLE;
     }
 
@@ -327,6 +348,7 @@ export class LangSmithRunTracerAdapter implements IAiRunTracerPort, OnModuleDest
         const outResult = this.sanitizer.sanitizeOutputs(outputsCandidate);
         if (!metaResult.ok || !outResult.ok) {
           this.recordInternalWarning('Dropped END telemetry due to sanitization failure.');
+          this.aiMetricsService?.recordLangSmithDroppedEvent('OVERSIZED_OR_INVALID');
           return;
         }
 

@@ -29,15 +29,23 @@ export type TelemetryQueueEvent =
       readonly errorMessage?: string;
     };
 
+export type LangSmithDropReason =
+  'QUEUE_FULL' | 'QUEUE_BYTES_FULL' | 'SHUTTING_DOWN' | 'SERIALIZATION_ERROR';
+
 export interface LangSmithDeliveryQueueOptions {
   readonly maxQueueSize?: number;
   readonly maxQueueBytes?: number;
   readonly maxRetries?: number;
   readonly drainIntervalMs?: number;
   readonly drainBatchSize?: number;
-  readonly onDrop?: (reason: 'QUEUE_FULL' | 'QUEUE_BYTES_FULL' | 'SHUTTING_DOWN') => void;
+  readonly onDrop?: (reason: LangSmithDropReason) => void;
   readonly onDeliveryError?: (error: unknown, event: TelemetryQueueEvent) => void;
   readonly onDeliverySuccess?: (event: TelemetryQueueEvent, durationMs: number) => void;
+  readonly onRetry?: (attempt: number, event: TelemetryQueueEvent) => void;
+  readonly onQueueStateChange?: (state: {
+    readonly depth: number;
+    readonly queuedBytes: number;
+  }) => void;
 }
 
 export type TelemetryEventDeliverer = (event: TelemetryQueueEvent) => Promise<void>;
@@ -61,9 +69,14 @@ export class LangSmithDeliveryQueue {
   private readonly maxRetries: number;
   private readonly drainIntervalMs: number;
   private readonly drainBatchSize: number;
-  private readonly onDrop?: (reason: 'QUEUE_FULL' | 'QUEUE_BYTES_FULL' | 'SHUTTING_DOWN') => void;
+  private readonly onDrop?: (reason: LangSmithDropReason) => void;
   private readonly onDeliveryError?: (error: unknown, event: TelemetryQueueEvent) => void;
   private readonly onDeliverySuccess?: (event: TelemetryQueueEvent, durationMs: number) => void;
+  private readonly onRetry?: (attempt: number, event: TelemetryQueueEvent) => void;
+  private readonly onQueueStateChange?: (state: {
+    readonly depth: number;
+    readonly queuedBytes: number;
+  }) => void;
 
   private timer: NodeJS.Timeout | null = null;
   private isDraining = false;
@@ -85,18 +98,21 @@ export class LangSmithDeliveryQueue {
     this.onDrop = options.onDrop;
     this.onDeliveryError = options.onDeliveryError;
     this.onDeliverySuccess = options.onDeliverySuccess;
+    this.onRetry = options.onRetry;
+    this.onQueueStateChange = options.onQueueStateChange;
+    this.emitQueueState();
   }
 
   public enqueue(event: TelemetryQueueEvent): boolean {
     if (this.isShuttingDown) {
       this.droppedCount += 1;
-      this.onDrop?.('SHUTTING_DOWN');
+      this.safeCallback(() => this.onDrop?.('SHUTTING_DOWN'));
       return false;
     }
 
     if (this.queue.length >= this.maxQueueSize) {
       this.droppedCount += 1;
-      this.onDrop?.('QUEUE_FULL');
+      this.safeCallback(() => this.onDrop?.('QUEUE_FULL'));
       return false;
     }
 
@@ -117,17 +133,19 @@ export class LangSmithDeliveryQueue {
       byteSize = Buffer.byteLength(JSON.stringify(frozenEvent), 'utf8');
     } catch {
       this.droppedCount += 1;
+      this.safeCallback(() => this.onDrop?.('SERIALIZATION_ERROR'));
       return false;
     }
 
     if (this.queuedBytes + byteSize > this.maxQueueBytes) {
       this.droppedCount += 1;
-      this.onDrop?.('QUEUE_BYTES_FULL');
+      this.safeCallback(() => this.onDrop?.('QUEUE_BYTES_FULL'));
       return false;
     }
 
     this.queue.push({ event: frozenEvent, byteSize });
     this.queuedBytes += byteSize;
+    this.emitQueueState();
     this.scheduleDrain();
     return true;
   }
@@ -193,6 +211,7 @@ export class LangSmithDeliveryQueue {
     await this.flush(timeoutMs);
     this.queue.length = 0;
     this.queuedBytes = 0;
+    this.emitQueueState();
   }
 
   private scheduleDrain(): void {
@@ -222,6 +241,7 @@ export class LangSmithDeliveryQueue {
       while (processed < this.drainBatchSize && this.queue.length > 0) {
         const entry = this.queue.shift()!;
         this.queuedBytes = Math.max(0, this.queuedBytes - entry.byteSize);
+        this.emitQueueState();
         processed += 1;
         await this.deliverWithRetry(entry.event);
       }
@@ -236,17 +256,35 @@ export class LangSmithDeliveryQueue {
       try {
         await this.deliverer(event);
         this.deliveredCount += 1;
-        this.onDeliverySuccess?.(event, performance.now() - started);
+        this.safeCallback(() => this.onDeliverySuccess?.(event, performance.now() - started));
         return;
       } catch (err: unknown) {
         if (attempt < this.maxRetries && !this.isShuttingDown) {
+          this.safeCallback(() => this.onRetry?.(attempt + 1, event));
           await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
           continue;
         }
         this.failedCount += 1;
-        this.onDeliveryError?.(err, event);
+        this.safeCallback(() => this.onDeliveryError?.(err, event));
         return;
       }
+    }
+  }
+
+  private emitQueueState(): void {
+    this.safeCallback(() =>
+      this.onQueueStateChange?.({
+        depth: this.queue.length,
+        queuedBytes: this.queuedBytes,
+      }),
+    );
+  }
+
+  private safeCallback(fn: () => void): void {
+    try {
+      fn();
+    } catch {
+      // Telemetry callbacks must never disrupt queue delivery or shutdown.
     }
   }
 }

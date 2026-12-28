@@ -1400,17 +1400,22 @@ export class AiModule implements OnApplicationBootstrap, NestModule {
         NoopRunTracerAdapter,
         {
           provide: AI_RUN_TRACER_PORT,
-          useFactory: (aiConfig: AiConfiguration, noop: NoopRunTracerAdapter) => {
+          useFactory: (
+            aiConfig: AiConfiguration,
+            noop: NoopRunTracerAdapter,
+            aiMetricsService: AiMetricsService,
+          ) => {
             if (
               !aiConfig.enabled ||
               !aiConfig.langsmithEnabled ||
               process.env.OBSERVABILITY_ENABLED === 'false'
             ) {
+              aiMetricsService.recordLangSmithQueueState({ depth: 0, queuedBytes: 0 });
               return noop;
             }
-            return new LangSmithRunTracerAdapter(aiConfig);
+            return new LangSmithRunTracerAdapter(aiConfig, { aiMetricsService });
           },
-          inject: [AI_CONFIG_TOKEN, NoopRunTracerAdapter],
+          inject: [AI_CONFIG_TOKEN, NoopRunTracerAdapter, AI_METRICS_SERVICE],
         },
         AiHttpTracingMiddleware,
         DatasetReviewService,

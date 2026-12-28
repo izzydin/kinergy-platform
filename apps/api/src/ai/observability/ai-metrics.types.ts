@@ -85,6 +85,11 @@ export const AI_METRIC_NAMES = {
   SCHEDULING_OPERATIONS_TOTAL: 'ai_scheduling_operations_total',
   SCHEDULING_OPERATION_DURATION_MS: 'ai_scheduling_operation_duration_ms',
   SCHEDULING_SECURITY_EVENTS_TOTAL: 'ai_scheduling_security_events_total',
+  LANGSMITH_QUEUE_DEPTH: 'ai_langsmith_queue_depth',
+  LANGSMITH_QUEUE_BYTES: 'ai_langsmith_queue_bytes',
+  LANGSMITH_DROPPED_EVENTS_TOTAL: 'ai_langsmith_dropped_events_total',
+  LANGSMITH_DELIVERIES_TOTAL: 'ai_langsmith_deliveries_total',
+  LANGSMITH_RETRIES_TOTAL: 'ai_langsmith_retries_total',
 } as const;
 
 export type AiMetricName = (typeof AI_METRIC_NAMES)[keyof typeof AI_METRIC_NAMES];
@@ -728,5 +733,47 @@ export const AI_METRIC_DEFINITIONS: Readonly<Record<AiMetricName, AiMetricDefini
     description: 'Scheduling security boundary denials and limit violations.',
     allowedLabels: ['boundary', 'reason_code'],
     ai11_0LogicalMapping: 'kynergy_ai_scheduling_security_events_total',
+  },
+  [AI_METRIC_NAMES.LANGSMITH_QUEUE_DEPTH]: {
+    name: AI_METRIC_NAMES.LANGSMITH_QUEUE_DEPTH,
+    type: 'gauge',
+    unit: 'count',
+    description: 'Current number of telemetry events buffered in the LangSmith delivery queue.',
+    allowedLabels: [],
+    ai11_0LogicalMapping: 'kynergy_ai_langsmith_queue_depth',
+  },
+  [AI_METRIC_NAMES.LANGSMITH_QUEUE_BYTES]: {
+    name: AI_METRIC_NAMES.LANGSMITH_QUEUE_BYTES,
+    type: 'gauge',
+    unit: 'bytes',
+    description:
+      'Current serialized byte size of telemetry events in the LangSmith delivery queue.',
+    allowedLabels: [],
+    ai11_0LogicalMapping: 'kynergy_ai_langsmith_queue_bytes',
+  },
+  [AI_METRIC_NAMES.LANGSMITH_DROPPED_EVENTS_TOTAL]: {
+    name: AI_METRIC_NAMES.LANGSMITH_DROPPED_EVENTS_TOTAL,
+    type: 'counter',
+    unit: 'count',
+    description:
+      'Cumulative telemetry events dropped by the LangSmith export boundary or delivery queue.',
+    allowedLabels: ['reason'],
+    ai11_0LogicalMapping: 'kynergy_ai_langsmith_dropped_events_total',
+  },
+  [AI_METRIC_NAMES.LANGSMITH_DELIVERIES_TOTAL]: {
+    name: AI_METRIC_NAMES.LANGSMITH_DELIVERIES_TOTAL,
+    type: 'counter',
+    unit: 'count',
+    description: 'Cumulative LangSmith telemetry delivery attempts by terminal outcome.',
+    allowedLabels: ['outcome'],
+    ai11_0LogicalMapping: 'kynergy_ai_langsmith_deliveries_total',
+  },
+  [AI_METRIC_NAMES.LANGSMITH_RETRIES_TOTAL]: {
+    name: AI_METRIC_NAMES.LANGSMITH_RETRIES_TOTAL,
+    type: 'counter',
+    unit: 'count',
+    description: 'Cumulative LangSmith telemetry delivery retry attempts.',
+    allowedLabels: [],
+    ai11_0LogicalMapping: 'kynergy_ai_langsmith_retries_total',
   },
 };
