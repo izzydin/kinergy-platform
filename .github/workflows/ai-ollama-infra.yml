@@ -55,7 +55,7 @@ jobs:
           --health-retries 5
 
       ollama:
-        image: ollama/ollama:0.5.7
+        image: ollama/ollama:latest
         ports:
           - 11434:11434
         options: >-
@@ -106,10 +106,10 @@ jobs:
           done
           curl -fsS "$AI_OLLAMA_BASE_URL/api/tags" >/dev/null
           curl -fsS "$AI_OLLAMA_BASE_URL/api/version" || true
-          curl -fsS -X POST "$AI_OLLAMA_BASE_URL/api/pull" \
+          curl -sS --fail-with-body -X POST "$AI_OLLAMA_BASE_URL/api/pull" \
             -H "Content-Type: application/json" \
             -d "{\"name\":\"$AI_CHAT_MODEL\",\"stream\":false}"
-          curl -fsS -X POST "$AI_OLLAMA_BASE_URL/api/pull" \
+          curl -sS --fail-with-body -X POST "$AI_OLLAMA_BASE_URL/api/pull" \
             -H "Content-Type: application/json" \
             -d "{\"name\":\"$AI_EMBEDDING_MODEL\",\"stream\":false}"
           echo "Installed models:"
