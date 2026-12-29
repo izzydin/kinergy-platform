@@ -115,7 +115,20 @@ function redactSensitiveText(input: string): string {
   return input
     .replace(/lsv2_[a-zA-Z0-9_]+/g, '[REDACTED_LANGSMITH_KEY]')
     .replace(/(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi, '$1[REDACTED_TOKEN]')
-    .replace(/(postgres(?:ql)?:\/\/[^:\s]+:)[^@\s]+(@)/gi, '$1[REDACTED_PASSWORD]$2');
+    .replace(/(postgres(?:ql)?:\/\/[^:\s]+:)[^@\s]+(@)/gi, '$1[REDACTED_PASSWORD]$2')
+    .replace(/((?:API_KEY|SECRET|PASSWORD|TOKEN)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED_SECRET]');
+}
+
+function classifyWorkloadException(error: unknown): EvaluationFailureCategory {
+  const message = error instanceof Error ? error.message : String(error);
+  if (
+    /Nest can't resolve dependencies|AI_CONFIG_TOKEN|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|Prisma|database|postgres|ollama|MODEL_UNAVAILABLE|LLM_PROVIDER_UNAVAILABLE/i.test(
+      message,
+    )
+  ) {
+    return 'INFRASTRUCTURE_FAILURE';
+  }
+  return 'EVALUATOR_ERROR';
 }
 
 function sha256Upper(filePath: string): string {
@@ -241,6 +254,9 @@ export async function runCiEvaluationTier(
     }
   }
 
+  const outputDir = resolve(request.workspaceRoot, request.artifactOutputDir, request.tier);
+  mkdirSync(outputDir, { recursive: true });
+
   const runResults: Array<Record<string, unknown>> = [];
   const repetitionArtifacts: Array<{
     repetition: number;
@@ -248,11 +264,30 @@ export async function runCiEvaluationTier(
   }> = [];
   if (status === 'PASSED') {
     for (let rep = 1; rep <= repetitionsRequested; rep += 1) {
-      const outcome = await request.executeWorkload({
-        tier: request.tier,
-        repetition: rep,
-        timeoutMs,
-      });
+      let outcome: CiWorkloadOutcome;
+      try {
+        outcome = await request.executeWorkload({
+          tier: request.tier,
+          repetition: rep,
+          timeoutMs,
+        });
+      } catch (err: unknown) {
+        const rawMessage = err instanceof Error ? err.message : String(err);
+        const sanitizedMessage = redactSensitiveText(rawMessage);
+        status = 'FAILED';
+        failureCategory = classifyWorkloadException(err);
+        logs.push(
+          `Workload exception on repetition ${rep} (${failureCategory}): ${sanitizedMessage}`,
+        );
+        runResults.push({
+          repetition: rep,
+          completed: false,
+          passedCount: 0,
+          failedCount: 1,
+          summaryNote: `Exception (${failureCategory}): ${sanitizedMessage}`,
+        });
+        break;
+      }
 
       runResults.push({
         repetition: rep,
@@ -317,8 +352,6 @@ export async function runCiEvaluationTier(
         : 'ADVISORY_FAIL';
 
   const durationMs = Date.now() - startedAt;
-  const outputDir = resolve(request.workspaceRoot, request.artifactOutputDir, request.tier);
-  mkdirSync(outputDir, { recursive: true });
 
   const sanitizedLogs = logs.map(redactSensitiveText);
 

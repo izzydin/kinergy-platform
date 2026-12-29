@@ -119,7 +119,6 @@ jobs:
         run: pnpm nx test api --testPathPattern="r3-2-real-infra-baseline.integration.spec.ts" --skip-nx-cache
 
       - name: Run Scheduled / Release-Candidate AI Evaluation Tier (Advisory Pending Baseline Approval)
-        continue-on-error: true
         env:
           AI_LANGSMITH_ENABLED: 'false'
           AI_LANGSMITH_DATASET_SYNC_ENABLED: ${{ inputs.allow_langsmith_sync == true && 'true' || 'false' }}

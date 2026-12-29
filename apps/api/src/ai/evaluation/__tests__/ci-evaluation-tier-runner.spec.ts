@@ -1,7 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import * as ciRunner from '../ci/ci-evaluation-tier-runner';
 import { runCiEvaluationTier } from '../ci/ci-evaluation-tier-runner';
+import { main as runCiEvalCli } from '../cli/run-ci-evaluation-tier';
 
 const WORKSPACE_ROOT = resolve(__dirname, '../../../../../..');
 const BASELINE_REL_PATH =
@@ -43,7 +45,9 @@ describe('CI/CD Automated AI Evaluation Execution (AI-15.12.3)', () => {
     expect(ollamaYml).toContain('TIER_3_MODEL_BACKED');
     expect(ollamaYml).toContain('TIER_4_SCHEDULED_REPEATED');
     expect(ollamaYml).toContain('TIER_5_RELEASE_CANDIDATE');
-    expect(ollamaYml).toContain('continue-on-error: true');
+    expect(ollamaYml).not.toContain('continue-on-error: true');
+    expect(ollamaYml).toContain('if: always()');
+    expect(ollamaYml).toContain('if: failure()');
     expect(ollamaYml).toContain('retention-days: 30');
 
     // Nx targets & scripts
@@ -232,5 +236,159 @@ describe('CI/CD Automated AI Evaluation Execution (AI-15.12.3)', () => {
     expect(regressed.failureCategory).toBe('EVALUATION_REGRESSION');
     expect(regressed.releaseGateDecision).toBe('ADVISORY_FAIL');
     expect(regressed.langSmithSyncAllowed).toBe(true);
+  });
+
+  it('Test A: catches workload exceptions, classifies appropriately, and still writes diagnostic artifacts', async () => {
+    const result = await runCiEvaluationTier({
+      tier: 'TIER_3_MODEL_BACKED',
+      workspaceRoot: WORKSPACE_ROOT,
+      baselineManifestPath: BASELINE_REL_PATH,
+      artifactOutputDir: tempArtifactDir,
+      environment: {
+        eventName: 'workflow_dispatch',
+        databaseReachable: true,
+        ollamaReachable: true,
+        requiredModelAvailable: true,
+      },
+      executeWorkload: async () => {
+        throw new Error("Nest can't resolve dependencies of the AiModule (?, AiHealthService).");
+      },
+    });
+
+    expect(result.status).toBe('FAILED');
+    expect(result.failureCategory).toBe('INFRASTRUCTURE_FAILURE');
+    expect(result.repetitionsCompleted).toBe(0);
+    expect(existsSync(resolve(tempArtifactDir, 'TIER_3_MODEL_BACKED'))).toBe(true);
+    expect(result.artifactFiles.length).toBeGreaterThanOrEqual(6);
+    for (const file of result.artifactFiles) {
+      expect(existsSync(file)).toBe(true);
+    }
+
+    const logContent = readFileSync(
+      result.artifactFiles.find((f) => f.endsWith('execution.log'))!,
+      'utf8',
+    );
+    expect(logContent).toContain('Workload exception on repetition 1 (INFRASTRUCTURE_FAILURE)');
+    expect(logContent).toContain("Nest can't resolve dependencies of the AiModule");
+  });
+
+  it('Test B: preserves completed repetition results when a subsequent repetition throws', async () => {
+    const result = await runCiEvaluationTier({
+      tier: 'TIER_4_SCHEDULED_REPEATED',
+      workspaceRoot: WORKSPACE_ROOT,
+      baselineManifestPath: BASELINE_REL_PATH,
+      artifactOutputDir: tempArtifactDir,
+      repetitions: 3,
+      environment: {
+        eventName: 'schedule',
+        databaseReachable: true,
+        ollamaReachable: true,
+        requiredModelAvailable: true,
+      },
+      executeWorkload: async ({ repetition }) => {
+        if (repetition === 1) {
+          return {
+            completed: true,
+            passedCount: 129,
+            failedCount: 0,
+            provenance: { modelName: 'qwen3:4b', repetitionIndex: 1 },
+          };
+        }
+        throw new Error('Unexpected evaluator crash on repetition 2');
+      },
+    });
+
+    expect(result.status).toBe('FAILED');
+    expect(result.failureCategory).toBe('EVALUATOR_ERROR');
+    expect(result.repetitionsRequested).toBe(3);
+    expect(result.repetitionsCompleted).toBe(1);
+
+    const resultsJson = JSON.parse(
+      readFileSync(
+        result.artifactFiles.find((f) => f.endsWith('evaluation-results.json'))!,
+        'utf8',
+      ),
+    ) as {
+      status: string;
+      runResults: Array<{ repetition: number; completed: boolean; passedCount: number }>;
+    };
+    expect(resultsJson.status).toBe('FAILED');
+    expect(resultsJson.runResults).toHaveLength(2);
+    expect(resultsJson.runResults[0]?.repetition).toBe(1);
+    expect(resultsJson.runResults[0]?.completed).toBe(true);
+    expect(resultsJson.runResults[0]?.passedCount).toBe(129);
+    expect(resultsJson.runResults[1]?.repetition).toBe(2);
+    expect(resultsJson.runResults[1]?.completed).toBe(false);
+  });
+
+  it('Test C: redacts sensitive credentials and connection strings from execution.log and all artifacts', async () => {
+    const result = await runCiEvaluationTier({
+      tier: 'TIER_3_MODEL_BACKED',
+      workspaceRoot: WORKSPACE_ROOT,
+      baselineManifestPath: BASELINE_REL_PATH,
+      artifactOutputDir: tempArtifactDir,
+      environment: {
+        eventName: 'workflow_dispatch',
+        databaseReachable: true,
+        ollamaReachable: true,
+        requiredModelAvailable: true,
+      },
+      executeWorkload: async () => {
+        throw new Error(
+          'Connection failed for postgresql://kinergy_user:super_secret_pw@127.0.0.1:5433/kinergy_dev with key lsv2_pt_secret_leak_999',
+        );
+      },
+    });
+
+    expect(result.status).toBe('FAILED');
+    for (const file of result.artifactFiles) {
+      const content = readFileSync(file, 'utf8');
+      expect(content).not.toContain('super_secret_pw');
+      expect(content).not.toContain('lsv2_pt_secret_leak_999');
+    }
+    const logContent = readFileSync(
+      result.artifactFiles.find((f) => f.endsWith('execution.log'))!,
+      'utf8',
+    );
+    expect(logContent).toContain('[REDACTED_PASSWORD]');
+    expect(logContent).toContain('[REDACTED_LANGSMITH_KEY]');
+  });
+
+  it('Test E: CLI sets non-zero exit code when evaluation fails after artifact generation', async () => {
+    const prevExitCode = process.exitCode;
+    const spy = jest.spyOn(ciRunner, 'runCiEvaluationTier').mockResolvedValueOnce({
+      tier: 'TIER_3_MODEL_BACKED',
+      status: 'FAILED',
+      failureCategory: 'INFRASTRUCTURE_FAILURE',
+      releaseGateDecision: 'NOT_ACTIVATED_PENDING_APPROVAL',
+      secretIsolationEnforced: false,
+      langSmithSyncAllowed: false,
+      baselineApprovalStatus: 'PENDING_APPROVAL',
+      baselineReleaseBlockingEnabled: false,
+      datasetFingerprints: {},
+      repetitionsRequested: 1,
+      repetitionsCompleted: 0,
+      durationMs: 10,
+      artifactFiles: [],
+      sanitizedLogs: ['Simulated failure'],
+    });
+    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      const code = await runCiEvalCli([
+        'node',
+        'run-ci-evaluation-tier.ts',
+        '--tier',
+        'TIER_3_MODEL_BACKED',
+        '--repetitions',
+        '1',
+      ]);
+      expect(code).toBe(1);
+      expect(process.exitCode).toBe(1);
+    } finally {
+      spy.mockRestore();
+      logSpy.mockRestore();
+      process.exitCode = prevExitCode;
+    }
   });
 });

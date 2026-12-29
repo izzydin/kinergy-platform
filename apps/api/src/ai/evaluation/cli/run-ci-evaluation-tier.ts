@@ -2,6 +2,8 @@ import { execSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ISemanticSearchUseCase, SEMANTIC_SEARCH_USE_CASE_PORT } from '@kinergy-platform/core';
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { PrismaService } from '../../../platform/persistence/prisma/prisma.service';
 import { AiModule } from '../../ai.module';
@@ -21,10 +23,20 @@ import {
 import { createLiveSchedulingScenarioExecutorFromInfra } from '../live-scheduling-scenario.executor';
 import { seedTier2CorpusIdempotently } from '../tier2-corpus-seeder.service';
 
-function parseArg(flag: string, fallback: string): string {
-  const idx = process.argv.indexOf(flag);
-  if (idx !== -1 && process.argv[idx + 1]) {
-    return process.argv[idx + 1] as string;
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+    }),
+    AiModule.forRoot(),
+  ],
+})
+export class AiEvaluationBootstrapModule {}
+
+function parseArg(flag: string, fallback: string, argv: readonly string[] = process.argv): string {
+  const idx = argv.indexOf(flag);
+  if (idx !== -1 && argv[idx + 1]) {
+    return argv[idx + 1] as string;
   }
   return fallback;
 }
@@ -80,7 +92,7 @@ async function executeModelBackedRepetition(params: {
     };
   }
 
-  const app = await NestFactory.createApplicationContext(AiModule, {
+  const app = await NestFactory.createApplicationContext(AiEvaluationBootstrapModule, {
     logger: ['error', 'warn'],
   });
 
@@ -193,9 +205,9 @@ async function executeModelBackedRepetition(params: {
   }
 }
 
-async function main(): Promise<void> {
-  const tier = parseArg('--tier', 'TIER_1_DETERMINISTIC_PR') as CiEvaluationTier;
-  const repetitions = Number.parseInt(parseArg('--repetitions', '1'), 10);
+export async function main(argv: readonly string[] = process.argv): Promise<number> {
+  const tier = parseArg('--tier', 'TIER_1_DETERMINISTIC_PR', argv) as CiEvaluationTier;
+  const repetitions = Number.parseInt(parseArg('--repetitions', '1', argv), 10);
   const workspaceRoot = resolve(__dirname, '../../../../../..');
   const eventName = process.env['GITHUB_EVENT_NAME'] ?? 'local';
   const applicationCommit = resolveGitCommit(workspaceRoot);
@@ -271,9 +283,16 @@ async function main(): Promise<void> {
   });
 
   console.log(JSON.stringify(result, null, 2));
-  if (result.status !== 'PASSED') {
-    process.exitCode = 1;
+  const exitCode = result.status === 'PASSED' ? 0 : 1;
+  if (exitCode !== 0) {
+    process.exitCode = exitCode;
   }
+  return exitCode;
 }
 
-void main();
+if (require.main === module) {
+  void main().catch((err: unknown) => {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exitCode = 1;
+  });
+}
