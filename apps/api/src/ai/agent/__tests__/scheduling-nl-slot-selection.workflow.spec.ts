@@ -33,11 +33,21 @@ import { PERMISSIONS } from '../../../platform/identity/authorization/permission
 
 describe('DEMO-05.3 — Natural-Language Slot Selection Workflow (Mocked Graph + Services)', () => {
   const tz = 'America/La_Paz';
+  const FIXED_NOW = new Date('2026-12-29T12:00:00.000Z');
   const fixedClock: Clock = {
-    now: () => new Date(),
-    today: () => new Date(),
+    now: () => new Date(FIXED_NOW.getTime()),
+    today: () => new Date(FIXED_NOW.getTime()),
     timezone: () => tz,
   };
+
+  beforeEach(() => {
+    jest.useFakeTimers({ advanceTimers: true });
+    jest.setSystemTime(FIXED_NOW);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
   const trustedAuth: TrustedAiContext = {
     actorId: 'usr-reception-1',
@@ -302,6 +312,7 @@ describe('DEMO-05.3 — Natural-Language Slot Selection Workflow (Mocked Graph +
       attemptNumber: 1,
       userMessageId: `msg-${turnId}`,
       userPrompt: prompt,
+      referenceInstantIso: FIXED_NOW.toISOString(),
       ...(schedulingAction ? { userMessageMetadata: { schedulingAction } } : {}),
       canonicalHistory: [],
       actorContext: {
