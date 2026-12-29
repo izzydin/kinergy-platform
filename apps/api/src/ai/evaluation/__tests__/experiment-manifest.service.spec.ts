@@ -1,3 +1,4 @@
+import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -50,6 +51,52 @@ describe('AI-15.11.2 ExperimentManifestService & Immutable Persistence', () => {
       expect(manifest.sourceProvenance.applicationCommit).toBe('UNKNOWN');
       expect(manifest.reproducibilityQualified).toBe(false);
     } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores inherited GIT_DIR and GIT_WORK_TREE overrides when inspecting a non-git workspaceRoot', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kinergy-manifest-gitenv-'));
+    const repoRoot = path.resolve(__dirname, '../../../../../..');
+    const repoGitDir = execSync('git rev-parse --absolute-git-dir', {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    }).trim();
+
+    const hadGitDir = Object.prototype.hasOwnProperty.call(process.env, 'GIT_DIR');
+    const prevGitDir = process.env['GIT_DIR'];
+    const hadGitWorkTree = Object.prototype.hasOwnProperty.call(process.env, 'GIT_WORK_TREE');
+    const prevGitWorkTree = process.env['GIT_WORK_TREE'];
+
+    try {
+      process.env['GIT_DIR'] = repoGitDir;
+      process.env['GIT_WORK_TREE'] = repoRoot;
+
+      const manifest = service.buildManifest({
+        experimentId: 'exp-gitenv-001',
+        experimentName: 'git-env-isolation-test',
+        subsystem: 'scheduling',
+        datasetVersion: '1.0.0',
+        datasetFingerprint: 'sha256-sched-1',
+        promptVersion: 'v1',
+        evaluatorVersions: { deterministic_scheduling_intent: '1.0.0' },
+        workspaceRoot: tmpDir,
+      });
+
+      expect(manifest.sourceProvenance.applicationCommit).toBe('UNKNOWN');
+      expect(manifest.sourceProvenance.applicationDirtyState).toBe('UNKNOWN');
+      expect(manifest.reproducibilityQualified).toBe(false);
+    } finally {
+      if (hadGitDir) {
+        process.env['GIT_DIR'] = prevGitDir;
+      } else {
+        delete process.env['GIT_DIR'];
+      }
+      if (hadGitWorkTree) {
+        process.env['GIT_WORK_TREE'] = prevGitWorkTree;
+      } else {
+        delete process.env['GIT_WORK_TREE'];
+      }
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });

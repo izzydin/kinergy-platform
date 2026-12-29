@@ -35,6 +35,27 @@ export interface BuildExperimentManifestInput {
   readonly workspaceRoot?: string;
 }
 
+const GIT_CONTEXT_OVERRIDE_KEYS = new Set([
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_COMMON_DIR',
+  'GIT_INDEX_FILE',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_NAMESPACE',
+  'GIT_PREFIX',
+]);
+
+function createSanitizedGitEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const sanitized: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (!GIT_CONTEXT_OVERRIDE_KEYS.has(key.toUpperCase())) {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized;
+}
+
 export class ExperimentManifestService {
   public collectSourceProvenance(
     workspaceRoot: string,
@@ -45,13 +66,16 @@ export class ExperimentManifestService {
     let dirtyFilePaths: string[] = [];
 
     try {
+      const gitEnv = createSanitizedGitEnv();
       applicationCommit = execSync('git rev-parse HEAD', {
         cwd: workspaceRoot,
+        env: gitEnv,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
       }).trim();
       const statusOut = execSync('git status --porcelain', {
         cwd: workspaceRoot,
+        env: gitEnv,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
       });
