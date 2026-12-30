@@ -7,6 +7,7 @@
     "build": {
       "executor": "@nx/js:tsc",
       "outputs": ["{options.outputPath}"],
+      "inputs": ["production", "^production", "prisma"],
       "options": {
         "outputPath": "dist/apps/api",
         "main": "apps/api/src/main.ts",
@@ -32,11 +33,66 @@
     "lint": {
       "executor": "@nx/eslint:lint"
     },
-    "test": {
+    "test-unit": {
       "executor": "@nx/jest:jest",
+      "cache": true,
+      "inputs": ["default", "^production", "prisma", "{workspaceRoot}/jest.preset.js"],
       "outputs": ["{workspaceRoot}/coverage/apps/api"],
       "options": {
-        "jestConfig": "apps/api/jest.config.js"
+        "jestConfig": "apps/api/jest.config.js",
+        "testPathIgnorePatterns": [
+          "\\.e2e\\.spec\\.ts$",
+          "(ollama-live\\.integration|ollama-chat-tool-llm\\.adapter|r3-2-real-infra-baseline\\.integration|r3-3-backend-smoke\\.integration|r3-5-resource-benchmark\\.integration|scheduling-extraction\\.live\\.integration|live-ollama-generation-baseline\\.integration)\\.spec\\.ts$",
+          "(integration\\.spec\\.ts$|integration\\.graph\\.spec\\.ts$|ai-(09-4|be06)-end-to-end-acceptance\\.spec\\.ts$|ai-be07-.*\\.spec\\.ts$|ai-conversation-(continuation|deletion|renaming|retrieval)\\.spec\\.ts$|ai-grounded-source-attribution\\.spec\\.ts$|human-review-cli\\.spec\\.ts$|tier2-corpus-seeding-and-resolution\\.spec\\.ts$|staging-database-readiness\\.spec\\.ts$)"
+        ]
+      }
+    },
+    "test-integration": {
+      "executor": "@nx/jest:jest",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/coverage/apps/api"],
+      "options": {
+        "jestConfig": "apps/api/jest.config.js",
+        "testPathIgnorePatterns": [
+          "\\.e2e\\.spec\\.ts$",
+          "(ollama-live\\.integration|ollama-chat-tool-llm\\.adapter|r3-2-real-infra-baseline\\.integration|r3-3-backend-smoke\\.integration|r3-5-resource-benchmark\\.integration|scheduling-extraction\\.live\\.integration|live-ollama-generation-baseline\\.integration)\\.spec\\.ts$"
+        ],
+        "testPathPattern": [
+          "(integration\\.spec\\.ts$|integration\\.graph\\.spec\\.ts$|ai-(09-4|be06)-end-to-end-acceptance\\.spec\\.ts$|ai-be07-.*\\.spec\\.ts$|ai-conversation-(continuation|deletion|renaming|retrieval)\\.spec\\.ts$|ai-grounded-source-attribution\\.spec\\.ts$|human-review-cli\\.spec\\.ts$|tier2-corpus-seeding-and-resolution\\.spec\\.ts$|staging-database-readiness\\.spec\\.ts$)"
+        ]
+      }
+    },
+    "test-e2e": {
+      "executor": "@nx/jest:jest",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/coverage/apps/api"],
+      "options": {
+        "jestConfig": "apps/api/jest.config.js",
+        "testPathPattern": ["\\.e2e\\.spec\\.ts$"]
+      }
+    },
+    "test-ai-infra": {
+      "executor": "@nx/jest:jest",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/coverage/apps/api"],
+      "options": {
+        "jestConfig": "apps/api/jest.config.js",
+        "testPathPattern": [
+          "(ollama-live\\.integration|ollama-chat-tool-llm\\.adapter|r3-2-real-infra-baseline\\.integration|r3-3-backend-smoke\\.integration|r3-5-resource-benchmark\\.integration|scheduling-extraction\\.live\\.integration|live-ollama-generation-baseline\\.integration)\\.spec\\.ts$"
+        ]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "commands": [
+          "pnpm nx run api:test-unit",
+          "pnpm nx run api:test-integration",
+          "pnpm nx run api:test-e2e",
+          "pnpm nx run api:test-ai-infra"
+        ]
       }
     }
   }

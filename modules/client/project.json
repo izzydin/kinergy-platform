@@ -7,6 +7,7 @@
     "build": {
       "executor": "@nx/js:tsc",
       "outputs": ["{options.outputPath}"],
+      "inputs": ["production", "^production", "prisma"],
       "options": {
         "outputPath": "dist/modules/client",
         "main": "modules/client/index.ts",
@@ -16,11 +17,38 @@
     "lint": {
       "executor": "@nx/eslint:lint"
     },
-    "test": {
+    "test-unit": {
       "executor": "@nx/jest:jest",
+      "cache": true,
+      "inputs": ["default", "^production", "prisma", "{workspaceRoot}/jest.preset.js"],
       "outputs": ["{workspaceRoot}/coverage/modules/client"],
       "options": {
-        "jestConfig": "modules/client/jest.config.ts"
+        "jestConfig": "modules/client/jest.config.ts",
+        "testPathIgnorePatterns": [
+          "(client-search\\.performance|prisma-client.*\\.repository)\\.spec\\.ts$"
+        ]
+      }
+    },
+    "test-integration": {
+      "executor": "@nx/jest:jest",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/coverage/modules/client"],
+      "options": {
+        "jestConfig": "modules/client/jest.config.ts",
+        "testPathPattern": [
+          "(client-search\\.performance|prisma-client.*\\.repository)\\.spec\\.ts$"
+        ]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "commands": [
+          "pnpm nx run client-domain:test-unit",
+          "pnpm nx run client-domain:test-integration"
+        ]
       }
     }
   }

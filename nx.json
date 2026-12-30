@@ -3,12 +3,20 @@
   "defaultBase": "main",
   "namedInputs": {
     "default": ["sharedGlobals", "{projectRoot}/**/*"],
-    "sharedGlobals": [],
+    "sharedGlobals": [
+      "{workspaceRoot}/tsconfig.base.json",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/pnpm-lock.yaml",
+      "{workspaceRoot}/.nvmrc"
+    ],
+    "prisma": ["{workspaceRoot}/prisma/schema.prisma"],
     "production": [
       "default",
       "!{projectRoot}/**/__tests__/**/*",
       "!{projectRoot}/**/*.spec.[jt]s",
+      "!{projectRoot}/**/*.spec.[jt]sx",
       "!{projectRoot}/**/*.test.[jt]s",
+      "!{projectRoot}/**/*.test.[jt]sx",
       "!{projectRoot}/tsconfig.spec.json",
       "!{projectRoot}/eslint.config.js",
       "!{projectRoot}/.eslintrc.json"

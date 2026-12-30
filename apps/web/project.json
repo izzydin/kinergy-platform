@@ -8,6 +8,14 @@
       "executor": "@nx/vite:build",
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
+      "inputs": [
+        "production",
+        "^production",
+        { "env": "VITE_API_BASE_URL" },
+        { "env": "VITE_APP_TITLE" },
+        { "env": "VITE_ENABLE_MSW" },
+        { "env": "VITE_ENABLE_TELEMETRY" }
+      ],
       "options": {
         "outputPath": "dist/apps/web"
       },
