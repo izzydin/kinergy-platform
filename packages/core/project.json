@@ -7,6 +7,7 @@
     "build": {
       "executor": "@nx/js:tsc",
       "outputs": ["{options.outputPath}"],
+      "inputs": ["production", "^production", "prisma"],
       "options": {
         "outputPath": "dist/packages/core",
         "main": "packages/core/src/index.ts",
@@ -16,11 +17,35 @@
     "lint": {
       "executor": "@nx/eslint:lint"
     },
-    "test": {
+    "test-unit": {
       "executor": "@nx/jest:jest",
+      "cache": true,
+      "inputs": ["default", "^production", "prisma", "{workspaceRoot}/jest.preset.js"],
       "outputs": ["{workspaceRoot}/coverage/packages/core"],
       "options": {
-        "jestConfig": "packages/core/jest.config.ts"
+        "jestConfig": "packages/core/jest.config.ts",
+        "testPathIgnorePatterns": [
+          "(integration|appointment-ownership-migration-validation).*\\.spec\\.ts$"
+        ]
+      }
+    },
+    "test-integration": {
+      "executor": "@nx/jest:jest",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/coverage/packages/core"],
+      "options": {
+        "jestConfig": "packages/core/jest.config.ts",
+        "testPathPattern": [
+          "(integration|appointment-ownership-migration-validation).*\\.spec\\.ts$"
+        ]
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "commands": ["pnpm nx run core:test-unit", "pnpm nx run core:test-integration"]
       }
     }
   }

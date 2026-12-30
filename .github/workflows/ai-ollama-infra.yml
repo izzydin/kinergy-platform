@@ -116,7 +116,7 @@ jobs:
           curl -fsS "$AI_OLLAMA_BASE_URL/api/tags"
 
       - name: Run R3.2 Real Infrastructure Integration Suite
-        run: pnpm nx test api --testPathPattern="r3-2-real-infra-baseline.integration.spec.ts" --skip-nx-cache
+        run: pnpm nx run api:test-ai-infra --testPathPattern="r3-2-real-infra-baseline.integration.spec.ts" --skip-nx-cache
 
       - name: Run Scheduled / Release-Candidate AI Evaluation Tier (Advisory Pending Baseline Approval)
         env:

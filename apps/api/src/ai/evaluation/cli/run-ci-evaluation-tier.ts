@@ -14,6 +14,7 @@ import {
   CiWorkloadOutcome,
   runCiEvaluationTier,
 } from '../ci/ci-evaluation-tier-runner';
+import { evaluateTier1FromJestResults } from '../ci/tier1-jest-results.parser';
 import { FilesystemEvaluationResultsRepository } from '../filesystem-evaluation-store';
 import {
   createLiveRagEvaluationAdapterFromInfra,
@@ -208,6 +209,7 @@ async function executeModelBackedRepetition(params: {
 export async function main(argv: readonly string[] = process.argv): Promise<number> {
   const tier = parseArg('--tier', 'TIER_1_DETERMINISTIC_PR', argv) as CiEvaluationTier;
   const repetitions = Number.parseInt(parseArg('--repetitions', '1', argv), 10);
+  const jestResultsPath = parseArg('--jest-results', '', argv);
   const workspaceRoot = resolve(__dirname, '../../../../../..');
   const eventName = process.env['GITHUB_EVENT_NAME'] ?? 'local';
   const applicationCommit = resolveGitCommit(workspaceRoot);
@@ -240,6 +242,9 @@ export async function main(argv: readonly string[] = process.argv): Promise<numb
     executeWorkload: async ({ tier: activeTier, repetition }) => {
       const nxBin = resolve(workspaceRoot, 'node_modules/nx/bin/nx.js');
       if (activeTier === 'TIER_1_DETERMINISTIC_PR') {
+        if (jestResultsPath) {
+          return evaluateTier1FromJestResults(resolve(workspaceRoot, jestResultsPath));
+        }
         const testPattern =
           'ai-regression-baseline.manifest.spec.ts|scheduling-calibration-regression|scheduling-authorization-safety';
         const proc = spawnSync(

@@ -50,9 +50,28 @@ describe('AI-10.6-07: Secrets Exposure & CI Infrastructure Verification', () => 
 
   it('CI workflow validates Docker Compose configurations and runs workspace validation', () => {
     const ciYml = readRepoFile('.github/workflows/ci.yml');
+    expect(ciYml).toContain('name: Verify Docker Compose Security Configurations');
     expect(ciYml).toContain(
       'docker compose -f docker-compose.production.yml --profile ai config -q',
     );
-    expect(ciYml).toContain('pnpm validate');
+    expect(ciYml).toContain('name: Validate Workspace');
+    for (const requiredCommand of [
+      'pnpm format:check',
+      'pnpm lint',
+      'pnpm typecheck',
+      'pnpm nx run client-domain:test-unit',
+      'pnpm nx run client-domain:test-integration',
+      'pnpm nx run core:test-unit',
+      'pnpm nx run core:test-integration',
+      'pnpm test:ui',
+      'pnpm test:web',
+      'pnpm nx run api:test-unit',
+      'pnpm nx run api:test-integration',
+      'pnpm nx run api:test-e2e',
+      'pnpm build',
+      'pnpm ai:eval:ci-tier --tier TIER_1_DETERMINISTIC_PR',
+    ]) {
+      expect(ciYml).toContain(requiredCommand);
+    }
   });
 });

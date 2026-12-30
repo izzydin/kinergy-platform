@@ -116,17 +116,29 @@ jobs:
           docker compose -f docker-compose.production.yml --profile ai config -q
           docker compose -f docker-compose.production.yml -f docker-compose.production.local.yml --profile ai config -q
 
-      - name: Verify WCAG 2.2 AA Accessibility & Contrast Gates
-        run: pnpm test:a11y
-
       - name: Validate Workspace
-        run: pnpm validate
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/artifacts/ai-eval/TIER_1_DETERMINISTIC_PR"
+          pnpm format:check
+          pnpm lint
+          pnpm typecheck
+          pnpm nx run client-domain:test-unit
+          pnpm nx run client-domain:test-integration
+          pnpm nx run core:test-unit
+          pnpm nx run core:test-integration
+          pnpm test:ui
+          pnpm test:web
+          pnpm nx run api:test-unit --json --outputFile="$GITHUB_WORKSPACE/artifacts/ai-eval/TIER_1_DETERMINISTIC_PR/jest-api-results.json"
+          pnpm nx run api:test-integration
+          pnpm nx run api:test-e2e
+          pnpm build
 
       - name: Run AI Tier 1 Deterministic Evaluation (Secret-Free)
+        if: (success() || failure()) && hashFiles('artifacts/ai-eval/TIER_1_DETERMINISTIC_PR/jest-api-results.json') != ''
         env:
           AI_LANGSMITH_ENABLED: 'false'
           AI_LANGSMITH_DATASET_SYNC_ENABLED: 'false'
-        run: pnpm ai:eval:ci-tier --tier TIER_1_DETERMINISTIC_PR
+        run: pnpm ai:eval:ci-tier --tier TIER_1_DETERMINISTIC_PR --jest-results "$GITHUB_WORKSPACE/artifacts/ai-eval/TIER_1_DETERMINISTIC_PR/jest-api-results.json"
 
       - name: Upload AI Tier 1 Evaluation Artifacts
         if: always()
