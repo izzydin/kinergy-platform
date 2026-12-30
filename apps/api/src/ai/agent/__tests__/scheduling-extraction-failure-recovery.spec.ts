@@ -101,12 +101,22 @@ function makeExtraction(opts: {
 }
 
 describe('DEMO-04.2.2-R5.6.2-R2 — Extraction Failure Propagation & Clarification Recovery', () => {
+  const FIXED_NOW = new Date('2026-12-29T12:00:00.000Z');
   const tenantId = 'tenant-kinergy-main';
   const userId = 'staff-rec-1';
   const defaultPermissions = [
     ...(SYSTEM_ROLE_PERMISSIONS.Receptionist ?? []),
     PERMISSIONS.USERS.READ,
   ];
+
+  beforeEach(() => {
+    jest.useFakeTimers({ advanceTimers: true });
+    jest.setSystemTime(FIXED_NOW);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
   function buildHarness(extractor: ISchedulingIntentExtractorPort) {
     const checkpointer = new InMemoryLangGraphCheckpointerAdapter();
