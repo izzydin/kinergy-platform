@@ -64,6 +64,8 @@ jobs:
       JWT_ACCESS_SECRET: test-jwt-access-secret-32-chars-min!
       JWT_REFRESH_SECRET: test-jwt-refresh-secret-32-chars-min!
       NODE_OPTIONS: '--max-old-space-size=4096'
+      NX_DB_CACHE: 'false'
+      NX_REJECT_UNKNOWN_LOCAL_CACHE: '0'
 
     steps:
       - name: Checkout Repository
@@ -88,9 +90,7 @@ jobs:
       - name: Restore Nx Cache
         uses: actions/cache@v4
         with:
-          path: |
-            .nx/cache
-            .nx/workspace-data
+          path: .nx/cache
           key: nx-${{ runner.os }}-node-${{ hashFiles('.nvmrc') }}-tc-${{ hashFiles('pnpm-lock.yaml', 'nx.json', 'tsconfig.base.json') }}-${{ github.job }}-${{ github.sha }}
           restore-keys: |
             nx-${{ runner.os }}-node-${{ hashFiles('.nvmrc') }}-tc-${{ hashFiles('pnpm-lock.yaml', 'nx.json', 'tsconfig.base.json') }}-${{ github.job }}-
