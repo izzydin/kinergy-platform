@@ -8,6 +8,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -61,6 +64,8 @@ jobs:
       JWT_ACCESS_SECRET: test-jwt-access-secret-32-chars-min!
       JWT_REFRESH_SECRET: test-jwt-refresh-secret-32-chars-min!
       NODE_OPTIONS: '--max-old-space-size=4096'
+      NX_DB_CACHE: 'false'
+      NX_REJECT_UNKNOWN_LOCAL_CACHE: '0'
 
     steps:
       - name: Checkout Repository
@@ -81,6 +86,14 @@ jobs:
 
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Restore Nx Cache
+        uses: actions/cache@v4
+        with:
+          path: .nx/cache
+          key: nx-${{ runner.os }}-node-${{ hashFiles('.nvmrc') }}-tc-${{ hashFiles('pnpm-lock.yaml', 'nx.json', 'tsconfig.base.json') }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            nx-${{ runner.os }}-node-${{ hashFiles('.nvmrc') }}-tc-${{ hashFiles('pnpm-lock.yaml', 'nx.json', 'tsconfig.base.json') }}-${{ github.job }}-
 
       - name: Deploy Prisma Migrations (Dev Database)
         run: pnpm prisma:migrate:deploy
