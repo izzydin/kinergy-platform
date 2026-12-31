@@ -37,7 +37,10 @@
       "executor": "@nx/jest:jest",
       "cache": true,
       "inputs": ["default", "^production", "prisma", "{workspaceRoot}/jest.preset.js"],
-      "outputs": ["{workspaceRoot}/coverage/apps/api"],
+      "outputs": [
+        "{workspaceRoot}/coverage/apps/api",
+        "{workspaceRoot}/artifacts/ai-eval/TIER_1_DETERMINISTIC_PR/jest-api-results.json"
+      ],
       "options": {
         "jestConfig": "apps/api/jest.config.js",
         "testPathIgnorePatterns": [
