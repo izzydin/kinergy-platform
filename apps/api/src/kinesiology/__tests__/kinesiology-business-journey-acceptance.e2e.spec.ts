@@ -1946,7 +1946,7 @@ describe('Milestone 9.4 — Kinesiology Business Journey End-to-End Acceptance (
 
       expect(issueRes.body.id).toBeDefined();
       expect(issueRes.body.saleId).toBe(settledKinesiologySaleId);
-      expect(issueRes.body.receiptNumber).toMatch(/^REC-2026-\d{6}$/);
+      expect(issueRes.body.receiptNumber).toMatch(/^REC-\d{4}-\d{6}$/);
       expect(issueRes.body.total.amount).toBe(85);
       expect(issueRes.body.items).toHaveLength(1);
       expect(issueRes.body.items[0].description).toContain('Clinical Kinesiology Session');

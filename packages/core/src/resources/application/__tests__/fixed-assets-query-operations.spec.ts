@@ -79,6 +79,9 @@ describe('Fixed Asset Read & Query Operations (Phase 6.6)', () => {
   let populatedAsset: FixedAsset;
 
   beforeEach(async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-06-15T12:00:00.000Z'));
+
     repository = new InMemoryFixedAssetRepository();
 
     populatedAsset = FixedAsset.create(
@@ -121,6 +124,10 @@ describe('Fixed Asset Read & Query Operations (Phase 6.6)', () => {
     );
 
     await repository.save(populatedAsset);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   describe('1. GetAssetHistory', () => {
