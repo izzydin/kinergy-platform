@@ -318,27 +318,31 @@ describe('AI-09.3-BE.06.05: Generation Dispatch Reliability & Cancellation (Post
     const pipelineStarted = new Promise<void>((resolve) => {
       markPipelineStarted = resolve;
     });
+    let releasePipeline: () => void = () => {};
 
     const mockRagPipeline: IRAGTurnPipelinePort = {
       executeTurn: jest.fn().mockImplementation(async (command) => {
         capturedSignal = command.signal;
         markPipelineStarted();
-        // Long running to allow cancellation, but resolve promptly once aborted to avoid open timer handles
+        // Remain blocked until AbortSignal fires or explicit test cleanup releases the deferred promise
         await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 5000);
-          if (command.signal?.aborted) {
-            clearTimeout(timer);
+          let settled = false;
+          const settle = () => {
+            if (settled) return;
+            settled = true;
+            command.signal?.removeEventListener('abort', onAbort);
             resolve();
+          };
+          const onAbort = () => {
+            settle();
+          };
+          releasePipeline = settle;
+
+          if (command.signal?.aborted) {
+            settle();
             return;
           }
-          command.signal?.addEventListener(
-            'abort',
-            () => {
-              clearTimeout(timer);
-              resolve();
-            },
-            { once: true },
-          );
+          command.signal?.addEventListener('abort', onAbort, { once: true });
         });
         return {
           outcome: 'SUCCESS' as RAGTurnExecutionOutcome,
@@ -378,52 +382,67 @@ describe('AI-09.3-BE.06.05: Generation Dispatch Reliability & Cancellation (Post
       dispatcher,
     );
 
-    const clientTurnId = `ct_dispatch_cancel_${Date.now()}`;
-    const result = await createConvUseCase.execute({
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      clientTurnId,
-      userPrompt: 'Assess cervical spine mobility.',
-    });
+    try {
+      const clientTurnId = `ct_dispatch_cancel_${Date.now()}`;
+      const result = await createConvUseCase.execute({
+        tenantId: TENANT_ID,
+        userId: USER_ID,
+        clientTurnId,
+        userPrompt: 'Assess cervical spine mobility.',
+      });
 
-    // Wait deterministically for dispatcher registration AND RAG pipeline entry so signal is captured
-    for (let i = 0; i < 50; i++) {
-      if (dispatcher.isTurnActive(TENANT_ID, result.conversationId, result.turnId)) break;
-      await new Promise((r) => setTimeout(r, 20));
+      // Synchronize deterministically on RAG pipeline entry (dispatcher registers activeExecutions before setImmediate)
+      await pipelineStarted;
+      expect(dispatcher.isTurnActive(TENANT_ID, result.conversationId, result.turnId)).toBe(true);
+      expect(capturedSignal).toBeDefined();
+      expect(capturedSignal?.aborted).toBe(false);
+
+      const preCancelTurnInDb = await turnRepo.findById(
+        TENANT_ID,
+        result.conversationId,
+        result.turnId,
+      );
+      expect(preCancelTurnInDb?.status).not.toBe(TurnStatus.COMPLETED);
+
+      // Cancel turn while mockRagPipeline remains blocked
+      const cancelResult = await cancelUseCase.execute({
+        tenantId: TENANT_ID,
+        userId: USER_ID,
+        conversationId: result.conversationId,
+        turnId: result.turnId,
+        reason: 'User cancelled via UI',
+      });
+
+      expect(cancelResult.turnStatus).toBe(TurnStatus.CANCELLED);
+      expect(cancelResult.isAlreadyCancelled).toBe(false);
+      expect(capturedSignal?.aborted).toBe(true);
+
+      // Verify turn in DB is CANCELLED
+      const cancelledTurnInDb = await turnRepo.findById(
+        TENANT_ID,
+        result.conversationId,
+        result.turnId,
+      );
+      expect(cancelledTurnInDb?.status).toBe(TurnStatus.CANCELLED);
+
+      // Verify idempotent cancellation
+      const repeatCancel = await cancelUseCase.execute({
+        tenantId: TENANT_ID,
+        userId: USER_ID,
+        conversationId: result.conversationId,
+        turnId: result.turnId,
+      });
+      expect(repeatCancel.isAlreadyCancelled).toBe(true);
+      expect(repeatCancel.turnStatus).toBe(TurnStatus.CANCELLED);
+
+      // Ensure background dispatcher execution settles and clears active state
+      await dispatcher.awaitAllActive();
+      expect(dispatcher.isTurnActive(TENANT_ID, result.conversationId, result.turnId)).toBe(false);
+      expect(dispatcher.getActiveCount()).toBe(0);
+    } finally {
+      releasePipeline();
+      await dispatcher.awaitAllActive();
     }
-    expect(dispatcher.isTurnActive(TENANT_ID, result.conversationId, result.turnId)).toBe(true);
-    await pipelineStarted;
-
-    // Cancel turn
-    const cancelResult = await cancelUseCase.execute({
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      conversationId: result.conversationId,
-      turnId: result.turnId,
-      reason: 'User cancelled via UI',
-    });
-
-    expect(cancelResult.turnStatus).toBe(TurnStatus.CANCELLED);
-    expect(cancelResult.isAlreadyCancelled).toBe(false);
-    expect(capturedSignal?.aborted).toBe(true);
-
-    // Verify turn in DB is CANCELLED
-    const cancelledTurnInDb = await turnRepo.findById(
-      TENANT_ID,
-      result.conversationId,
-      result.turnId,
-    );
-    expect(cancelledTurnInDb?.status).toBe(TurnStatus.CANCELLED);
-
-    // Verify idempotent cancellation
-    const repeatCancel = await cancelUseCase.execute({
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      conversationId: result.conversationId,
-      turnId: result.turnId,
-    });
-    expect(repeatCancel.isAlreadyCancelled).toBe(true);
-    expect(repeatCancel.turnStatus).toBe(TurnStatus.CANCELLED);
   });
 
   it('rejects cancellation of an already COMPLETED turn with InvalidConversationLifecycleError', async () => {

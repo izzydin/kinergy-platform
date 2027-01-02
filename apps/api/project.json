@@ -46,7 +46,7 @@
         "testPathIgnorePatterns": [
           "\\.e2e\\.spec\\.ts$",
           "(ollama-live\\.integration|ollama-chat-tool-llm\\.adapter|r3-2-real-infra-baseline\\.integration|r3-3-backend-smoke\\.integration|r3-5-resource-benchmark\\.integration|scheduling-extraction\\.live\\.integration|live-ollama-generation-baseline\\.integration)\\.spec\\.ts$",
-          "(integration\\.spec\\.ts$|integration\\.graph\\.spec\\.ts$|ai-(09-4|be06)-end-to-end-acceptance\\.spec\\.ts$|ai-be07-.*\\.spec\\.ts$|ai-conversation-(continuation|deletion|renaming|retrieval)\\.spec\\.ts$|ai-grounded-source-attribution\\.spec\\.ts$|human-review-cli\\.spec\\.ts$|tier2-corpus-seeding-and-resolution\\.spec\\.ts$|staging-database-readiness\\.spec\\.ts$)"
+          "(integration\\.spec\\.ts$|integration\\.graph\\.spec\\.ts$|ai-(09-4|be06)-end-to-end-acceptance\\.spec\\.ts$|ai-be07-.*\\.spec\\.ts$|ai-conversation-(continuation|deletion|renaming|retrieval)\\.spec\\.ts$|ai-grounded-source-attribution\\.spec\\.ts$|human-review-cli\\.spec\\.ts$|tier2-corpus-seeding-and-resolution\\.spec\\.ts$|staging-database-readiness\\.spec\\.ts$|(01-migration-and-schema-integrity|02-database-engine-compatibility|03-domain-integrity-postgresql|04-business-journeys-acceptance|05-concurrency-and-transactions)\\.spec\\.ts$)"
         ]
       }
     },
@@ -61,7 +61,7 @@
           "(ollama-live\\.integration|ollama-chat-tool-llm\\.adapter|r3-2-real-infra-baseline\\.integration|r3-3-backend-smoke\\.integration|r3-5-resource-benchmark\\.integration|scheduling-extraction\\.live\\.integration|live-ollama-generation-baseline\\.integration)\\.spec\\.ts$"
         ],
         "testPathPattern": [
-          "(integration\\.spec\\.ts$|integration\\.graph\\.spec\\.ts$|ai-(09-4|be06)-end-to-end-acceptance\\.spec\\.ts$|ai-be07-.*\\.spec\\.ts$|ai-conversation-(continuation|deletion|renaming|retrieval)\\.spec\\.ts$|ai-grounded-source-attribution\\.spec\\.ts$|human-review-cli\\.spec\\.ts$|tier2-corpus-seeding-and-resolution\\.spec\\.ts$|staging-database-readiness\\.spec\\.ts$)"
+          "(integration\\.spec\\.ts$|integration\\.graph\\.spec\\.ts$|ai-(09-4|be06)-end-to-end-acceptance\\.spec\\.ts$|ai-be07-.*\\.spec\\.ts$|ai-conversation-(continuation|deletion|renaming|retrieval)\\.spec\\.ts$|ai-grounded-source-attribution\\.spec\\.ts$|human-review-cli\\.spec\\.ts$|tier2-corpus-seeding-and-resolution\\.spec\\.ts$|staging-database-readiness\\.spec\\.ts$|(01-migration-and-schema-integrity|02-database-engine-compatibility|03-domain-integrity-postgresql|04-business-journeys-acceptance|05-concurrency-and-transactions)\\.spec\\.ts$)"
         ]
       }
     },
