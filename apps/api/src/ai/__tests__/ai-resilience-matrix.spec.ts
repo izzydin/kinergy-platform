@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { AiConfigurationInvalidException, ProviderTimeoutException } from '@kinergy-platform/core';
 import { AiModule } from '../ai.module';
+import { PrismaService } from '../../platform/persistence/prisma/prisma.service';
 import { AiHealthService } from '../services/ai-health.service';
 import { OllamaLLMAdapter } from '../adapters/llm/ollama-llm.adapter';
 import { OllamaEmbeddingAdapter } from '../adapters/embedding/ollama-embedding.adapter';
@@ -257,7 +258,14 @@ describe('AI-02.4 — Failure Isolation & Resilience Matrix (10 Scenarios)', () 
         AiModule.forRoot(),
       ],
       controllers: [AppController],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        $connect: jest.fn().mockResolvedValue(undefined),
+        $disconnect: jest.fn().mockResolvedValue(undefined),
+        $queryRawUnsafe: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+      })
+      .compile();
 
     const appController = moduleRef.get<AppController>(AppController);
     const health = await appController.getHealth();

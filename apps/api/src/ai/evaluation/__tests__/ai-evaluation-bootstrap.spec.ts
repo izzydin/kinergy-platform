@@ -7,6 +7,8 @@ import { AiEvaluationBootstrapModule } from '../cli/run-ci-evaluation-tier';
 
 describe('AiEvaluationBootstrapModule (AI-15.16.7.2)', () => {
   let app: INestApplicationContext | undefined;
+  let connectSpy: jest.SpyInstance | undefined;
+  let disconnectSpy: jest.SpyInstance | undefined;
   const savedEnv: Record<string, string | undefined> = {};
   const envKeys = [
     'AI_ENABLED',
@@ -26,6 +28,9 @@ describe('AiEvaluationBootstrapModule (AI-15.16.7.2)', () => {
     process.env['AI_OLLAMA_BASE_URL'] = 'http://127.0.0.1:59999';
     process.env['AI_TIMEOUT_MS'] = '500';
 
+    connectSpy = jest.spyOn(PrismaService.prototype, '$connect').mockResolvedValue(undefined);
+    disconnectSpy = jest.spyOn(PrismaService.prototype, '$disconnect').mockResolvedValue(undefined);
+
     app = await NestFactory.createApplicationContext(AiEvaluationBootstrapModule, {
       logger: ['error', 'warn'],
     });
@@ -36,6 +41,8 @@ describe('AiEvaluationBootstrapModule (AI-15.16.7.2)', () => {
       await app.close();
       app = undefined;
     }
+    connectSpy?.mockRestore();
+    disconnectSpy?.mockRestore();
     for (const key of envKeys) {
       const prev = savedEnv[key];
       if (prev === undefined) {

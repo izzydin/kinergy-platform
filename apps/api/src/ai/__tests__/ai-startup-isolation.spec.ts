@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { AiModule } from '../ai.module';
+import { PrismaService } from '../../platform/persistence/prisma/prisma.service';
 import { AiHealthService } from '../services/ai-health.service';
 import { AI_LLM_PROVIDER_TOKEN, AI_EMBEDDING_PROVIDER_TOKEN } from '../ai.tokens';
 import { ILLMProviderPort, IEmbeddingProviderPort } from '@kinergy-platform/core';
@@ -21,7 +22,13 @@ describe('AI Subsystem Startup Isolation & Resilience (Rule 6 Compliance)', () =
 
     moduleRef = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true }), AiModule.forRoot()],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        $connect: jest.fn().mockResolvedValue(undefined),
+        $disconnect: jest.fn().mockResolvedValue(undefined),
+      })
+      .compile();
 
     healthService = moduleRef.get<AiHealthService>(AiHealthService);
     llmProvider = moduleRef.get<ILLMProviderPort>(AI_LLM_PROVIDER_TOKEN);
